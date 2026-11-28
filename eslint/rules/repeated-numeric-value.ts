@@ -1,79 +1,29 @@
 /**
  * ESLint rule: pasika/repeated-numeric-value
  *
- * A raw numeric value MUST NOT be repeated under the same semantic slot across
- * source files. A single reused numeric value needs a constant, not an enum.
- * Exact names form a semantic slot; common rendering
- * measurements/timing additionally normalize `compositionWidth`, `baseWidth`,
- * object/JSX `width` (and corresponding height/fps/duration names) together.
+ * Require reuse only when numeric literals have the same proven domain.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
 import path from "node:path";
 import type { Rule } from "eslint";
-import { getProjectIndex } from "../project/index";
-import type { NamedNumericLiteral } from "../project/parse-module";
+import { isRuntimeSource } from "../project/semantic-literals";
 import { sourceRootOf } from "./project-root";
-
-function isCanonicalConstantFile(file: string, sourceRoot: string): boolean {
-  const segments = path.relative(sourceRoot, file).split(path.sep);
-  return segments.includes("constants") || segments[0] === "config";
-}
-
-function groupKey(literal: NamedNumericLiteral): string {
-  return `${literal.semanticName}\u0000${String(literal.value)}`;
-}
+import { reportRepeatedDomainValues } from "./repeated-domain-values";
 
 export const repeatedNumericValueRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: {
-      description: "Require repeated named numeric values across source files to use one shared constant.",
-    },
+    docs: { description: "Require reuse of numeric values only in a proven shared semantic domain." },
   },
   create(context) {
-    const sourceRoot = sourceRootOf(context);
+    const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    if (isCanonicalConstantFile(file, sourceRoot)) return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
-
-    const currentModule = index.modules.get(file);
-    if (!currentModule) return {};
-
-    const filesByGroup = new Map<string, Set<string>>();
-    for (const [moduleFile, parsedModule] of index.modules) {
-      for (const literal of parsedModule.namedNumericLiterals) {
-        const key = groupKey(literal);
-        const files = filesByGroup.get(key) ?? new Set<string>();
-        files.add(moduleFile);
-        filesByGroup.set(key, files);
-      }
-    }
-
+    if (!isRuntimeSource(file, root)) return {};
     return {
-      Program(node) {
-        const reported = new Set<string>();
-
-        for (const literal of currentModule.namedNumericLiterals) {
-          const key = groupKey(literal);
-          if (reported.has(key)) continue;
-
-          const files = filesByGroup.get(key);
-          if (!files || files.size < 2) continue;
-
-          reported.add(key);
-          context.report({
-            node,
-            loc: { line: literal.line, column: 0 },
-            message:
-              `The numeric value ${String(literal.value)} is repeated for the "${literal.semanticName}" semantic slot ` +
-              `in ${String(files.size)} source files. Extract one constant at their CCF and import it instead. ` +
-              "See docs/next-codebase-guide/rules/constants-rule.md",
-          });
-        }
+      Program() {
+        reportRepeatedDomainValues(context, root, "number");
       },
     };
   },

@@ -14,10 +14,6 @@ function file(relative: string, code: string): { filename: string; code: string 
   return { filename, code };
 }
 
-const doc = "See docs/next-codebase-guide/rules/constants-rule.md";
-const shared = (name: string, value: string, files: number): string =>
-  `The named string ${JSON.stringify(name)} repeats as ${JSON.stringify(value)}. Extract one shared const at the consumers' CCF and import it across ${String(files)} source files. ${doc}`;
-
 const first = file("features/home/empty-text.ts", 'const emptyText = ""; use(emptyText);');
 const second = file("features/editor/empty-text.ts", 'const emptyText = ""; use(emptyText);');
 const shortA = file("features/editor/short-a.ts", 'const tinyModeMarker = "x"; use(tinyModeMarker);');
@@ -55,53 +51,33 @@ const fixture = file("features/home/example.test.ts", 'const emptyText = ""; use
 const newlineA = file("features/home/newline.ts", 'const newline = "\\n"; use(newline);');
 const newlineB = file("features/editor/newline.ts", 'const lineBreak = "\\n"; use(lineBreak);');
 
-void describe("Named string constants with identical values MUST reuse one definition, regardless of name or length.", () => {
+void describe("Equal strings without proven common semantics MUST NOT force reuse.", () => {
   ruleTester.run("repeated-semantic-literal", repeatedSemanticLiteralRule, {
-    valid: [canonical, differentA, differentB, mutable],
-    invalid: [
-      { ...fixture, errors: [{ message: shared("emptyText", "", 12) }] },
-      { ...first, errors: [{ message: shared("emptyText", "", 12) }] },
-      { ...second, errors: [{ message: shared("emptyText", "", 12) }] },
-      { ...shortA, errors: [{ message: shared("tinyModeMarker", "x", 2) }] },
-      { ...shortB, errors: [{ message: shared("tinyModeMarker", "x", 2) }] },
-      {
-        ...localDuplicates,
-        errors: [{ message: shared("localBlank", "", 12) }, { message: shared("localBlank", "", 12) }],
-      },
-      { ...wrappedA, errors: [{ message: shared("sharedBlank", "", 12) }] },
-      { ...wrappedB, errors: [{ message: shared("sharedBlank", "", 12) }] },
-      { ...tsxA, errors: [{ message: shared("emptyCardLabel", "", 12) }] },
-      { ...tsxB, errors: [{ message: shared("emptyCardLabel", "", 12) }] },
-      { ...unrelatedA, errors: [{ message: shared("emptyPrompt", "", 12) }] },
-      { ...unrelatedB, errors: [{ message: shared("emptyCaption", "", 12) }] },
-      { ...genericA, errors: [{ message: shared("value", "", 12) }] },
-      { ...genericB, errors: [{ message: shared("value", "", 12) }] },
-      { ...newlineA, errors: [{ message: shared("newline", "\n", 2) }] },
-      { ...newlineB, errors: [{ message: shared("lineBreak", "\n", 2) }] },
-      {
-        ...semanticA,
-        errors: [
-          {
-            message: `The string literal "draft:created" repeats in 2 source files for the same semantic role. Extract one shared const at the consumers' CCF and import it. ${doc}`,
-          },
-        ],
-      },
-      {
-        ...semanticB,
-        errors: [
-          {
-            message: `The string literal "draft:created" repeats in 2 source files for the same semantic role. Extract one shared const at the consumers' CCF and import it. ${doc}`,
-          },
-        ],
-      },
-      {
-        ...redundantCanonical,
-        errors: [
-          {
-            message: `Reuse canonicalBlank from src/constants/text.ts instead of redefining ${JSON.stringify("\t")}. ${doc}`,
-          },
-        ],
-      },
+    valid: [
+      canonical,
+      differentA,
+      differentB,
+      mutable,
+      fixture,
+      first,
+      second,
+      shortA,
+      shortB,
+      localDuplicates,
+      wrappedA,
+      wrappedB,
+      tsxA,
+      tsxB,
+      unrelatedA,
+      unrelatedB,
+      genericA,
+      genericB,
+      newlineA,
+      newlineB,
+      semanticA,
+      semanticB,
+      redundantCanonical,
     ],
+    invalid: [],
   });
 });

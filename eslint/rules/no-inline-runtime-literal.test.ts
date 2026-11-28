@@ -5,7 +5,7 @@ const file = srcFile("features/editor/screen.tsx");
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 const MESSAGE = `Every runtime string or numeric value must use a named constant or enum member, including single-use values. Tailwind class strings in JSX/createElement/cn/CVA, static data-component markers, canonical locale strings, and static Next.js matchers are exempt. ${DOC}`;
 
-void describe("Every runtime string or numeric value MUST be represented by a named constant or enum member, regardless of how many times it is used. Tailwind class strings in `className` props of JSX and React `createElement`, `cn()` compositions, and CVA class positions, static `data-component` markers, and direct strings in named `src/locales/` dictionaries are exempt.", () => {
+void describe("Every production runtime string or numeric value MUST be represented by a named constant or enum member, regardless of how many times it is used. Independent test literals and dedicated test mocks, Tailwind class strings in `className` props of JSX and React `createElement`, `cn()` compositions, and CVA class positions, static `data-component` markers, and direct strings in named `src/locales/` dictionaries are exempt.", () => {
   ruleTester.run("no-inline-runtime-literal", noInlineRuntimeLiteralRule, {
     valid: [
       { filename: file, code: 'import { createElement } from "react"; createElement(Icon, { className: "size-4" });' },

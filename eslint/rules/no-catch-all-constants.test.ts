@@ -7,6 +7,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { clearProjectIndex } from "../project/index";
 import { noCatchAllConstantsRule } from "./no-catch-all-constants";
+import { repeatedNumericValueRule } from "./repeated-numeric-value";
 import { repeatedSemanticLiteralRule } from "./repeated-semantic-literal";
 
 function lint(files: Record<string, string>, entry: string, rule = noCatchAllConstantsRule, typed = true): string[] {
@@ -334,5 +335,139 @@ void describe("Typed contract identity preserves enum projections and does not c
         repeatedSemanticLiteralRule,
       ),
     ).toEqual([]);
+  });
+});
+
+void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+  const contract = "export type Level = 0 | 1 | 2; export function setLevel(_level: Level) {}";
+  it("reuses a numeric value from the same declared vocabulary", () => {
+    const files = {
+      "contracts.ts": contract,
+      "constants/levels.ts": "export const initialLevel = 1;",
+      "consumer.ts":
+        'import { initialLevel } from "./constants/levels"; import { setLevel } from "./contracts"; const duplicate = 1; setLevel(initialLevel); setLevel(duplicate);',
+    };
+    expect(lint(files, "consumer.ts", repeatedNumericValueRule)).toEqual([
+      expect.stringContaining("Reuse initialLevel from src/constants/levels.ts instead of redefining 1"),
+    ]);
+  });
+
+  it("detects repeated numeric literals passed to the same declared vocabulary", () => {
+    const files = {
+      "contracts.ts": contract,
+      "one.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+      "two.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+    };
+    expect(lint(files, "one.ts", repeatedNumericValueRule)).toEqual([
+      expect.stringContaining("same proven semantic domain"),
+    ]);
+  });
+
+  it("does not collapse independent numeric properties or numeric aliases", () => {
+    const files = {
+      "consumer.ts":
+        "type Width = 100 | 200; type SampleCount = 100 | 200; declare function width(x: Width): void; declare function sample(x: SampleCount): void; const first = 100; const second = 100; width(first); sample(second);",
+      "geometry.ts": "export const avatar = { width: 100 }; export const canvas = { width: 100 };",
+    };
+    expect(lint(files, "consumer.ts", repeatedNumericValueRule)).toEqual([]);
+    expect(lint(files, "geometry.ts", repeatedNumericValueRule)).toEqual([]);
+  });
+
+  it("does not consider test fixtures evidence of a shared production constant", () => {
+    const files = {
+      "contracts.ts": contract,
+      "one.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+      "two.test.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+    };
+    expect(lint(files, "one.ts", repeatedNumericValueRule)).toEqual([]);
+    expect(lint(files, "two.test.ts", repeatedNumericValueRule)).toEqual([]);
+  });
+
+  it("does not infer semantics from generic collections or the same broad number type", () => {
+    const files = {
+      "one.ts":
+        "declare function use<T>(value: T): void; const samples = new Set([100]); use(samples); const width = 100; use(width);",
+      "two.ts":
+        "declare function use<T>(value: T): void; const samples = [100]; use(samples); const width = 100; use(width);",
+    };
+    expect(lint(files, "one.ts", repeatedNumericValueRule)).toEqual([]);
+  });
+});
+
+void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+  it("detects same-domain named strings without a pre-existing shared module", () => {
+    const files = {
+      "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
+      "one.ts": 'import { setState } from "./contracts"; const first = "ready"; setState(first);',
+      "two.ts": 'import { setState } from "./contracts"; const second = "ready"; setState(second);',
+    };
+    expect(lint(files, "one.ts", repeatedSemanticLiteralRule)).toEqual([
+      expect.stringContaining("same proven semantic domain"),
+    ]);
+  });
+
+  it("does not combine distinct fields with equal inline vocabularies", () => {
+    const files = {
+      "one.ts":
+        'interface Options { job: "ready" | "waiting"; connection: "ready" | "waiting" } export const options: Options = { job: "ready", connection: "ready" };',
+    };
+    expect(lint(files, "one.ts", repeatedSemanticLiteralRule)).toEqual([]);
+  });
+
+  it("recognizes raw literals belonging to a canonical value's typed domain", () => {
+    const files = {
+      "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
+      "constants/state.ts": 'export const ready = "ready";',
+      "one.ts": 'import { ready } from "./constants/state"; import { setState } from "./contracts"; setState(ready);',
+      "two.ts": 'import { setState } from "./contracts"; setState("ready");',
+    };
+    expect(lint(files, "two.ts", repeatedSemanticLiteralRule)).toEqual([
+      expect.stringContaining('Reuse ready from src/constants/state.ts instead of raw "ready"'),
+    ]);
+  });
+
+  it("preserves independent values for tests even when the production contract is the same", () => {
+    const files = {
+      "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
+      "constants/state.ts": 'export const ready = "ready";',
+      "one.ts": 'import { ready } from "./constants/state"; import { setState } from "./contracts"; setState(ready);',
+      "two.test.ts": 'import { setState } from "./contracts"; setState("ready");',
+    };
+    expect(lint(files, "two.test.ts", repeatedSemanticLiteralRule)).toEqual([]);
+    expect(lint(files, "constants/state.ts", repeatedSemanticLiteralRule)).toEqual([]);
+  });
+});
+
+void describe("Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.", () => {
+  const files = {
+    "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
+    "constants/a.ts": 'export const ready = "ready";',
+    "constants/b.ts": 'export const waiting = "waiting";',
+    "one.ts":
+      'import { ready } from "./constants/a"; import { waiting } from "./constants/b"; import { setState } from "./contracts"; setState(ready); setState(waiting);',
+  };
+  it("reports the redundant sibling, not both modules", () => {
+    expect(lint(files, "constants/a.ts")).toEqual([]);
+    expect(lint(files, "constants/b.ts")).toEqual([expect.stringContaining("Group them in constants/a.ts")]);
+  });
+
+  it("does not merge a module containing an unknown domain", () => {
+    expect(
+      lint(
+        { ...files, "constants/b.ts": 'export const waiting = "waiting"; export const unrelated = 100;' },
+        "constants/b.ts",
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not merge definitions at different ownership levels", () => {
+    const { "constants/b.ts": waiting, ...other } = files;
+    const scoped = {
+      ...other,
+      "features/job/constants/b.ts": waiting,
+      "one.ts":
+        'import { ready } from "./constants/a"; import { waiting } from "./features/job/constants/b"; import { setState } from "./contracts"; setState(ready); setState(waiting);',
+    };
+    expect(lint(scoped, "features/job/constants/b.ts")).toEqual([]);
   });
 });

@@ -13,7 +13,7 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
-import { isProductionSource } from "../project/semantic-literals";
+import { isRuntimeSource } from "../project/semantic-literals";
 import { isStaticNextFontLiteral } from "./next-font-literals";
 import { sourceRootOf } from "./project-root";
 import { isStyleCompositionLiteral } from "./style-composition-literals";
@@ -177,20 +177,6 @@ function isSyntacticString(node: AncestorNode): boolean {
 }
 
 /**
- * Runtime mock handlers live in mocks/ folders, but are application code rather
- * than test fixtures. Keep other rules' shared production-source classification
- * unchanged, and exclude tests and dedicated __mocks__ fixtures.
- */
-function isRuntimeMockSource(file: string, root: string): boolean {
-  const parts = path.relative(root, file).split(path.sep);
-  return (
-    parts.includes("mocks") &&
-    !parts.some((part) => part === "__tests__" || part === "__mocks__") &&
-    !/\.(?:test|spec|mock)\.[^.]+$/.test(path.basename(file))
-  );
-}
-
-/**
  * Locale values are exempt only within named, exported dictionary modules.
  */
 function isCanonicalLocaleString(node: AncestorNode, root: string, file: string): boolean {
@@ -240,7 +226,7 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
   create(context) {
     const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    if (!file.startsWith(root + path.sep) || (!isProductionSource(file, root) && !isRuntimeMockSource(file, root))) {
+    if (!file.startsWith(root + path.sep) || !isRuntimeSource(file, root)) {
       return {};
     }
     return {

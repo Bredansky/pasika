@@ -524,8 +524,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Every runtime string or numeric value MUST be represented by a named constant or enum member, regardless of how many times it is used. Tailwind class strings in `className` props of JSX and React `createElement`, `cn()` compositions, and CVA class positions, static `data-component` markers, and direct strings in named `src/locales/` dictionaries are exempt.",
-      "hash": "f83e414b21",
+      "text": "Every production runtime string or numeric value MUST be represented by a named constant or enum member, regardless of how many times it is used. Independent test literals and dedicated test mocks, Tailwind class strings in `className` props of JSX and React `createElement`, `cn()` compositions, and CVA class positions, static `data-component` markers, and direct strings in named `src/locales/` dictionaries are exempt.",
+      "hash": "47d301a3fb",
       "ref": "pasika/no-inline-runtime-literal"
     },
     {
@@ -548,15 +548,9 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Throughout src/, a string or numeric literal MUST reuse a uniquely matching existing constant or enum; repeated literals representing the same semantic value MUST share one canonical definition.",
-      "hash": "5da2015233",
-      "ref": "pasika/repeated-semantic-literal"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Repeated named numeric values in the same semantic slot across src/ MUST share a constant.",
-      "hash": "4cf43145de",
-      "ref": "pasika/repeated-numeric-value"
+      "text": "Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.",
+      "hash": "bd053cdf3d",
+      "ref": "pasika/repeated-semantic-literal, pasika/repeated-numeric-value"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
@@ -598,6 +592,12 @@
       "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "A constants module with exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules.",
       "hash": "418848926b",
+      "ref": "pasika/no-catch-all-constants"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.",
+      "hash": "fe873ad218",
       "ref": "pasika/no-catch-all-constants"
     },
     {
