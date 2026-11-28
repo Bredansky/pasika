@@ -51,6 +51,7 @@ import { noAsConstRule } from "./rules/no-as-const";
 import { noCatchAllConstantsRule } from "./rules/no-catch-all-constants";
 import { noDuplicateJsxClassesRule } from "./rules/no-duplicate-jsx-classes";
 import { noExternalBarrelReexportsRule } from "./rules/no-external-barrel-reexports";
+import { noInlineAwaitedMemberAccessRule } from "./rules/no-inline-awaited-member-access";
 import { noInlineRuntimeLiteralRule } from "./rules/no-inline-runtime-literal";
 import { noLiteralInlineStyleRule } from "./rules/no-literal-inline-style";
 import { noMixedConcernsRule } from "./rules/no-mixed-concerns";
@@ -118,6 +119,7 @@ const pasikaNextjsAppRules = {
   "no-as-const": noAsConstRule,
   "no-catch-all-constants": noCatchAllConstantsRule,
   "no-redundant-alias": noRedundantAliasRule,
+  "no-inline-awaited-member-access": noInlineAwaitedMemberAccessRule,
   "no-inline-runtime-literal": noInlineRuntimeLiteralRule,
   "enforce-barrel-exports": enforceBarrelExportsRule,
   "require-barrel-star-exports": requireBarrelStarExportsRule,
