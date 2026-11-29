@@ -13,6 +13,7 @@ import { getSemanticLiteralIndex, type CanonicalLiteral, type SemanticLiteral } 
 import { importedEnumLiteralUses } from "./imported-enum-literals";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedDomainValues } from "./repeated-domain-values";
+import { reportTestEnumReuse } from "./test-enum-reuse";
 import { vitestEnvKeyReuse } from "./vitest-env-key-reuse";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
@@ -29,7 +30,14 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
     if (!file.startsWith(root + path.sep)) return {};
     const testReuse = vitestEnvKeyReuse(context);
     const project = getProjectIndex(root);
-    if (!project?.modules.has(file)) return testReuse;
+    if (!project?.modules.has(file)) {
+      return {
+        ...testReuse,
+        Program() {
+          reportTestEnumReuse(context, root);
+        },
+      };
+    }
     const index = getSemanticLiteralIndex(project);
     const current = index.uses.filter((entry) => entry.file === file);
     const imported = importedEnumLiteralUses(context, root);
@@ -55,6 +63,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
       ...testReuse,
       Program(node) {
         reportRepeatedDomainValues(context, root, "string");
+        reportTestEnumReuse(context, root);
         for (const use of imported) {
           const relative = path.relative(root, use.sourceFile).replaceAll(path.sep, "/");
           context.report({
