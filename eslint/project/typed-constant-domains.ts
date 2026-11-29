@@ -70,6 +70,32 @@ function namedDomain(
   return symbol;
 }
 
+/** A contract derived from the exact constant is not an independent use domain. */
+function explicitlyContainsValue(
+  checker: ts.TypeChecker,
+  node: ts.TypeNode,
+  value: ts.Symbol,
+  visited = new Set<ts.Symbol>(),
+): boolean {
+  if (ts.isTypeQueryNode(node)) {
+    return aliasTarget(checker, checker.getSymbolAtLocation(node.exprName)) === value;
+  }
+  if (ts.isParenthesizedTypeNode(node)) return explicitlyContainsValue(checker, node.type, value, visited);
+  if (ts.isUnionTypeNode(node)) {
+    return node.types.some((member) => explicitlyContainsValue(checker, member, value, visited));
+  }
+  if (!ts.isTypeReferenceNode(node) || node.typeArguments?.length) return false;
+  const symbol = aliasTarget(checker, checker.getSymbolAtLocation(node.typeName));
+  if (!symbol || visited.has(symbol)) return false;
+  visited.add(symbol);
+  return (
+    symbol.declarations?.some(
+      (declaration) =>
+        ts.isTypeAliasDeclaration(declaration) && explicitlyContainsValue(checker, declaration.type, value, visited),
+    ) ?? false
+  );
+}
+
 function declaredOwner(declaration: ts.Declaration): ts.Node {
   if (ts.isPropertySignature(declaration) || ts.isPropertyDeclaration(declaration)) {
     const parent = declaration.parent;
@@ -156,13 +182,11 @@ export function createTypedDomainResolver(
     // A union explicitly containing a member of an enum is a projection of
     // that enum, not evidence that the member has acquired another meaning.
     const member = actual.getSymbol()?.valueDeclaration;
-    if (
-      member &&
-      ts.isEnumMember(member) &&
-      (contract.type === actual || (contract.type.isUnion() && contract.type.types.includes(actual)))
-    ) {
+    if (member && ts.isEnumMember(member)) {
       return `ts-enum:${ownerLabel(root, member.parent)}`;
     }
+    const value = aliasTarget(checker, checker.getSymbolAtLocation(expression));
+    if (value && explicitlyContainsValue(checker, declaredType, value)) return undefined;
     const symbol = namedDomain(checker, declaredType);
     const named = symbol?.declarations?.[0];
     if (named) return (ts.isEnumDeclaration(named) ? "ts-enum:" : "ts:") + ownerLabel(root, named);

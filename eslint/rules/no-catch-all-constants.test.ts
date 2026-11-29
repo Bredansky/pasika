@@ -308,6 +308,34 @@ void describe("Typed contract identity preserves enum projections and does not c
     ).toEqual([]);
   });
 
+  it("preserves enum identity through a finite indexed access contract", () => {
+    expect(
+      lint(
+        {
+          "constants/index.ts":
+            'export enum Platform { Telegram = "telegram", Twitter = "twitter" } export enum Media { Image = "image", Video = "video" }',
+          "consumer.ts":
+            'import { Platform, Media } from "./constants"; type Row = { platform: "telegram" | "twitter" }; interface Input { platform: Row["platform"] } declare function save(x: Input): void; declare function use(p: Platform, m: Media): void; save({platform: Platform.Telegram}); use(Platform.Telegram, Media.Image);',
+        },
+        "constants/index.ts",
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not split a constant explicitly referenced by two union contracts", () => {
+    expect(
+      lint(
+        {
+          "constants/index.ts":
+            'export const tweet = "tweet"; export enum Status { Ready = "ready", Waiting = "waiting" }',
+          "consumer.ts":
+            'import { tweet, Status } from "./constants"; type Variant = typeof tweet | "photo"; type Post = "photo" | typeof tweet; declare function variant(x: Variant): void; declare function post(x: Post): void; declare function status(x: Status): void; variant(tweet); post(tweet); status(Status.Ready);',
+        },
+        "constants/index.ts",
+      ),
+    ).toEqual([]);
+  });
+
   it("does not treat different views of a library vocabulary as a proven conflict", () => {
     expect(
       lint(

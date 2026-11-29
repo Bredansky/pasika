@@ -16,9 +16,10 @@ import type * as ESTree from "estree";
 import { isStaticNextFontLiteral } from "./next-font-literals";
 import { sourceRootOf } from "./project-root";
 import { isStyleCompositionLiteral } from "./style-composition-literals";
+import { isVitestMetadataLiteral } from "./vitest-literals";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, and locale dictionaries. Compiler-required literals and syntax are also exempt. ${DOC}`;
+const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
 // ESLint's core Node type excludes parser-specific JSX and TS ancestors.
 // Traverse only the structural fields needed to inspect them without casting.
@@ -240,7 +241,8 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
         }
         if (
           (typeof node.value === "string" &&
-            (isClassNameProp(node) ||
+            (isVitestMetadataLiteral(node, context) ||
+              isClassNameProp(node) ||
               isStyleCompositionLiteral(node, context) ||
               isStaticDataComponentMarker(node) ||
               isCanonicalLocaleString(node, root, file))) ||
@@ -255,6 +257,7 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
       },
       TemplateLiteral(node: Rule.Node & ESTree.TemplateLiteral) {
         if (
+          isVitestMetadataLiteral(node, context) ||
           isClassNameProp(node) ||
           isStyleCompositionLiteral(node, context) ||
           isNamedValue(node) ||

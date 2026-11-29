@@ -3,11 +3,30 @@ import { noInlineRuntimeLiteralRule } from "./no-inline-runtime-literal";
 
 const file = srcFile("features/editor/screen.tsx");
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, and locale dictionaries. Compiler-required literals and syntax are also exempt. ${DOC}`;
+const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
-void describe("String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, and locale dictionaries.", () => {
+void describe("String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.", () => {
   ruleTester.run("no-inline-runtime-literal", noInlineRuntimeLiteralRule, {
     valid: [
+      {
+        filename: file,
+        code: 'import { describe, it } from "vitest"; describe("suite", () => { it("works", () => {}); });',
+      },
+      { filename: file, code: 'import { test as check } from "vitest"; check.concurrent.only("works", () => {});' },
+      {
+        filename: file,
+        code: 'import * as v from "vitest"; v.describe("suite", () => { v.test("works", () => {}); });',
+      },
+      {
+        filename: file,
+        code: 'import { vi as mocks } from "vitest"; mocks.mock("./service"); mocks.unmock("./service"); mocks.doMock("./service"); mocks.doUnmock("./service"); mocks.importActual("./service"); mocks.importMock("./service");',
+      },
+      { filename: file, code: 'import * as v from "vitest"; v.vi.mock("./service");' },
+      {
+        filename: file,
+        code: 'import { it } from "vitest"; const cases = []; it.each(cases)("example %s", () => {});',
+      },
+      { filename: file, code: 'import { test } from "vitest"; test(`case`, () => {});' },
       { filename: file, code: 'import { createElement } from "react"; createElement(Icon, { className: "size-4" });' },
       {
         filename: file,
@@ -137,6 +156,48 @@ void describe("String and numeric literals MUST use named constants or enum memb
       },
     ],
     invalid: [
+      {
+        filename: file,
+        code: 'import { it, expect } from "vitest"; it("works", () => expect(result).toBe(100));',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: file,
+        code: 'import { vi } from "vitest"; vi.fn().mockReturnValue("ready");',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: file,
+        code: 'import { it } from "vitest"; it.each([1, 2])("example", () => {});',
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        filename: file,
+        code: 'import { it } from "other"; it("not metadata", () => {});',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: file,
+        code: 'import { test } from "vitest"; function run(test: Function) { test("not metadata"); }',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: file,
+        code: 'import { vi } from "vitest"; vi.mock("./service", () => ({ value: "ready" }));',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: file,
+        code: 'import { test } from "vitest"; test.custom("not metadata");',
+        errors: [{ message: MESSAGE }],
+      },
+      { filename: file, code: 'import { test } from "vitest"; test(3, () => {});', errors: [{ message: MESSAGE }] },
+      { filename: file, code: 'import { vi } from "other"; vi.mock("./service");', errors: [{ message: MESSAGE }] },
+      {
+        filename: file,
+        code: 'import { test } from "vitest"; test.each("not metadata");',
+        errors: [{ message: MESSAGE }],
+      },
       {
         filename: srcFile("features/mocks/utils/draft-preview-mock.test.ts"),
         code: 'const mock = new Headers({ "Content-Type": "image/png" });',
