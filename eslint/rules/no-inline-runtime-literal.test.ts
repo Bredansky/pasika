@@ -3,11 +3,35 @@ import { noInlineRuntimeLiteralRule } from "./no-inline-runtime-literal";
 
 const file = srcFile("features/editor/screen.tsx");
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
+const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
-void describe("String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.", () => {
+void describe("String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers.", () => {
   ruleTester.run("no-inline-runtime-literal", noInlineRuntimeLiteralRule, {
     valid: [
+      {
+        filename: srcFile("features/mocks/utils/draft-preview-mock.test.ts"),
+        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
+      },
+      {
+        filename: srcFile("features/editor/screen.test.tsx"),
+        code: "expect(result).toBe(100);",
+      },
+      {
+        filename: srcFile("features/editor/screen.spec.ts"),
+        code: 'expect(result).toBe("ready");',
+      },
+      {
+        filename: srcFile("features/drafts/schemas.test.ts"),
+        code: 'const cases = [{ name: "user_accounts", validRow: { email: "a@b.c", id: 1001, nested: ["hello", 42] }, missingField: "user_id", wrongTypeRow: { email: 42 } }];',
+      },
+      {
+        filename: srcFile("features/editor/screen.test.tsx"),
+        code: 'import { it, expect, vi } from "vitest"; it.each([1, 2])("example", () => { vi.stubEnv("APP_URL", "test"); expect(<span>Ready</span>).toBeTruthy(); expect(-1).toBe(-1); expect(10n).toBe(10n); });',
+      },
+      {
+        filename: srcFile("features/editor/screen.spec.ts"),
+        code: `const data = { value: \`Hello \${user}\` }; expect(data.value).toBe("Hello World");`,
+      },
       {
         filename: file,
         code: 'import { describe, it } from "vitest"; describe("suite", () => { it("works", () => {}); });',
@@ -199,11 +223,6 @@ void describe("String and numeric literals MUST use named constants or enum memb
         errors: [{ message: MESSAGE }],
       },
       {
-        filename: srcFile("features/mocks/utils/draft-preview-mock.test.ts"),
-        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
-        errors: [{ message: MESSAGE }],
-      },
-      {
         filename: srcFile("features/editor/__mocks__/service.ts"),
         code: 'const mock = new Headers({ "Content-Type": "image/png" });',
         errors: [{ message: MESSAGE }],
@@ -211,16 +230,6 @@ void describe("String and numeric literals MUST use named constants or enum memb
       {
         filename: srcFile("features/editor/service.mock.ts"),
         code: 'const mock = new Headers({ "Content-Type": "image/png" });',
-        errors: [{ message: MESSAGE }],
-      },
-      {
-        filename: srcFile("features/editor/screen.test.tsx"),
-        code: "expect(result).toBe(100);",
-        errors: [{ message: MESSAGE }],
-      },
-      {
-        filename: srcFile("features/editor/screen.spec.ts"),
-        code: 'expect(result).toBe("ready");',
         errors: [{ message: MESSAGE }],
       },
       {

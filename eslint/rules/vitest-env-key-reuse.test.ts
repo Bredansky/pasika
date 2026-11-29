@@ -10,6 +10,9 @@ const error = { message: /The Vitest environment key "APP_URL" has multiple name
 void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
   ruleTester.run("repeated-semantic-literal", repeatedSemanticLiteralRule, {
     valid: [
+      { filename, code: `${envImport}vi.stubEnv("APP_URL", "one"); vi.stubEnv("OTHER_URL", "one");` },
+      { filename, code: `${envImport}vi.stubEnv("APP_URL", "APP_URL");` },
+      { filename, code: 'const vi = { stubEnv: use }; vi.stubEnv("APP_URL", "one"); vi.stubEnv("APP_URL", "two");' },
       {
         filename,
         code: `${
@@ -57,6 +60,21 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
       },
     ],
     invalid: [
+      {
+        filename,
+        code: `${envImport}vi.stubEnv("APP_URL", "one"); vi.stubEnv("APP_URL", "two");`,
+        errors: [{ message: /The Vitest environment key "APP_URL" has multiple definitions/ }],
+      },
+      {
+        filename,
+        code: `${envImport}vi.stubEnv("APP_URL", "one"); const key = "APP_URL"; vi.stubEnv(key, "two");`,
+        errors: [{ message: /The Vitest environment key "APP_URL" has multiple definitions/, column: 33 }],
+      },
+      {
+        filename,
+        code: `${envImport}vi.stubEnv(\`APP_URL\`, "one"); vi.stubEnv("APP_URL", "two");`,
+        errors: [{ message: /The Vitest environment key "APP_URL" has multiple definitions/ }],
+      },
       { filename, code: envImport + duplicateKeys, errors: [error] },
       {
         filename,
