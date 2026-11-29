@@ -29,16 +29,15 @@ function typedDeclaration(declaration: ts.Declaration | undefined): ts.TypeNode 
   return undefined;
 }
 
-function vocabulary(type: ts.Type): string[] | undefined {
-  const members = type.isUnion() ? type.types : [type];
-  const values: string[] = [];
-  for (const member of members) {
+function isFiniteVocabulary(type: ts.Type): boolean {
+  if (!type.isUnion()) return false;
+  let count = 0;
+  for (const member of type.types) {
     if (member.flags === ts.TypeFlags.Undefined || member.flags === ts.TypeFlags.Null) continue;
-    if (!member.isStringLiteral() && !member.isNumberLiteral()) return undefined;
-    values.push(JSON.stringify(member.value));
+    if (!member.isStringLiteral() && !member.isNumberLiteral()) return false;
+    count++;
   }
-  const unique = [...new Set(values)].sort();
-  return unique.length >= 2 ? unique : undefined;
+  return count >= 2;
 }
 
 function namedDomain(
@@ -147,14 +146,13 @@ export function createTypedDomainResolver(
 ): (expression: ts.Expression) => string | undefined {
   const fromContract: DomainChecker = (expression, contract) => {
     const actual = checker.getTypeAtLocation(expression);
-    const values = vocabulary(contract.type);
-    if (!values || !checker.isTypeAssignableTo(actual, contract.type)) return undefined;
+    if (!isFiniteVocabulary(contract.type) || !checker.isTypeAssignableTo(actual, contract.type)) return undefined;
     const declaration = contract.declaration;
     if (!declaration) return undefined;
     const declaredType = typedDeclaration(declaration);
     // A generic parameter inferred from the argument is not an independently
     // declared vocabulary. Require a finite, explicitly declared type as well.
-    if (!declaredType || !vocabulary(checker.getTypeFromTypeNode(declaredType))) return undefined;
+    if (!declaredType || !isFiniteVocabulary(checker.getTypeFromTypeNode(declaredType))) return undefined;
     // A union explicitly containing a member of an enum is a projection of
     // that enum, not evidence that the member has acquired another meaning.
     const member = actual.getSymbol()?.valueDeclaration;
@@ -169,7 +167,7 @@ export function createTypedDomainResolver(
     const named = symbol?.declarations?.[0];
     if (named) return (ts.isEnumDeclaration(named) ? "ts-enum:" : "ts:") + ownerLabel(root, named);
     const owner = declaredOwner(declaration);
-    return `ts:${ownerLabel(root, owner)} :: ${values.join(" | ")}`;
+    return `ts:${ownerLabel(root, owner)} :: ${declarationLabel(root, declaration)}`;
   };
   return (expression) => {
     const contract = expressionContract(checker, expression);

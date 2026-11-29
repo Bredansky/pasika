@@ -3,9 +3,9 @@ import { noInlineRuntimeLiteralRule } from "./no-inline-runtime-literal";
 
 const file = srcFile("features/editor/screen.tsx");
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-const MESSAGE = `Every runtime string or numeric value must use a named constant or enum member, including single-use values. Tailwind class strings in JSX/createElement/cn/CVA, static data-component markers, canonical locale strings, and static Next.js matchers are exempt. ${DOC}`;
+const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, and locale dictionaries. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
-void describe("Every runtime string or numeric value MUST be represented by a named constant or enum member, regardless of how many times it is used. Tailwind class strings in `className` props of JSX and React `createElement`, `cn()` compositions, and CVA class positions, static `data-component` markers, and direct strings in named `src/locales/` dictionaries are exempt.", () => {
+void describe("String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, and locale dictionaries.", () => {
   ruleTester.run("no-inline-runtime-literal", noInlineRuntimeLiteralRule, {
     valid: [
       { filename: file, code: 'import { createElement } from "react"; createElement(Icon, { className: "size-4" });' },
@@ -111,7 +111,10 @@ void describe("Every runtime string or numeric value MUST be represented by a na
       { filename: file, code: "const bigint = 10n; send(bigint);" },
       { filename: file, code: "const indexed = { 0: existing }; type StatusCode = 200; const ok = 1;" },
       { filename: file, code: 'const View = () => <Canvas className={active ? "mt-2" : "mt-4"} />;' },
-      { filename: srcFile("features/editor/screen.test.tsx"), code: 'const value = ["inline-in-tests"];' },
+      {
+        filename: srcFile("features/editor/screen.test.tsx"),
+        code: 'const expected = "ready"; expect(result).toBe(expected);',
+      },
       {
         filename: srcFile("locales/global.ts"),
         code: 'export const global = { welcome: "Ласкаво просимо" };',
@@ -129,23 +132,41 @@ void describe("Every runtime string or numeric value MUST be represented by a na
         code: 'export const userSettings = { saveChanges: "Save changes" } as const;',
       },
       {
-        filename: srcFile("features/mocks/utils/draft-preview-mock.test.ts"),
-        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
-      },
-      {
-        filename: srcFile("features/editor/__mocks__/service.ts"),
-        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
-      },
-      {
-        filename: srcFile("features/editor/service.mock.ts"),
-        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
-      },
-      {
         filename: srcFile("locales/global.ts"),
         code: "export const global = { greeting: `Hello` };",
       },
     ],
     invalid: [
+      {
+        filename: srcFile("features/mocks/utils/draft-preview-mock.test.ts"),
+        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/__mocks__/service.ts"),
+        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/service.mock.ts"),
+        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/screen.test.tsx"),
+        code: "expect(result).toBe(100);",
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/screen.spec.ts"),
+        code: 'expect(result).toBe("ready");',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/__tests__/fixture.ts"),
+        code: 'const value = ["inline-in-tests"];',
+        errors: [{ message: MESSAGE }],
+      },
       {
         filename: file,
         code: 'import { createElement } from "other"; createElement(Icon, { className: "size-4" });',

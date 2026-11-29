@@ -30,17 +30,9 @@ const reused = file(
 );
 const outside = file("tests/outside.test.ts", 'const emptyText = ""; use(emptyText);');
 
-void describe("Throughout src/, a string or numeric literal MUST reuse a uniquely matching existing constant or enum; repeated literals representing the same semantic value MUST share one canonical definition.", () => {
-  ruleTester.run("repeated-semantic-literal: all source files", repeatedSemanticLiteralRule, {
-    valid: [canonical, reused, outside],
-    invalid: duplicates.map((entry) => ({
-      ...entry,
-      errors: [
-        {
-          message:
-            'Reuse emptyText from src/constants/text-format.ts instead of redefining "". See docs/next-codebase-guide/rules/constants-rule.md',
-        },
-      ],
-    })),
+void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+  ruleTester.run("repeated-semantic-literal: independent source files", repeatedSemanticLiteralRule, {
+    valid: [canonical, reused, outside, ...duplicates],
+    invalid: [],
   });
 });

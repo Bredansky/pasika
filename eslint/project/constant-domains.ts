@@ -5,7 +5,6 @@
 import path from "node:path";
 import ts from "typescript";
 import { comparisonDomain, intrinsicAttributeDomain, mimePrefix, propertyDomain } from "./constant-domain-fallbacks";
-import { isProductionSource } from "./semantic-literals";
 import { createTypedDomainResolver } from "./typed-constant-domains";
 
 interface DomainEvidence {
@@ -16,8 +15,16 @@ interface DomainEvidence {
 
 interface ConstantDomains {
   byFile: Map<string, DomainEvidence[]>;
-  atDeclaration: Map<string, ReadonlySet<string>>;
-  moduleConstants: Map<string, ReadonlySet<string>>;
+  repeatedValues: Map<string, LiteralEvidence[][]>;
+}
+
+export interface LiteralEvidence {
+  file: string;
+  line: number;
+  column: number;
+  value: string | number;
+  name?: string;
+  canonical: boolean;
 }
 
 const cache = new WeakMap<ts.Program, Map<string, ConstantDomains>>();
@@ -27,17 +34,26 @@ function inSource(root: string, file: string): boolean {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-function literalInitializer(node: ts.Expression | undefined): boolean {
-  if (!node) return false;
+function literalValue(node: ts.Expression | undefined): string | number | undefined {
+  if (!node) return undefined;
   if (
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node) ||
     ts.isParenthesizedExpression(node) ||
     ts.isTypeAssertionExpression(node)
   ) {
-    return literalInitializer(node.expression);
+    return literalValue(node.expression);
   }
-  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isNumericLiteral(node);
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  if (ts.isNumericLiteral(node)) return Number(node.text.replaceAll("_", ""));
+  if (
+    ts.isPrefixUnaryExpression(node) &&
+    node.operator === ts.SyntaxKind.MinusToken &&
+    ts.isNumericLiteral(node.operand)
+  ) {
+    return -Number(node.operand.text.replaceAll("_", ""));
+  }
+  return undefined;
 }
 
 function constDeclaration(symbol: ts.Symbol | undefined): DomainEvidence["declaration"] | undefined {
@@ -49,11 +65,11 @@ function constDeclaration(symbol: ts.Symbol | undefined): DomainEvidence["declar
     ts.isVariableDeclarationList(declaration.parent) &&
     // eslint-disable-next-line no-bitwise -- TypeScript declaration flags are a bitmask.
     (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
-    literalInitializer(declaration.initializer)
+    literalValue(declaration.initializer) !== undefined
   ) {
     return declaration;
   }
-  if (ts.isEnumMember(declaration) && literalInitializer(declaration.initializer)) return declaration;
+  if (ts.isEnumMember(declaration) && literalValue(declaration.initializer) !== undefined) return declaration;
   return undefined;
 }
 
@@ -72,30 +88,32 @@ function resolvedDeclaration(checker: ts.TypeChecker, node: ts.Expression): Doma
   return constDeclaration(symbol?.flags === ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
 }
 
-export function constantDomainKey(file: string, name: string): string {
-  return `${path.resolve(file)}\u0000${name}`;
-}
-
-export function constantDeclarationKey(file: string, line: number, column: number): string {
-  return `${path.resolve(file)}\u0000${String(line)}:${String(column)}`;
-}
-
-export function distinctKnownDomains(
-  first: ReadonlySet<string> | undefined,
-  second: ReadonlySet<string> | undefined,
-): boolean {
-  return Boolean(first?.size && second?.size && [...first].every((domain) => !second.has(domain)));
-}
-
-function build(program: ts.Program, root: string, scope: "production" | "all"): ConstantDomains {
+function build(program: ts.Program, root: string): ConstantDomains {
   const checker = program.getTypeChecker();
   const inferDomain = createTypedDomainResolver(checker, root);
   const evidence = new Map<DomainEvidence["declaration"], DomainEvidence>();
+  const inline = new Map<ts.Expression, Set<string>>();
   function record(node: ts.Expression, fallback: string | undefined): void {
-    const declaration = resolvedDeclaration(checker, node);
-    if (!declaration || !inSource(root, declaration.getSourceFile().fileName)) return;
+    const declaration =
+      resolvedDeclaration(checker, node) ??
+      (ts.isVariableDeclaration(node.parent) && node.parent.initializer === node
+        ? constDeclaration(checker.getSymbolAtLocation(node.parent.name))
+        : undefined);
+    const value = literalValue(node);
+    if (!declaration && value === undefined) return;
+    if (declaration && !inSource(root, declaration.getSourceFile().fileName)) {
+      return;
+    }
     const domain = inferDomain(node) ?? fallback;
     if (!domain) return;
+    if (!declaration) {
+      // Enum definitions and literal type syntax are not independent runtime uses.
+      if (ts.isEnumMember(node.parent) || ts.isLiteralTypeNode(node.parent)) return;
+      const domains = inline.get(node) ?? new Set<string>();
+      domains.add(domain);
+      inline.set(node, domains);
+      return;
+    }
     const owner = ts.isEnumMember(declaration) ? declaration.parent : declaration;
     const item = evidence.get(declaration) ?? { declaration, owner, domains: new Set<string>() };
     item.domains.add(domain);
@@ -125,53 +143,77 @@ function build(program: ts.Program, root: string, scope: "production" | "all"): 
       record(node.arguments[0], "media:mime");
     }
     // Direct references in declared call, property, JSX and variable contracts.
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) record(node, undefined);
+    if (
+      ts.isIdentifier(node) ||
+      ts.isPropertyAccessExpression(node) ||
+      ts.isStringLiteral(node) ||
+      ts.isNumericLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isPrefixUnaryExpression(node)
+    ) {
+      record(node, undefined);
+    }
     ts.forEachChild(node, visit);
   }
   for (const source of program.getSourceFiles()) {
-    if (
-      source.isDeclarationFile ||
-      !inSource(root, source.fileName) ||
-      (scope === "production" && !isProductionSource(source.fileName, root))
-    ) {
+    if (source.isDeclarationFile || !inSource(root, source.fileName)) {
       continue;
     }
     visit(source);
   }
   const byFile = new Map<string, DomainEvidence[]>();
-  const atDeclaration = new Map<string, ReadonlySet<string>>();
-  const moduleConstants = new Map<string, ReadonlySet<string>>();
-  for (const item of evidence.values()) {
-    const declaration = item.declaration;
-    const source = declaration.getSourceFile();
+  const groups = new Map<string, LiteralEvidence[]>();
+  function add(node: ts.Expression, domains: ReadonlySet<string>, name?: string, canonical = false): void {
+    // Unknown or multiply-owned values are not proof of interchangeable identity.
+    if (domains.size !== 1) return;
+    const value = literalValue(node);
+    if (value === undefined) return;
+    const source = node.getSourceFile();
     const file = path.resolve(source.fileName);
+    const position = source.getLineAndCharacterOfPosition(node.getStart(source));
+    const key = JSON.stringify([domains.values().next().value, value]);
+    const entries = groups.get(key) ?? [];
+    entries.push({ file, line: position.line + 1, column: position.character, value, name, canonical });
+    groups.set(key, entries);
+  }
+  for (const item of evidence.values()) {
+    const { declaration, owner, domains } = item;
+    const file = path.resolve(declaration.getSourceFile().fileName);
     const items = byFile.get(file) ?? [];
     items.push(item);
     byFile.set(file, items);
-    if (!ts.isVariableDeclaration(declaration) || !declaration.initializer || !ts.isIdentifier(declaration.name)) {
-      continue;
-    }
-    const position = source.getLineAndCharacterOfPosition(declaration.initializer.getStart(source));
-    atDeclaration.set(constantDeclarationKey(file, position.line + 1, position.character), item.domains);
-    if (ts.isSourceFile(declaration.parent.parent.parent)) {
-      moduleConstants.set(constantDomainKey(file, declaration.name.text), item.domains);
+    if (!declaration.initializer) continue;
+    const name = ts.isEnumMember(declaration)
+      ? `${owner.name.getText()}.${declaration.name.getText()}`
+      : declaration.name.getText();
+    add(
+      declaration.initializer,
+      domains,
+      name,
+      exportedConstantOwner(owner) &&
+        (path.relative(root, file).split(path.sep).includes("constants") || ts.isEnumMember(declaration)),
+    );
+  }
+  for (const [node, domains] of inline) add(node, domains);
+  const repeatedValues = new Map<string, LiteralEvidence[][]>();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    for (const file of new Set(group.map((entry) => entry.file))) {
+      const entries = repeatedValues.get(file) ?? [];
+      entries.push(group);
+      repeatedValues.set(file, entries);
     }
   }
-  return { byFile, atDeclaration, moduleConstants };
+  return { byFile, repeatedValues };
 }
 
-export function getConstantDomains(
-  program: ts.Program,
-  root: string,
-  scope: "production" | "all" = "production",
-): ConstantDomains {
+export function getConstantDomains(program: ts.Program, root: string): ConstantDomains {
   const resolvedRoot = path.resolve(root);
   const roots = cache.get(program) ?? new Map<string, ConstantDomains>();
-  const key = `${resolvedRoot}\u0000${scope}`;
-  const existing = roots.get(key);
+  const existing = roots.get(resolvedRoot);
   if (existing) return existing;
-  const result = build(program, resolvedRoot, scope);
-  roots.set(key, result);
+  const result = build(program, resolvedRoot);
+  roots.set(resolvedRoot, result);
   cache.set(program, roots);
   return result;
 }

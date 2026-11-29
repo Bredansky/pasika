@@ -1,6 +1,6 @@
 /**
  * A conservative project-wide index of literals with identifiable semantic
- * roles. UI copy, imports, schema declarations, tests and arbitrary expressions
+ * roles. UI copy, imports, schema declarations and arbitrary expressions
  * are deliberately not treated as evidence of duplication.
  */
 import { readFileSync } from "node:fs";
@@ -30,55 +30,12 @@ export interface SemanticLiteralIndex {
   canonicals: CanonicalLiteral[];
 }
 
-const excludedProperties = new Set([
-  "label",
-  "title",
-  "description",
-  "message",
-  "text",
-  "placeholder",
-  "className",
-  "content",
-  "alt",
-  "src",
-  "href",
-  "url",
-  "html",
-  "ariaLabel",
-  "testId",
-]);
-const semanticProperties = new Set(["status", "phase", "event", "eventName", "action", "storageKey", "endpoint"]);
-const semanticVariableName = /route|path|key|status|event|timeout|delay|token|column|endpoint|limit|duration/i;
-const columnMethods = new Set([
-  "eq",
-  "neq",
-  "gt",
-  "gte",
-  "lt",
-  "lte",
-  "like",
-  "ilike",
-  "is",
-  "in",
-  "order",
-  "filter",
-  "not",
-]);
-const eventMethods = new Set(["emit", "on", "off", "once", "addListener", "removeListener"]);
-const ignoredNumbers = new Set([-1, 0, 1]);
-
 export function isProductionSource(file: string, root: string): boolean {
   const parts = path.relative(root, file).split(path.sep);
   return !(
     /\.(?:test|spec|mock)\.[^.]+$/.test(path.basename(file)) ||
     parts.some((part) => part === "__tests__" || part === "__mocks__" || part === "mocks")
   );
-}
-
-export function featureOf(file: string, root: string): string {
-  const parts = path.relative(root, file).split(path.sep);
-  if (parts[0] === "features" && parts[1]) return `feature:${parts[1]}`;
-  return `layer:${parts[0] ?? "src"}`;
 }
 
 function nameOf(property: ts.PropertyName): string | undefined {
@@ -122,76 +79,31 @@ function isPathname(node: ts.Expression): boolean {
   return ts.isPropertyAccessExpression(node) && node.name.text === "pathname";
 }
 
-function contextFor(
-  node: ts.Node,
-  value: LiteralValue,
-  file: string,
-  root: string,
-): { role: string; family: string } | undefined {
-  if (typeof value === "number" && ignoredNumbers.has(value)) return undefined;
-  if (typeof value === "string" && (value.length < 3 || /\s/.test(value))) return undefined;
+function contextFor(node: ts.Node, value: LiteralValue): { role: string; family: string } | undefined {
+  if (typeof value !== "string") return undefined;
   const parent = node.parent;
-  const scope = featureOf(file, root);
-  const isApiRoute = typeof value === "string" && value.startsWith("/api/") && !/[?&#\s]/.test(value);
+  const isApiRoute = value.startsWith("/api/") && !/[?&#\s]/.test(value);
   const route = (): { role: string; family: string } => ({ role: "api-route", family: "api-route" });
   if (ts.isPropertyAssignment(parent) && parent.initializer === node) {
-    const name = nameOf(parent.name);
-    if (!name) return undefined;
-    if (name === "path" && isApiRoute) return route();
-    if (!semanticProperties.has(name)) return undefined;
-    // The numeric named-slot rule already owns numeric property assignments.
-    if (typeof value === "number") return undefined;
-    if (isApiRoute && /route|path|endpoint/i.test(name)) return route();
-    return { role: `property:${name}:${scope}`, family: `property:${name}` };
+    if (isApiRoute && nameOf(parent.name) === "path") return route();
   }
-  if (ts.isVariableDeclaration(parent) && parent.initializer === node && ts.isIdentifier(parent.name)) {
-    // Numeric declarations are already covered by repeated-numeric-value.
-    if (typeof value === "number") return undefined;
-    const name = parent.name.text;
-    if (excludedProperties.has(name) || !semanticVariableName.test(name)) return undefined;
-    if (isApiRoute && /route|path|endpoint/i.test(name)) return route();
-    return { role: `variable:${name}:${scope}`, family: `variable:${name}` };
-  }
-  if (ts.isCallExpression(parent)) {
-    const position = parent.arguments.findIndex((argument) => argument === node);
-    if (position < 0) return undefined;
+  if (ts.isCallExpression(parent) && parent.arguments[0] === node) {
     const call = invocation(parent);
     if (!call) return undefined;
-    if (isApiRoute && position === 0 && (call.method === "fetch" || call.method === "zodFetch")) return route();
+    if (isApiRoute && !call.receiver && (call.method === "fetch" || call.method === "zodFetch")) return route();
     if (
-      typeof value === "number" &&
-      position === 1 &&
-      (call.method === "setTimeout" || call.method === "setInterval")
-    ) {
-      return { role: `timer:${call.method}:${scope}`, family: "timer" };
-    }
-    if (
-      typeof value === "string" &&
-      position === 0 &&
-      call.receiver &&
       (call.receiver === "localStorage" || call.receiver === "sessionStorage") &&
       ["getItem", "setItem", "removeItem"].includes(call.method)
     ) {
       return { role: `storage:${call.receiver}`, family: "storage" };
     }
     if (
-      typeof value === "string" &&
-      position === 0 &&
-      call.receiver &&
-      eventMethods.has(call.method) &&
-      /(?:event|bus|socket|emitter)/i.test(call.receiver)
+      isApiRoute &&
+      ts.isPropertyAccessExpression(parent.expression) &&
+      parent.expression.name.text === "startsWith" &&
+      isPathname(parent.expression.expression)
     ) {
-      return { role: `event:${call.receiver}`, family: "event" };
-    }
-    if (
-      typeof value === "string" &&
-      position === 0 &&
-      call.receiver &&
-      columnMethods.has(call.method) &&
-      value.length > 3 &&
-      /^[a-z][a-z0-9_]*$/.test(value)
-    ) {
-      return { role: `column:${scope}`, family: "column" };
+      return route();
     }
   }
   if (
@@ -200,16 +112,6 @@ function contextFor(
     (parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
       parent.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken) &&
     ((parent.left === node && isPathname(parent.right)) || (parent.right === node && isPathname(parent.left)))
-  ) {
-    return route();
-  }
-  if (
-    isApiRoute &&
-    ts.isCallExpression(parent) &&
-    parent.arguments[0] === node &&
-    ts.isPropertyAccessExpression(parent.expression) &&
-    parent.expression.name.text === "startsWith" &&
-    isPathname(parent.expression.expression)
   ) {
     return route();
   }
@@ -267,7 +169,7 @@ function parse(file: string, root: string, output: SemanticLiteralIndex): void {
     if (isLiteralRoot(node)) {
       const value = literalOf(node);
       if (value !== undefined) {
-        const semantic = contextFor(node, value, file, root);
+        const semantic = contextFor(node, value);
         if (semantic) {
           // Definitions in canonical constants modules are not raw usages.
           const declaration = node.parent;
