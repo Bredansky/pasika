@@ -13,6 +13,7 @@ import { getSemanticLiteralIndex, type CanonicalLiteral, type SemanticLiteral } 
 import { importedEnumLiteralUses } from "./imported-enum-literals";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedDomainValues } from "./repeated-domain-values";
+import { vitestEnvKeyReuse } from "./vitest-env-key-reuse";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 
@@ -25,8 +26,10 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
   create(context) {
     const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
+    if (!file.startsWith(root + path.sep)) return {};
+    const testReuse = vitestEnvKeyReuse(context);
     const project = getProjectIndex(root);
-    if (!project?.modules.has(file)) return {};
+    if (!project?.modules.has(file)) return testReuse;
     const index = getSemanticLiteralIndex(project);
     const current = index.uses.filter((entry) => entry.file === file);
     const imported = importedEnumLiteralUses(context, root);
@@ -49,6 +52,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
       (group) => group.length >= 2 && group[0]?.family === "api-route",
     ).length;
     return {
+      ...testReuse,
       Program(node) {
         reportRepeatedDomainValues(context, root, "string");
         for (const use of imported) {

@@ -63,6 +63,12 @@ function callPath(callee: unknown, node: Rule.Node, context: Rule.RuleContext): 
   return [];
 }
 
+export function isVitestStubEnvCall(node: Rule.Node, context: Rule.RuleContext): boolean {
+  if (node.type !== "CallExpression") return false;
+  const [name, ...modifiers] = callPath(node.callee, node, context);
+  return name === "vi" && modifiers.length === 1 && modifiers[0] === "stubEnv";
+}
+
 export function isVitestMetadataLiteral(node: Rule.Node, context: Rule.RuleContext): boolean {
   const syntax: SyntaxNode = node;
   const parent = syntax.parent;
