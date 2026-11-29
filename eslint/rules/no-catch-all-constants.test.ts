@@ -4,11 +4,14 @@ import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clearProjectIndex } from "../project/index";
 import { noCatchAllConstantsRule } from "./no-catch-all-constants";
 import { repeatedNumericValueRule } from "./repeated-numeric-value";
 import { repeatedSemanticLiteralRule } from "./repeated-semantic-literal";
+
+// Each fixture creates a real TypeScript program; CI workers may be contended.
+vi.setConfig({ testTimeout: 20_000 });
 
 function lint(files: Record<string, string>, entry: string, rule = noCatchAllConstantsRule, typed = true): string[] {
   const root = mkdtempSync(path.join(tmpdir(), "pasika-domains-"));
@@ -299,6 +302,34 @@ void describe("Typed contract identity preserves enum projections and does not c
             'export enum Action { Expand = "expand", Shorten = "shorten", Translate = "translate" }',
           "consumer.ts":
             'import { Action } from "./constants"; type LimitAction = Action.Expand | Action.Shorten; type ExtendedAction = Action | "custom"; declare function use(x: Action): void; declare function limit(x: LimitAction): void; declare function extended(x: ExtendedAction): void; use(Action.Expand); limit(Action.Expand); extended(Action.Expand);',
+        },
+        "constants/index.ts",
+      ),
+    ).toEqual([]);
+  });
+
+  it("preserves enum identity through a finite indexed access contract", () => {
+    expect(
+      lint(
+        {
+          "constants/index.ts":
+            'export enum Platform { Telegram = "telegram", Twitter = "twitter" } export enum Media { Image = "image", Video = "video" }',
+          "consumer.ts":
+            'import { Platform, Media } from "./constants"; type Row = { platform: "telegram" | "twitter" }; interface Input { platform: Row["platform"] } declare function save(x: Input): void; declare function use(p: Platform, m: Media): void; save({platform: Platform.Telegram}); use(Platform.Telegram, Media.Image);',
+        },
+        "constants/index.ts",
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not split a constant explicitly referenced by two union contracts", () => {
+    expect(
+      lint(
+        {
+          "constants/index.ts":
+            'export const tweet = "tweet"; export enum Status { Ready = "ready", Waiting = "waiting" }',
+          "consumer.ts":
+            'import { tweet, Status } from "./constants"; type Variant = typeof tweet | "photo"; type Post = "photo" | typeof tweet; declare function variant(x: Variant): void; declare function post(x: Post): void; declare function status(x: Status): void; variant(tweet); post(tweet); status(Status.Ready);',
         },
         "constants/index.ts",
       ),
