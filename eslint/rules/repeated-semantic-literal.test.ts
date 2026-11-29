@@ -89,7 +89,6 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
         file("features/payments/status.ts", 'export const payment = { status: "queued" };'),
         file("features/publishing/copy.ts", 'const message = "user not found"; const label = "success";'),
         ...[
-          "features/publishing/example.test.ts",
           "features/social/other-link.ts",
           "features/social/nested-link.ts",
           "features/social/duplicate-links.ts",
@@ -108,6 +107,10 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
         })),
       ],
       invalid: [
+        {
+          ...file("features/publishing/example.test.ts", 'fetch("/api/publish");'),
+          errors: [{ message: addRoute('"/api/publish"') }],
+        },
         {
           filename: path.join(root, "src/features/publishing/one-off-route.ts"),
           code: 'const route = { path: "/api/new-route" };',

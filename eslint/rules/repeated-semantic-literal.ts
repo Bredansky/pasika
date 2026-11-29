@@ -9,12 +9,7 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import { getProjectIndex } from "../project/index";
-import {
-  getSemanticLiteralIndex,
-  isRuntimeSource,
-  type CanonicalLiteral,
-  type SemanticLiteral,
-} from "../project/semantic-literals";
+import { getSemanticLiteralIndex, type CanonicalLiteral, type SemanticLiteral } from "../project/semantic-literals";
 import { importedEnumLiteralUses } from "./imported-enum-literals";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedDomainValues } from "./repeated-domain-values";
@@ -30,7 +25,6 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
   create(context) {
     const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    if (!isRuntimeSource(file, root)) return {};
     const project = getProjectIndex(root);
     if (!project?.modules.has(file)) return {};
     const index = getSemanticLiteralIndex(project);

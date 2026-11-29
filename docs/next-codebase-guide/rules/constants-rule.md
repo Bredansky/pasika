@@ -2,7 +2,7 @@
 
 Unnamed runtime values hide their intent and make changes harder to audit.
 
-- Every production runtime string or numeric value MUST be represented by a named constant or enum member, regardless of how many times it is used. Independent test literals and dedicated test mocks, Tailwind class strings in `className` props of JSX and React `createElement`, `cn()` compositions, and CVA class positions, static `data-component` markers, and direct strings in named `src/locales/` dictionaries are exempt.
+- String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, and locale dictionaries.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these compiler-required literals are exempt from the named-constants requirement.
 - A single named string or number value MUST be represented by a `const`, unless it belongs to a known, fixed domain with multiple possible values.
 - Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
@@ -151,7 +151,7 @@ const canvasWidth = 100;
 const uniqueIdSampleCount = 100;
 ```
 
-Why: a resolved TypeScript declaration or established runtime contract proves semantic identity; equal literals, names, primitive types, and unknown or ambiguous domains do not. Independent test values are exempt from inferred reuse, while explicit shared fixtures retain CCF placement and modules merge only when their exports share a proven domain at the same CCF.
+Why: a resolved TypeScript declaration or established runtime contract proves semantic identity; equal literals, names, primitive types, and unknown or ambiguous domains do not. These rules apply equally to tests and other source files; modules merge only when their exports share a proven domain at the same CCF.
 
 ## Incorrect — `as const` Object for a Fixed Set of Values
 

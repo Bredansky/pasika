@@ -5,7 +5,6 @@
 import path from "node:path";
 import ts from "typescript";
 import { comparisonDomain, intrinsicAttributeDomain, mimePrefix, propertyDomain } from "./constant-domain-fallbacks";
-import { isRuntimeSource } from "./semantic-literals";
 import { createTypedDomainResolver } from "./typed-constant-domains";
 
 interface DomainEvidence {
@@ -89,7 +88,7 @@ function resolvedDeclaration(checker: ts.TypeChecker, node: ts.Expression): Doma
   return constDeclaration(symbol?.flags === ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
 }
 
-function build(program: ts.Program, root: string, scope: "production" | "all"): ConstantDomains {
+function build(program: ts.Program, root: string): ConstantDomains {
   const checker = program.getTypeChecker();
   const inferDomain = createTypedDomainResolver(checker, root);
   const evidence = new Map<DomainEvidence["declaration"], DomainEvidence>();
@@ -102,11 +101,7 @@ function build(program: ts.Program, root: string, scope: "production" | "all"): 
         : undefined);
     const value = literalValue(node);
     if (!declaration && value === undefined) return;
-    if (
-      declaration &&
-      (!inSource(root, declaration.getSourceFile().fileName) ||
-        !isRuntimeSource(declaration.getSourceFile().fileName, root))
-    ) {
+    if (declaration && !inSource(root, declaration.getSourceFile().fileName)) {
       return;
     }
     const domain = inferDomain(node) ?? fallback;
@@ -161,11 +156,7 @@ function build(program: ts.Program, root: string, scope: "production" | "all"): 
     ts.forEachChild(node, visit);
   }
   for (const source of program.getSourceFiles()) {
-    if (
-      source.isDeclarationFile ||
-      !inSource(root, source.fileName) ||
-      (scope === "production" && !isRuntimeSource(source.fileName, root))
-    ) {
+    if (source.isDeclarationFile || !inSource(root, source.fileName)) {
       continue;
     }
     visit(source);
@@ -216,18 +207,13 @@ function build(program: ts.Program, root: string, scope: "production" | "all"): 
   return { byFile, repeatedValues };
 }
 
-export function getConstantDomains(
-  program: ts.Program,
-  root: string,
-  scope: "production" | "all" = "production",
-): ConstantDomains {
+export function getConstantDomains(program: ts.Program, root: string): ConstantDomains {
   const resolvedRoot = path.resolve(root);
   const roots = cache.get(program) ?? new Map<string, ConstantDomains>();
-  const key = `${resolvedRoot}\u0000${scope}`;
-  const existing = roots.get(key);
+  const existing = roots.get(resolvedRoot);
   if (existing) return existing;
-  const result = build(program, resolvedRoot, scope);
-  roots.set(key, result);
+  const result = build(program, resolvedRoot);
+  roots.set(resolvedRoot, result);
   cache.set(program, roots);
   return result;
 }

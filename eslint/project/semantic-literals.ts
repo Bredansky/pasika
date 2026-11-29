@@ -1,6 +1,6 @@
 /**
  * A conservative project-wide index of literals with identifiable semantic
- * roles. UI copy, imports, schema declarations, tests and arbitrary expressions
+ * roles. UI copy, imports, schema declarations and arbitrary expressions
  * are deliberately not treated as evidence of duplication.
  */
 import { readFileSync } from "node:fs";
@@ -35,15 +35,6 @@ export function isProductionSource(file: string, root: string): boolean {
   return !(
     /\.(?:test|spec|mock)\.[^.]+$/.test(path.basename(file)) ||
     parts.some((part) => part === "__tests__" || part === "__mocks__" || part === "mocks")
-  );
-}
-
-/** Runtime mocks are application code; test fixtures are not. */
-export function isRuntimeSource(file: string, root: string): boolean {
-  const parts = path.relative(root, file).split(path.sep);
-  return !(
-    /\.(?:test|spec|mock)\.[^.]+$/.test(path.basename(file)) ||
-    parts.some((part) => part === "__tests__" || part === "__mocks__")
   );
 }
 
@@ -214,7 +205,6 @@ export function getSemanticLiteralIndex(index: ProjectIndex): SemanticLiteralInd
   if (previous) return previous;
   const result: SemanticLiteralIndex = { uses: [], canonicals: [] };
   for (const file of index.modules.keys()) {
-    if (!isRuntimeSource(file, index.sourceRoot)) continue;
     try {
       parse(file, index.sourceRoot, result);
     } catch {

@@ -107,15 +107,20 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
         ].join("\n"),
       ),
       file(
-        "features/publishing/draft.test.ts",
-        'import { DraftColumnEnum } from "@/constants"; declare const query: { eq: (name: string, value: string) => unknown }; query.eq("channel_source_id", "x");',
-      ),
-      file(
         "features/publishing/not-imported.ts",
         'declare const query: { eq: (name: string, value: string) => unknown }; query.eq("channel_source_id", "source");',
       ),
     ],
     invalid: [
+      {
+        ...file(
+          "features/publishing/draft.test.ts",
+          'import { DraftColumnEnum } from "@/constants"; declare const query: { eq: (name: string, value: string) => unknown }; query.eq("channel_source_id", "x");',
+        ),
+        errors: [
+          { message: diagnostic("DraftColumnEnum.ChannelSourceId", "channel_source_id", "constants/draft-columns.ts") },
+        ],
+      },
       {
         ...file(
           "features/publishing/raw-columns.ts",

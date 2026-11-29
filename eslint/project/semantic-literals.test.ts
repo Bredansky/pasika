@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { getSemanticLiteralIndex, isProductionSource, isRuntimeSource } from "./semantic-literals";
+import { getSemanticLiteralIndex, isProductionSource } from "./semantic-literals";
 import { getProjectIndex } from "./index";
 
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-semantic-index-")));
@@ -47,7 +47,7 @@ put("features/__mocks__/hidden.ts", 'fetch("/api/test-only");');
 put("features/mocks/hidden.ts", 'fetch("/api/test-only");');
 
 void describe("Semantic literal project indexing", () => {
-  it("distinguishes runtime mocks from independent tests", () => {
+  it("classifies production source for consumers that need that distinction", () => {
     expect(isProductionSource(path.join(src, "features/editor/uses.ts"), src)).toBe(true);
     for (const relative of [
       "features/editor/uses.test.ts",
@@ -59,8 +59,6 @@ void describe("Semantic literal project indexing", () => {
     ]) {
       expect(isProductionSource(path.join(src, relative), src)).toBe(false);
     }
-    expect(isRuntimeSource(path.join(src, "features/mocks/hidden.ts"), src)).toBe(true);
-    expect(isRuntimeSource(path.join(src, "features/editor/uses.test.ts"), src)).toBe(false);
   });
 
   it("collects only bounded route and storage roles", () => {
@@ -78,7 +76,7 @@ void describe("Semantic literal project indexing", () => {
     expect(getSemanticLiteralIndex(project)).toBe(index);
   });
 
-  it("includes runtime mocks but excludes test fixtures and unrelated literals", () => {
+  it("includes all source files while excluding unrelated literals", () => {
     const project = getProjectIndex(src);
     expect(project).toBeDefined();
     if (!project) return;
@@ -98,7 +96,7 @@ void describe("Semantic literal project indexing", () => {
     ]) {
       expect(values).not.toContain(excluded);
     }
-    expect(index.uses.filter((use) => use.value === "/api/test-only")).toHaveLength(1);
+    expect(index.uses.filter((use) => use.value === "/api/test-only")).toHaveLength(6);
     expect(index.canonicals).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ owner: "ApiRoute", name: "One", value: "/api/one" }),

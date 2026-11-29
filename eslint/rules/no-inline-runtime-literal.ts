@@ -13,13 +13,12 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
-import { isRuntimeSource } from "../project/semantic-literals";
 import { isStaticNextFontLiteral } from "./next-font-literals";
 import { sourceRootOf } from "./project-root";
 import { isStyleCompositionLiteral } from "./style-composition-literals";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-const MESSAGE = `Every runtime string or numeric value must use a named constant or enum member, including single-use values. Tailwind class strings in JSX/createElement/cn/CVA, static data-component markers, canonical locale strings, and static Next.js matchers are exempt. ${DOC}`;
+const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, and locale dictionaries. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
 // ESLint's core Node type excludes parser-specific JSX and TS ancestors.
 // Traverse only the structural fields needed to inspect them without casting.
@@ -226,7 +225,7 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
   create(context) {
     const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    if (!file.startsWith(root + path.sep) || !isRuntimeSource(file, root)) {
+    if (!file.startsWith(root + path.sep)) {
       return {};
     }
     return {

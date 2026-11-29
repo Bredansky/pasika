@@ -524,8 +524,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Every production runtime string or numeric value MUST be represented by a named constant or enum member, regardless of how many times it is used. Independent test literals and dedicated test mocks, Tailwind class strings in `className` props of JSX and React `createElement`, `cn()` compositions, and CVA class positions, static `data-component` markers, and direct strings in named `src/locales/` dictionaries are exempt.",
-      "hash": "47d301a3fb",
+      "text": "String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, and locale dictionaries.",
+      "hash": "696b91215e",
       "ref": "pasika/no-inline-runtime-literal"
     },
     {

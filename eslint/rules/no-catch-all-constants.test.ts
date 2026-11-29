@@ -82,7 +82,7 @@ void describe("A constants module with exported values proven to belong to disti
     ).toEqual([]);
   });
 
-  it("ignores unknown domains, test consumers and shadowed identifiers", () => {
+  it("ignores unknown domains and shadowed identifiers but includes test consumers", () => {
     expect(
       lint(
         {
@@ -93,7 +93,7 @@ void describe("A constants module with exported values proven to belong to disti
         },
         "constants/index.ts",
       ),
-    ).toEqual([]);
+    ).toEqual([expect.stringContaining("Mixed semantic domains in constants module")]);
   });
 
   it("recognizes enum members and namespace imports", () => {
@@ -373,14 +373,18 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
     expect(lint(files, "geometry.ts", repeatedNumericValueRule)).toEqual([]);
   });
 
-  it("does not consider test fixtures evidence of a shared production constant", () => {
+  it("recognizes the same numeric domain in tests and other source files", () => {
     const files = {
       "contracts.ts": contract,
       "one.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
       "two.test.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
     };
-    expect(lint(files, "one.ts", repeatedNumericValueRule)).toEqual([]);
-    expect(lint(files, "two.test.ts", repeatedNumericValueRule)).toEqual([]);
+    expect(lint(files, "one.ts", repeatedNumericValueRule)).toEqual([
+      expect.stringContaining("same proven semantic domain"),
+    ]);
+    expect(lint(files, "two.test.ts", repeatedNumericValueRule)).toEqual([
+      expect.stringContaining("same proven semantic domain"),
+    ]);
   });
 
   it("does not infer semantics from generic collections or the same broad number type", () => {
@@ -426,14 +430,16 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
     ]);
   });
 
-  it("preserves independent values for tests even when the production contract is the same", () => {
+  it("reuses a canonical value in tests with the same proven domain", () => {
     const files = {
       "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
       "constants/state.ts": 'export const ready = "ready";',
       "one.ts": 'import { ready } from "./constants/state"; import { setState } from "./contracts"; setState(ready);',
       "two.test.ts": 'import { setState } from "./contracts"; setState("ready");',
     };
-    expect(lint(files, "two.test.ts", repeatedSemanticLiteralRule)).toEqual([]);
+    expect(lint(files, "two.test.ts", repeatedSemanticLiteralRule)).toEqual([
+      expect.stringContaining('Reuse ready from src/constants/state.ts instead of raw "ready"'),
+    ]);
     expect(lint(files, "constants/state.ts", repeatedSemanticLiteralRule)).toEqual([]);
   });
 });
