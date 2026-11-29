@@ -135,23 +135,25 @@ Why: the constant stores its final value without unnecessary concatenation.
 ## Incorrect — Coupling Independent Numeric Values
 
 ```ts
-const sharedSize = 100;
-const avatarWidth = sharedSize;
-const canvasWidth = sharedSize;
-const uniqueIdSampleCount = sharedSize;
+const maxRetryCount = 3;
+
+retryRequest(maxRetryCount);
+setMaximumAttachments(maxRetryCount);
 ```
 
-Why: these values have no common contract, so changing one must not change the others.
+Why: changing the retry limit would also change the unrelated attachment limit.
 
 ## Correct — Independent Equal Numeric Values
 
 ```ts
-const avatarWidth = 100;
-const canvasWidth = 100;
-const uniqueIdSampleCount = 100;
+const maxRetryCount = 3;
+const maxAttachmentCount = 3;
+
+retryRequest(maxRetryCount);
+setMaximumAttachments(maxAttachmentCount);
 ```
 
-Why: a resolved TypeScript declaration or established runtime contract proves semantic identity; equal literals, names, primitive types, and unknown or ambiguous domains do not. These rules apply equally to tests and other source files; modules merge only when their exports share a proven domain at the same CCF.
+Why: retry limits and attachment limits represent independent requirements.
 
 ## Incorrect — `as const` Object for a Fixed Set of Values
 
