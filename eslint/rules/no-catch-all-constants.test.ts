@@ -4,11 +4,14 @@ import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clearProjectIndex } from "../project/index";
 import { noCatchAllConstantsRule } from "./no-catch-all-constants";
 import { repeatedNumericValueRule } from "./repeated-numeric-value";
 import { repeatedSemanticLiteralRule } from "./repeated-semantic-literal";
+
+// Each fixture creates a real TypeScript program; CI workers may be contended.
+vi.setConfig({ testTimeout: 20_000 });
 
 function lint(files: Record<string, string>, entry: string, rule = noCatchAllConstantsRule, typed = true): string[] {
   const root = mkdtempSync(path.join(tmpdir(), "pasika-domains-"));
