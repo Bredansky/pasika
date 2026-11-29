@@ -4,7 +4,7 @@
  * Runtime string and numeric values must be named constants or enum members.
  * Static JSX data-component markers, framework matcher declarations, inline JSX
  * className values, canonical locale dictionary strings, and required Next.js
- * font-loader literals are exempt.
+ * font-loader literals and test/spec files are exempt.
  * Module specifiers, ambient module names, directives, property keys and
  * TypeScript structural keys are syntax.
  *
@@ -13,13 +13,14 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
+import { isTestConsumer } from "../project/index";
 import { isStaticNextFontLiteral } from "./next-font-literals";
 import { sourceRootOf } from "./project-root";
 import { isStyleCompositionLiteral } from "./style-composition-literals";
 import { isVitestMetadataLiteral } from "./vitest-literals";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
+const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
 // ESLint's core Node type excludes parser-specific JSX and TS ancestors.
 // Traverse only the structural fields needed to inspect them without casting.
@@ -221,12 +222,12 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Require named runtime values except JSX className and canonical locale strings." },
+    docs: { description: "Require named runtime values outside test files, with documented exceptions." },
   },
   create(context) {
     const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    if (!file.startsWith(root + path.sep)) {
+    if (!file.startsWith(root + path.sep) || isTestConsumer(file)) {
       return {};
     }
     return {
