@@ -5,7 +5,7 @@ const file = srcFile("features/editor/screen.tsx");
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
-void describe("String and numeric literals MUST use named constants or enum members in source and test/spec files alike, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.", () => {
+void describe("String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.", () => {
   ruleTester.run("no-inline-runtime-literal", noInlineRuntimeLiteralRule, {
     valid: [
       {

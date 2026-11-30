@@ -524,8 +524,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "String and numeric literals MUST use named constants or enum members in source and test/spec files alike, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.",
-      "hash": "0f294046e8",
+      "text": "String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.",
+      "hash": "b7d784ce3d",
       "ref": "pasika/no-inline-runtime-literal"
     },
     {
