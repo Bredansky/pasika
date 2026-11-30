@@ -75,7 +75,7 @@ Seven runtime helpers ship with the package, so a repository imports them instea
 | `pasika/api-contract`  | `defineApiContract`, `apiErrorResponseSchema`, `ApiContract` | `zod`                            |
 | `pasika/cn`            | `cn`                                                         | `clsx`, `tailwind-merge`         |
 | `pasika/http-error`    | `HttpError`                                                  | —                                |
-| `pasika/http-header`   | `HttpHeader`                                                 | ?                                |
+| `pasika/http-header`   | `HttpHeader`                                                 | —                                |
 | `pasika/http-method`   | `HttpMethod`                                                 | —                                |
 | `pasika/zod-fetch`     | `zodFetch`                                                   | `zod`                            |
 | `pasika/with-response` | `withResponse`, `HandlerResult`, `ResponseHeaders`           | `next`, `zod`                    |
