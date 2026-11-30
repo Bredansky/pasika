@@ -14,6 +14,7 @@ import { importedEnumLiteralUses } from "./imported-enum-literals";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 import { reportRepeatedDomainValues } from "./repeated-domain-values";
+import { reportSharedTestFixtureReuse } from "./shared-test-fixture-reuse";
 import { reportTypedEnumReuse } from "./typed-enum-reuse";
 import { vitestEnvKeyReuse } from "./vitest-env-key-reuse";
 
@@ -65,6 +66,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
       ...testReuse,
       Program(node) {
         reportRepeatedDomainValues(context, root, "string");
+        reportSharedTestFixtureReuse(context, root, project);
         reportTypedEnumReuse(context, root);
         reportRepeatedCssTransforms(context, root);
         for (const use of imported) {
