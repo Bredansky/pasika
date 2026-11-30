@@ -58,11 +58,7 @@ void describe("Equal strings without proven common semantics MUST NOT force reus
       differentA,
       differentB,
       mutable,
-      fixture,
-      first,
       second,
-      shortA,
-      shortB,
       localDuplicates,
       wrappedA,
       wrappedB,
@@ -74,10 +70,21 @@ void describe("Equal strings without proven common semantics MUST NOT force reus
       genericB,
       newlineA,
       newlineB,
-      semanticA,
-      semanticB,
       redundantCanonical,
     ],
-    invalid: [],
+    invalid: [
+      ...[first, fixture].map((entry) => ({
+        ...entry,
+        errors: [{ message: /emptyText has the same value in 2 files under features\/home/ }],
+      })),
+      ...[shortA, shortB].map((entry) => ({
+        ...entry,
+        errors: [{ message: /tinyModeMarker has the same value in 2 files under features\/editor/ }],
+      })),
+      ...[semanticA, semanticB].map((entry) => ({
+        ...entry,
+        errors: [{ message: /eventName has the same value in 2 files under features\/editor/ }],
+      })),
+    ],
   });
 });
