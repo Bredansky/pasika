@@ -43,6 +43,11 @@ file(
   "features/id.ts",
   'import { Parts } from "../constants/mixed"; const delimiter = Parts["Third"]; export function id(value: string) { return [Parts.Second, value].join(delimiter); }',
 );
+const exportedComposition = file("constants/compose.ts", 'export enum Parts { A = "(", B = ")" }');
+file(
+  "features/compose.ts",
+  'import { Parts as P } from "../constants/compose"; const left = P.A; export function format(value: string) { return left + value + P["B"]; }',
+);
 const tester = new CwdAwareRuleTester({
   languageOptions: {
     parser: tsParser,
@@ -56,6 +61,38 @@ const error = { message: /combines incompatible semantic domains/ };
 void describe("Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.", () => {
   tester.run("prefer-enum: mixed structural roles", preferEnumRule, {
     valid: [
+      file(
+        "features/composition-alternatives.ts",
+        'enum Token { A = "a", B = "b" } function select(token: Token) { return token; } select(Token.A); export function format(value: string) { return Token.A + value + Token.B; }',
+      ),
+      file(
+        "features/composition-shared-role.ts",
+        'enum Token { A = "-", B = "/" } function format(value: string) { return value.split(Token.A).join(Token.B) + Token.A + value + Token.B; }',
+      ),
+      file(
+        "features/composition-conditional.ts",
+        'enum Token { A = "a", B = "b" } export function format(flag: boolean, value: string) { return flag ? Token.A + value : value + Token.B; }',
+      ),
+      file(
+        "features/composition-distinct.ts",
+        'enum Left { A = "a" } enum Right { B = "b" } export function format(value: string) { return Left.A + value + Right.B; }',
+      ),
+      file(
+        "features/composition-repeat.ts",
+        'enum Token { A = "a", B = "b" } export function format(value: string) { return Token.A + value + Token.A; }',
+      ),
+      file(
+        "features/composition-adjacent.ts",
+        'enum Token { A = "a", B = "b" } export const text = Token.A + Token.B;',
+      ),
+      file(
+        "features/composition-arithmetic.ts",
+        "enum NumberEnum { A = 1, B = 2 } export function sum(value: number) { return NumberEnum.A + value + NumberEnum.B; }",
+      ),
+      file(
+        "features/composition-call.ts",
+        'enum Token { A = "a", B = "b" } function select(token: string) { return token; } export function format(value: string) { return select(Token.A) + value + select(Token.B); }',
+      ),
       file(
         "features/text-tokens.ts",
         'enum Token { Slash = "/", Dash = "-" } function format(value: string) { return value.split(Token.Slash).join(Token.Dash); }',
@@ -126,6 +163,28 @@ void describe("Enum members MUST represent alternative values within a single se
       ),
     ],
     invalid: [
+      { ...exportedComposition, errors: [error] },
+      {
+        ...file(
+          "features/compose-prompt.ts",
+          'enum TextEditPromptEnum { TranslatePrefix = "Translate the following text to ", TranslateSuffix = ". Return only the translated text:", GrammarPrefix = "Fix grammar:" } export function promptFor(targetLanguage: string, text: string) { return TextEditPromptEnum.TranslatePrefix + targetLanguage + TextEditPromptEnum.TranslateSuffix + text; }',
+        ),
+        errors: [error],
+      },
+      {
+        ...file(
+          "features/compose-template.ts",
+          `enum Parts { Left = "(", Right = ")" } export function format(value: string) { return \`\${Parts.Left}\${value}\${Parts.Right}\`; }`,
+        ),
+        errors: [error],
+      },
+      {
+        ...file(
+          "features/compose-nested.ts",
+          'enum Parts { A = "[", B = "]" } export function format(value: number) { return Parts.A + (value + Parts.B); }',
+        ),
+        errors: [error],
+      },
       {
         ...file(
           "features/search-params.ts",

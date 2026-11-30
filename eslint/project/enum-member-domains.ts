@@ -89,6 +89,7 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
   const checker = program.getTypeChecker();
   const evidence = new Map<ts.EnumDeclaration, Map<ts.EnumMember, Set<string>>>();
   const alternatives = new Map<ts.EnumDeclaration, ts.EnumMember[][]>();
+  const compositions = new Map<ts.EnumDeclaration, Map<ts.EnumMember, Set<ts.EnumMember>>>();
 
   function isLiteralMember(declaration: ts.EnumMember): boolean {
     const value = checker.getConstantValue(declaration);
@@ -170,6 +171,59 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
     alternatives.set(direct.parent, groups);
   }
 
+  function stringConcatenation(node: ts.Expression): node is ts.BinaryExpression {
+    if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.PlusToken) return false;
+    const type = checker.getTypeAtLocation(node);
+    return type.flags === ts.TypeFlags.String || type.isStringLiteral();
+  }
+
+  /** Flatten only actual string composition, not nested function arguments,
+   * arithmetic, or the mutually exclusive branches of a conditional.
+   * Distinct fixed members enclosing a runtime slot are independent inputs
+   * unless a resolved consumer provides evidence that they are alternatives.
+   */
+  function recordComposition(expression: ts.Expression): void {
+    type Piece = ts.EnumMember | "runtime";
+    const pieces: Piece[] = [];
+    function flatten(input: ts.Expression): void {
+      const node = unwrap(input);
+      if (stringConcatenation(node)) {
+        flatten(node.left);
+        flatten(node.right);
+        return;
+      }
+      if (ts.isTemplateExpression(node) && !ts.isTaggedTemplateExpression(node.parent)) {
+        for (const span of node.templateSpans) flatten(span.expression);
+        return;
+      }
+      const direct = member(node);
+      if (direct) {
+        if (typeof checker.getConstantValue(direct) === "string") pieces.push(direct);
+        return;
+      }
+      const type = checker.getTypeAtLocation(node);
+      if (type.flags === ts.TypeFlags.String || type.flags === ts.TypeFlags.Number) pieces.push("runtime");
+    }
+    flatten(expression);
+    const preceding = new Set<ts.EnumMember>();
+    const separated = new Set<ts.EnumMember>();
+    for (const piece of pieces) {
+      if (piece === "runtime") {
+        for (const item of preceding) separated.add(item);
+        continue;
+      }
+      for (const prior of separated) {
+        if (prior === piece || prior.parent !== piece.parent) continue;
+        const pairs = compositions.get(piece.parent) ?? new Map<ts.EnumMember, Set<ts.EnumMember>>();
+        const peers = pairs.get(prior) ?? new Set<ts.EnumMember>();
+        peers.add(piece);
+        pairs.set(prior, peers);
+        compositions.set(piece.parent, pairs);
+      }
+      preceding.add(piece);
+    }
+  }
+
   function libraryRole(node: ts.CallExpression, index: number): string | undefined {
     if (!ts.isPropertyAccessExpression(node.expression) || !libraryMethods.has(node.expression.name.text)) {
       return undefined;
@@ -186,6 +240,16 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
   }
 
   function visit(node: ts.Node): void {
+    if (
+      (ts.isTemplateExpression(node) && !ts.isTaggedTemplateExpression(node.parent)) ||
+      (ts.isBinaryExpression(node) && stringConcatenation(node))
+    ) {
+      // Only inspect maximal compositions: children are covered by flatten.
+      const parent = node.parent;
+      if (!(ts.isBinaryExpression(parent) && stringConcatenation(parent)) && !ts.isTemplateSpan(parent)) {
+        recordComposition(node);
+      }
+    }
     if (
       ts.isComputedPropertyName(node) &&
       (ts.isPropertySignature(node.parent) ||
@@ -230,7 +294,8 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
   }
 
   const result = new Map<ts.SourceFile, EnumRoleConflict[]>();
-  for (const [owner, members] of evidence) {
+  for (const owner of new Set([...evidence.keys(), ...compositions.keys()])) {
+    const members = evidence.get(owner) ?? new Map<ts.EnumMember, Set<string>>();
     // Merge connected roles and explicit alternative sets. A shared role
     // provides evidence of compatibility; lack of evidence alone is not a
     // violation. Unknown members cannot manufacture an unrelated domain.
@@ -256,7 +321,19 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
     for (const [item, roles] of members) connect(new Set([item]), roles);
     for (const group of alternatives.get(owner) ?? []) connect(new Set(group), new Set());
     const groups = components.filter((group) => group.roles.size > 0).map((group) => [...group.roles].sort());
-    if (groups.length < 2) continue;
+    const compositionPairs = compositions.get(owner);
+    const composedMembers = new Set<string>();
+    for (const [left, peers] of compositionPairs ?? []) {
+      for (const right of peers) {
+        if (components.some((group) => group.members.has(left) && group.members.has(right))) continue;
+        composedMembers.add(left.name.getText());
+        composedMembers.add(right.name.getText());
+      }
+    }
+    if (composedMembers.size > 0) {
+      groups.push([`independent string composition: ${[...composedMembers].sort().join(", ")}`]);
+    }
+    if (groups.length < 2 && composedMembers.size === 0) continue;
     const source = owner.getSourceFile();
     const entries = result.get(source) ?? [];
     entries.push({ owner, groups });
