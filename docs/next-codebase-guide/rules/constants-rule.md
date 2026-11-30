@@ -8,7 +8,6 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
 - Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.
 - Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.
-- Independently declared constants with the same name and value under one architectural owner MUST share a definition, regardless of which files consume them.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
 - A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component; only independent consumers require extraction.

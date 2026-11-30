@@ -560,12 +560,6 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Independently declared constants with the same name and value under one architectural owner MUST share a definition, regardless of which files consume them.",
-      "hash": "edcd53f369",
-      "ref": "pasika/repeated-semantic-literal"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.",
       "hash": "7968e89a52",
       "ref": "pasika/repeated-semantic-literal"
