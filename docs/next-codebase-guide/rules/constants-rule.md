@@ -1,6 +1,6 @@
 # Constants Rule
 
-Inlining meaningful values can obscure intent, while extracting constants prematurely or grouping unrelated values creates unnecessary indirection and coupling. This rule keeps constants descriptive and close to their consumers, with shared definitions, enums, and inline literals used when their semantics or framework requirements justify them.
+Unnamed runtime values hide their intent and make changes harder to audit.
 
 - String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
