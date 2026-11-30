@@ -19,26 +19,61 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
-## Incorrect — Unnamed Runtime Values
+## Incorrect — Inline Runtime Values
 
-```ts
+```tsx
+function Card() {
+  return <section title="Draft">Draft</section>;
+}
+
 fetch("/api/drafts");
-setTimeout(refresh, 5_000);
+localStorage.setItem("theme", value);
+setTimeout(refresh, 5000);
+const dimensions = { width: 360, height: 640 };
 ```
 
-Why: the endpoint and refresh interval are meaningful runtime values with no names, even though each is used only once.
+Why: UI copy, API URLs, storage keys and numeric values are runtime values, even when they are used only once. This includes `-1`, `0`, and `1`.
 
-## Correct — Named Local Runtime Values
+## Correct — Named Runtime Values and Direct Class Strings
 
-```ts
-const draftEndpoint = "/api/drafts";
-const refreshDelayMs = 5_000;
+```tsx
+const draftTitle = "Draft";
+const themeStorageKey = "theme";
+const refreshDelayMs = 5000;
+const previewWidth = 360;
+const previewHeight = 640;
 
-fetch(draftEndpoint);
+enum ApiRoute {
+  Drafts = "/api/drafts",
+  Post = "/api/post",
+}
+
+const cardVariants = cva("border p-4", {
+  variants: {
+    selected: {
+      true: "border-primary",
+      false: "border-divider",
+    },
+  },
+});
+
+type CardProps = VariantProps<typeof cardVariants> & { loading: boolean };
+
+function Card({ selected, loading }: CardProps) {
+  return (
+    <section className={cn(cardVariants({ selected }), loading && "opacity-50")} title={draftTitle}>
+      <span className="font-medium">{draftTitle}</span>
+    </section>
+  );
+}
+
+fetch(ApiRoute.Drafts);
+localStorage.setItem(themeStorageKey, value);
 setTimeout(refresh, refreshDelayMs);
+const dimensions = { width: previewWidth, height: previewHeight };
 ```
 
-Why: descriptive local constants preserve the intent of each runtime value without requiring repeated use or premature extraction.
+Why: runtime data has named definitions, while the styling literals remain directly in JSX, `cn()`, and CVA.
 
 ## Incorrect — Extracting Next.js Font Loader Options
 
