@@ -14,6 +14,7 @@ import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import { isTestConsumer } from "../project/index";
+import { requireInlineTestLiterals } from "./inline-test-literals";
 import { isStaticNextFontLiteral } from "./next-font-literals";
 import { sourceRootOf } from "./project-root";
 import { isStyleCompositionLiteral } from "./style-composition-literals";
@@ -222,14 +223,15 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Require named runtime values outside test files, with documented exceptions." },
+    docs: { description: "Require named runtime values in production and inline single-use literals in tests." },
   },
   create(context) {
     const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    if (!file.startsWith(root + path.sep) || isTestConsumer(file)) {
+    if (!file.startsWith(root + path.sep)) {
       return {};
     }
+    if (isTestConsumer(file)) return requireInlineTestLiterals(context);
     return {
       Literal(node: Rule.Node & ESTree.Literal) {
         if (
