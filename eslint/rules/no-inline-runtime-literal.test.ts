@@ -3,9 +3,9 @@ import { noInlineRuntimeLiteralRule } from "./no-inline-runtime-literal";
 
 const file = srcFile("features/editor/screen.tsx");
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
+const MESSAGE = `String and numeric literals must use named constants or enum members, except in type declarations, Tailwind class expressions, static data-component markers, locale dictionaries, Vitest test titles, and module specifiers. Compiler-required literals and syntax are also exempt. ${DOC}`;
 
-void describe("String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers.", () => {
+void describe("String and numeric literals MUST use named constants or enum members in source and test/spec files alike, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.", () => {
   ruleTester.run("no-inline-runtime-literal", noInlineRuntimeLiteralRule, {
     valid: [
       {
@@ -13,28 +13,16 @@ void describe("String and numeric literals MUST use named constants or enum memb
         code: 'const input = "draft"; render(input);',
       },
       {
-        filename: srcFile("features/mocks/utils/draft-preview-mock.test.ts"),
-        code: 'const mock = new Headers({ "Content-Type": "image/png" });',
-      },
-      {
         filename: srcFile("features/editor/screen.test.tsx"),
-        code: "expect(result).toBe(100);",
+        code: "const expected = 100; expect(result).toBe(expected);",
       },
       {
         filename: srcFile("features/editor/screen.spec.ts"),
-        code: 'expect(result).toBe("ready");',
+        code: 'const expected = "ready"; expect(result).toBe(expected);',
       },
       {
-        filename: srcFile("features/drafts/schemas.test.ts"),
-        code: 'const cases = [{ name: "user_accounts", validRow: { email: "a@b.c", id: 1001, nested: ["hello", 42] }, missingField: "user_id", wrongTypeRow: { email: 42 } }];',
-      },
-      {
-        filename: srcFile("features/editor/screen.test.tsx"),
-        code: 'import { it, expect, vi } from "vitest"; it.each([1, 2])("example", () => { vi.stubEnv("APP_URL", "test"); expect(<span>Ready</span>).toBeTruthy(); expect(-1).toBe(-1); expect(10n).toBe(10n); });',
-      },
-      {
-        filename: srcFile("features/editor/screen.spec.ts"),
-        code: `const data = { value: \`Hello \${user}\` }; expect(data.value).toBe("Hello World");`,
+        filename: srcFile("features/auth/credentials.test.ts"),
+        code: 'import { it, vi } from "vitest"; const key = "GOOGLE_CLIENT_ID"; const value = "fixture-client"; it("configures credentials", () => { vi.stubEnv(key, value); });',
       },
       {
         filename: file,
@@ -184,6 +172,41 @@ void describe("String and numeric literals MUST use named constants or enum memb
       },
     ],
     invalid: [
+      {
+        filename: srcFile("features/editor/screen.test.tsx"),
+        code: "expect(result).toBe(100);",
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/screen.spec.ts"),
+        code: 'expect(result).toBe("ready");',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/auth/credentials.test.ts"),
+        code: 'import { vi } from "vitest"; vi.stubEnv("GOOGLE_CLIENT_ID", "fixture-client");',
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/auth/credentials.test.ts"),
+        code: 'import { vi } from "vitest"; const key = "NEXTAUTH_SECRET"; vi.stubEnv(key, "a".repeat(32));',
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/screen.test.tsx"),
+        code: 'import { it, expect } from "vitest"; it("works", () => { expect(result).toBe("ready"); });',
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/drafts/schemas.test.ts"),
+        code: 'const cases = [{ name: "user_accounts", validRow: { email: "a@b.c" } }];',
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        filename: srcFile("features/editor/screen.spec.ts"),
+        code: `const data = { value: \`Hello \${user}\` };`,
+        errors: [{ message: MESSAGE }],
+      },
       {
         filename: file,
         code: 'interface CreateDraftInput { title: string; platforms: string[] }; const input: CreateDraftInput = { title: "Draft", platforms: ["instagram", "telegram"] }; createDraft(input);',
