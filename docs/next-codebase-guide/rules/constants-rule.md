@@ -1,6 +1,6 @@
 # Constants Rule
 
-Prefer a descriptive local `const` for meaningful runtime values, including those used only once; reference count alone never requires inlining in application, test, or mock code. Inline data remains valid when naming adds no meaning or a framework requires literal syntax.
+Inlining meaningful values can obscure intent, while extracting constants prematurely or grouping unrelated values creates unnecessary indirection and coupling. This rule keeps constants descriptive and close to their consumers, with shared definitions, enums, and inline literals used when their semantics or framework requirements justify them.
 
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
