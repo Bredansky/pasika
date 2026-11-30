@@ -554,6 +554,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "An enum MUST NOT combine distinct string members used as computed property keys with members used as array join separators, when their structural roles are disjoint.",
+      "hash": "d1345bb944",
+      "ref": "pasika/prefer-enum"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.",
       "hash": "bd053cdf3d",
       "ref": "pasika/repeated-semantic-literal, pasika/repeated-numeric-value"

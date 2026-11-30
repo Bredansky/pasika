@@ -23,6 +23,7 @@ import type {
   VariableDeclaratorNode,
 } from "../ast-types";
 import { typedParserServices } from "./contract-ownership";
+import { reportMixedEnumRoles } from "./mixed-enum-roles";
 import { semanticZodEnumMembers } from "./prefer-enum-zod";
 import { sourceRootOf } from "./project-root";
 
@@ -579,6 +580,7 @@ export const preferEnumRule: Rule.RuleModule = {
         }
       },
       "Program:exit"() {
+        reportMixedEnumRoles(context, sourceRoot);
         const projectDomains = services ? namedProgramDomains(services.program, sourceRoot) : undefined;
         const semanticMembers = services ? semanticZodEnumMembers(services.program, sourceRoot) : undefined;
         for (const [domain, members] of namedLocals) {
