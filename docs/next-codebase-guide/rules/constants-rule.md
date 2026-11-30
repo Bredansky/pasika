@@ -1,11 +1,9 @@
 # Constants Rule
 
-Unnamed runtime values hide their intent and make changes harder to audit.
+Static data should not be hidden behind unnecessary bindings. Meaningful runtime domains still need a canonical definition when their contract proves one.
 
-- String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers.
-- In test and spec files, non-exported, untyped constants initialized with a primitive string, numeric, or bigint literal MUST be inlined when they have exactly one value reference and no type-level references.
+- Non-exported constants holding side-effect-free, static data MUST be inlined at a proven transparent single-use data position when evaluation scope and typing are preserved, regardless of whether the source is a test, mock, or application module.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these compiler-required literals are exempt from the named-constants requirement.
-- A single named string or number value MUST be represented by a `const`, unless it belongs to a known, fixed domain with multiple possible values.
 - Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
 - Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.
 - Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.
@@ -20,85 +18,27 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
-## Incorrect — Inline Runtime Values
+## Incorrect — Single-Use Static Data
 
-```tsx
-function Card() {
-  return <section title="Draft">Draft</section>;
-}
-
-fetch("/api/drafts");
-localStorage.setItem("theme", value);
-setTimeout(refresh, 5000);
-const dimensions = { width: 360, height: 640 };
+```ts
+const data = { id: 1, title: "Draft" };
+const fixture = ["instagram", "telegram"];
+expect(createDraft(data)).toEqual(fixture);
 ```
 
-Why: UI copy, API URLs, storage keys and numeric values are runtime values, even when they are used only once. This includes `-1`, `0`, and `1`.
+Why: each immutable data structure has exactly one value reference in the same execution scope, and creating it at its use site does not change its semantics.
 
-## Correct — Named Runtime Values and Direct Class Strings
+## Correct — Inline Data and Named Semantic Domains
 
-```tsx
-const draftTitle = "Draft";
-const themeStorageKey = "theme";
-const refreshDelayMs = 5000;
-const previewWidth = 360;
-const previewHeight = 640;
+```ts
+expect(createDraft({ id: 1, title: "Draft" })).toEqual(["instagram", "telegram"]);
 
-enum ApiRoute {
-  Drafts = "/api/drafts",
-  Post = "/api/post",
-}
-
-const cardVariants = cva("border p-4", {
-  variants: {
-    selected: {
-      true: "border-primary",
-      false: "border-divider",
-    },
-  },
-});
-
-type CardProps = VariantProps<typeof cardVariants> & { loading: boolean };
-
-function Card({ selected, loading }: CardProps) {
-  return (
-    <section className={cn(cardVariants({ selected }), loading && "opacity-50")} title={draftTitle}>
-      <span className="font-medium">{draftTitle}</span>
-    </section>
-  );
-}
-
-fetch(ApiRoute.Drafts);
-localStorage.setItem(themeStorageKey, value);
-setTimeout(refresh, refreshDelayMs);
-const dimensions = { width: previewWidth, height: previewHeight };
+const headerName = "x-request-id";
+request.headers.set(headerName, requestId);
+request.headers.has(headerName);
 ```
 
-Why: runtime data has named definitions, while the styling literals remain directly in JSX, `cn()`, and CVA.
-
-## Incorrect — Extracting Next.js Font Loader Options
-
-```tsx
-import { Inter } from "next/font/google";
-
-const fontSubsets = ["latin", "cyrillic"];
-const inter = Inter({ subsets: fontSubsets });
-```
-
-Why: Next.js requires a literal array directly in the font loader call and cannot extract it from an identifier at build time.
-
-## Correct — Compiler-Required Next.js Font Literals
-
-```tsx
-import { Inter, Inconsolata } from "next/font/google";
-import localFont from "next/font/local";
-
-const inter = Inter({ subsets: ["latin", "cyrillic"], display: "swap" });
-const mono = Inconsolata({ subsets: ["latin"] });
-const brand = localFont({ src: [{ path: "./fonts/brand.woff2", weight: "400" }] });
-```
-
-Why: Next.js's font loader requires these values in the static call-site AST, so referencing named constants breaks the build. The exception is limited to static configuration of directly imported Next.js font-loader functions; other runtime literals still require names.
+Why: inline one-use data, but retain a meaningful named value that is reused in its proven domain.
 
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
@@ -133,7 +73,7 @@ const fullName = "firstsecond";
 showName(fullName);
 ```
 
-Why: the constant stores its final value without unnecessary concatenation.
+Why: the value is precomputed, not assembled from redundant literal fragments.
 
 ## Incorrect — Coupling Independent Numeric Values
 

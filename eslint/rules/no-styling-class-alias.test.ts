@@ -82,12 +82,13 @@ void describe("Tailwind class strings used for styling MUST NOT be extracted int
         filename: file,
         code: 'enum Button { Primary = "primary", Ghost = "ghost" }; const variants = cva(["inline-flex", "gap-2"], { variants: { variant: { [Button.Primary]: cn("bg-blue", "text-white"), [Button.Ghost]: cn("bg-transparent") } }, defaultVariants: { variant: Button.Primary } });',
       },
+    ],
+    invalid: [
       {
         filename: srcFile("features/editor/button.test.tsx"),
         code: 'enum CSS { Border = "p-4" }; const element = <div className={CSS.Border} />;',
+        errors: [{ message: MESSAGE }],
       },
-    ],
-    invalid: [
       {
         filename: file,
         code: 'import { createElement } from "react"; const toolbarIconClasses = "size-4"; createElement(Languages, { className: toolbarIconClasses });',

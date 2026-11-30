@@ -91,6 +91,15 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
     invalid: [
       {
         ...file(
+          "features/typed-source.ts",
+          [platformImport, 'const platform = "instagram"; const row: { platform: PlatformEnum } = { platform };'].join(
+            "\n",
+          ),
+        ),
+        errors: [instagram],
+      },
+      {
+        ...file(
           "features/duplicate.test.ts",
           [
             schemaImport,

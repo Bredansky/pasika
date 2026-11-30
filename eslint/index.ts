@@ -39,6 +39,7 @@ import { huskyRules } from "./rules/husky/index";
 import { importBoundariesRule } from "./rules/import-boundaries";
 import { importSpacingRule } from "./rules/import-spacing";
 import { importThroughIndexRule } from "./rules/import-through-index";
+import { inlineSingleUseStaticDataRule } from "./rules/inline-single-use-static-data";
 import { interactiveComponentRule } from "./rules/interactive-component";
 import { jsxHygieneRule } from "./rules/jsx-hygiene";
 import { localeDottedPathRule } from "./rules/locale-dotted-path";
@@ -52,7 +53,6 @@ import { noCatchAllConstantsRule } from "./rules/no-catch-all-constants";
 import { noDuplicateJsxClassesRule } from "./rules/no-duplicate-jsx-classes";
 import { noExternalBarrelReexportsRule } from "./rules/no-external-barrel-reexports";
 import { noInlineAwaitedMemberAccessRule } from "./rules/no-inline-awaited-member-access";
-import { noInlineRuntimeLiteralRule } from "./rules/no-inline-runtime-literal";
 import { noLiteralInlineStyleRule } from "./rules/no-literal-inline-style";
 import { noMixedConcernsRule } from "./rules/no-mixed-concerns";
 import { noRedundantAliasRule } from "./rules/no-redundant-alias";
@@ -120,7 +120,7 @@ const pasikaNextjsAppRules = {
   "no-catch-all-constants": noCatchAllConstantsRule,
   "no-redundant-alias": noRedundantAliasRule,
   "no-inline-awaited-member-access": noInlineAwaitedMemberAccessRule,
-  "no-inline-runtime-literal": noInlineRuntimeLiteralRule,
+  "inline-single-use-static-data": inlineSingleUseStaticDataRule,
   "enforce-barrel-exports": enforceBarrelExportsRule,
   "require-barrel-star-exports": requireBarrelStarExportsRule,
   "config-extraction": configExtractionRule,
@@ -281,7 +281,10 @@ const pasikaNextjsTestConfig: Linter.Config = {
   files: ["tests/**/*.{test,spec}.{ts,tsx}"],
   languageOptions: pasikaAppLanguageOptions,
   plugins: { pasika: pasikaPlugin },
-  rules: { "pasika/no-vitest-environment-directive": "error" },
+  rules: {
+    "pasika/no-vitest-environment-directive": "error",
+    "pasika/inline-single-use-static-data": "error",
+  },
 };
 
 /** Type information for ownership-aware contract rules, without forcing JS files into a TS project. */
