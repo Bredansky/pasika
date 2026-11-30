@@ -32,7 +32,10 @@ const outside = file("tests/outside.test.ts", 'const emptyText = ""; use(emptyTe
 
 void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
   ruleTester.run("repeated-semantic-literal: independent source files", repeatedSemanticLiteralRule, {
-    valid: [canonical, reused, outside, ...duplicates],
-    invalid: [],
+    valid: [canonical, reused, outside],
+    invalid: duplicates.map((entry) => ({
+      ...entry,
+      errors: [{ message: /Reuse emptyText from src\/constants\/text-format\.ts/ }],
+    })),
   });
 });

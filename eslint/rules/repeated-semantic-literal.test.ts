@@ -91,8 +91,6 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
         ...[
           "features/social/other-link.ts",
           "features/social/nested-link.ts",
-          "features/social/duplicate-links.ts",
-          "features/home/duplicate-link.ts",
           "features/publishing/mixed-events.ts",
           "features/publishing/mixed-storage.ts",
           "features/publishing/timers-a.ts",
@@ -107,6 +105,19 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
         })),
       ],
       invalid: [
+        {
+          filename: path.join(root, "src/features/social/duplicate-links.ts"),
+          code: 'const externalLinkTarget = "_blank"; const externalLinkRel = "noopener noreferrer";',
+          errors: [
+            { message: /Reuse externalLinkTarget from src\/constants\/dom-values\.ts/ },
+            { message: /Reuse externalLinkRel from src\/constants\/dom-values\.ts/ },
+          ],
+        },
+        {
+          filename: path.join(root, "src/features/home/duplicate-link.ts"),
+          code: 'export const externalLinkTarget = "_blank";',
+          errors: [{ message: /Reuse externalLinkTarget from src\/constants\/dom-values\.ts/ }],
+        },
         {
           ...file("features/publishing/example.test.ts", 'fetch("/api/publish");'),
           errors: [{ message: addRoute('"/api/publish"') }],
