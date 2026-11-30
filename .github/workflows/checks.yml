@@ -57,6 +57,7 @@ jobs:
           cd "$RUNNER_TEMP/pasika-runtime-consumer"
           npm init -y >/dev/null
           npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/pasika-*.tgz
+          node --input-type=module -e 'const p = await import("pasika/http-header"); if (Object.keys(p).length === 0) throw new Error("Empty Pasika runtime helper export");'
           node --input-type=module -e 'const p = await import("pasika/http-method"); if (Object.keys(p).length === 0) throw new Error("Empty Pasika runtime helper export");'
           test ! -d node_modules/@typescript-eslint
           test ! -d node_modules/@tailwindcss/node

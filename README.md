@@ -68,13 +68,14 @@ Some rules are cross-file: where a component, hook, value, type, or style belong
 
 ## 🧱 Runtime helpers
 
-Six runtime helpers ship with the package, so a repository imports them instead of writing its own copy to the shape the rules expect:
+Seven runtime helpers ship with the package, so a repository imports them instead of writing its own copy to the shape the rules expect:
 
 | Import                 | Exports                                                      | Resolves against (optional peer) |
 | ---------------------- | ------------------------------------------------------------ | -------------------------------- |
 | `pasika/api-contract`  | `defineApiContract`, `apiErrorResponseSchema`, `ApiContract` | `zod`                            |
 | `pasika/cn`            | `cn`                                                         | `clsx`, `tailwind-merge`         |
 | `pasika/http-error`    | `HttpError`                                                  | —                                |
+| `pasika/http-header`   | `HttpHeader`                                                 | ?                                |
 | `pasika/http-method`   | `HttpMethod`                                                 | —                                |
 | `pasika/zod-fetch`     | `zodFetch`                                                   | `zod`                            |
 | `pasika/with-response` | `withResponse`, `HandlerResult`, `ResponseHeaders`           | `next`, `zod`                    |

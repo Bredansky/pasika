@@ -25,6 +25,10 @@
       "types": "./dist/helpers/http-error.d.ts",
       "import": "./dist/helpers/http-error.js"
     },
+    "./http-header": {
+      "types": "./dist/helpers/http-header.d.ts",
+      "import": "./dist/helpers/http-header.js"
+    },
     "./http-method": {
       "types": "./dist/helpers/http-method.d.ts",
       "import": "./dist/helpers/http-method.js"
