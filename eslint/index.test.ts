@@ -26,6 +26,15 @@ function fileLengthSeverity(config: unknown): unknown {
   return severity;
 }
 
+function singleUseInlineSeverity(config: unknown): unknown {
+  if (typeof config !== "object" || config === null || !("rules" in config)) return undefined;
+  const { rules } = config;
+  if (typeof rules !== "object" || rules === null || !("pasika/inline-single-use-static-data" in rules)) {
+    return undefined;
+  }
+  return rules["pasika/inline-single-use-static-data"];
+}
+
 void describe("pasika presets", () => {
   it("pasikaNextjsApp contains every pasikaApp block (pasikaApp is a subset)", () => {
     assert.ok(pasikaNextjsApp.length > pasikaApp.length);
@@ -51,6 +60,23 @@ void describe("pasika presets", () => {
       fileGlobs(pasikaApp).some((glob) => glob.startsWith("docs/")),
       "pasikaApp must lint the docs",
     );
+  });
+
+  it("does not force single-use local const data inline in application or test files", async () => {
+    const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: pasikaNextjsApp });
+    for (const location of [
+      "src/features/editor/render.ts",
+      "src/features/editor/render.test.ts",
+      "tests/unit/render.test.ts",
+    ]) {
+      const config: unknown = await eslint.calculateConfigForFile(location);
+      assert.ok(config, `${location} should have a lint configuration`);
+      assert.equal(
+        singleUseInlineSeverity(config),
+        undefined,
+        `${location} must not require inline based on a single reference`,
+      );
+    }
   });
 
   it("applies theme utility mapping to CSS partials, not only globals.css", () => {

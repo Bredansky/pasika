@@ -39,7 +39,6 @@ import { huskyRules } from "./rules/husky/index";
 import { importBoundariesRule } from "./rules/import-boundaries";
 import { importSpacingRule } from "./rules/import-spacing";
 import { importThroughIndexRule } from "./rules/import-through-index";
-import { inlineSingleUseStaticDataRule } from "./rules/inline-single-use-static-data";
 import { interactiveComponentRule } from "./rules/interactive-component";
 import { jsxHygieneRule } from "./rules/jsx-hygiene";
 import { localeDottedPathRule } from "./rules/locale-dotted-path";
@@ -120,7 +119,6 @@ const pasikaNextjsAppRules = {
   "no-catch-all-constants": noCatchAllConstantsRule,
   "no-redundant-alias": noRedundantAliasRule,
   "no-inline-awaited-member-access": noInlineAwaitedMemberAccessRule,
-  "inline-single-use-static-data": inlineSingleUseStaticDataRule,
   "enforce-barrel-exports": enforceBarrelExportsRule,
   "require-barrel-star-exports": requireBarrelStarExportsRule,
   "config-extraction": configExtractionRule,
@@ -283,7 +281,6 @@ const pasikaNextjsTestConfig: Linter.Config = {
   plugins: { pasika: pasikaPlugin },
   rules: {
     "pasika/no-vitest-environment-directive": "error",
-    "pasika/inline-single-use-static-data": "error",
   },
 };
 

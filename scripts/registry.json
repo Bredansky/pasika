@@ -524,14 +524,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Non-exported constants holding side-effect-free, static data MUST be inlined at a proven transparent single-use data position when evaluation scope and typing are preserved, regardless of whether the source is a test, mock, or application module.",
-      "hash": "515b61a6ef",
-      "ref": "pasika/inline-single-use-static-data"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these compiler-required literals are exempt from the named-constants requirement.",
-      "hash": "a15e78c171",
+      "text": "When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.",
+      "hash": "834006304c",
       "note": "Next.js performs the final compiler AST validation of static matcher/font configuration; generic ESLint data binding checks cannot prove this contract."
     },
     {

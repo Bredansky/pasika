@@ -1,9 +1,8 @@
 # Constants Rule
 
-Static data should not be hidden behind unnecessary bindings. Meaningful runtime domains still need a canonical definition when their contract proves one.
+Prefer a descriptive local `const` for meaningful runtime values, including those used only once; reference count alone never requires inlining in application, test, or mock code. Inline data remains valid when naming adds no meaning or a framework requires literal syntax.
 
-- Non-exported constants holding side-effect-free, static data MUST be inlined at a proven transparent single-use data position when evaluation scope and typing are preserved, regardless of whether the source is a test, mock, or application module.
-- When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these compiler-required literals are exempt from the named-constants requirement.
+- When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
 - Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.
 - Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.
@@ -18,27 +17,35 @@ Static data should not be hidden behind unnecessary bindings. Meaningful runtime
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
-## Incorrect — Single-Use Static Data
+## Incorrect — Grouping Independent API Arguments
 
 ```ts
-const data = { id: 1, title: "Draft" };
-const fixture = ["instagram", "telegram"];
-expect(createDraft(data)).toEqual(fixture);
+const fixtureConfig = { GOOGLE_CLIENT_ID: "client", NEXTAUTH_SECRET: "secret" };
+
+for (const [key, value] of Object.entries(fixtureConfig)) {
+  vi.stubEnv(key, value);
+}
 ```
 
-Why: each immutable data structure has exactly one value reference in the same execution scope, and creating it at its use site does not change its semantics.
+Why: this dictionary hides independently meaningful environment-key arguments; it is not a cohesive domain object.
 
-## Correct — Inline Data and Named Semantic Domains
+## Correct — Explicit Environment Configuration
 
 ```ts
-expect(createDraft({ id: 1, title: "Draft" })).toEqual(["instagram", "telegram"]);
+const input: CreateDraftInput = {
+  title: "Draft",
+  platforms: ["instagram", "telegram"],
+};
+expect(await createDraft(input)).toBeDefined();
 
-const headerName = "x-request-id";
-request.headers.set(headerName, requestId);
-request.headers.has(headerName);
+const googleClientIdKey = "GOOGLE_CLIENT_ID";
+const nextAuthSecretKey = "NEXTAUTH_SECRET";
+
+vi.stubEnv(googleClientIdKey, "client");
+vi.stubEnv(nextAuthSecretKey, "secret");
 ```
 
-Why: inline one-use data, but retain a meaningful named value that is reused in its proven domain.
+Why: local constants express complete values and independent API contracts, even with one reference; an inline value remains valid when a name adds no meaning.
 
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 

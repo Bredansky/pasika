@@ -1,5 +1,5 @@
 import type { Rule } from "eslint";
-import { staticData } from "./inline-single-use-static-data";
+import { staticData } from "./static-data";
 import { isVitestStubEnvCall } from "./vitest-literals";
 
 interface EnvKey {
