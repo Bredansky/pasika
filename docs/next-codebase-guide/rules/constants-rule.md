@@ -20,37 +20,6 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
-## Incorrect — Unrelated Constants Grouped as an Enum
-
-```ts
-enum RequestParts {
-  Header = "x-request-id",
-  Separator = ":",
-}
-
-interface RequestMetadata {
-  [RequestParts.Header]: string;
-}
-
-const formatted = parts.join(RequestParts.Separator);
-```
-
-Why: a property key and a formatting separator are independent inputs, not alternatives within one vocabulary. A shared consumer does not establish a semantic domain.
-
-## Correct — Independent Constants and a Closed Domain
-
-```ts
-const requestIdHeader = "x-request-id";
-const requestIdSeparator = ":";
-
-enum RequestStatus {
-  Pending = "pending",
-  Completed = "completed",
-}
-```
-
-Why: the header and separator remain independent constants; the statuses are alternatives. Static analysis uses proven consumer roles and typed contracts, while unproven domains remain a review concern.
-
 ## Incorrect — Inline Runtime Values
 
 ```tsx
