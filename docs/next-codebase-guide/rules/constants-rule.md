@@ -64,9 +64,35 @@ const brand = localFont({ src: [{ path: "./fonts/brand.woff2", weight: "400" }] 
 
 Why: Next.js's font loader requires these values in the static call-site AST, so referencing named constants breaks the build. The exception is limited to static configuration of directly imported Next.js font-loader functions; other runtime literals still require names.
 
-## Incorrect — Grouping Independent API Arguments
+## Incorrect — Inline Request Data
 
 ```ts
+// src/features/drafts/utils/submit-draft.ts
+await createDraft({ title: "Draft", platforms: ["instagram", "telegram"] });
+```
+
+Why: the request's runtime strings have no named value in application source.
+
+## Correct — Named Request Data
+
+```ts
+// src/features/drafts/utils/submit-draft.ts
+const input: CreateDraftInput = {
+  title: "Draft",
+  platforms: ["instagram", "telegram"],
+};
+
+await createDraft(input);
+```
+
+Why: a typed local constant names the complete request, even when it is used only once; its static fields need no separate constants.
+
+## Incorrect — Grouping Environment Keys
+
+```ts
+// src/features/auth/credentials.test.ts
+import { vi } from "vitest";
+
 const fixtureConfig = { GOOGLE_CLIENT_ID: "client", NEXTAUTH_SECRET: "secret" };
 
 for (const [key, value] of Object.entries(fixtureConfig)) {
@@ -74,16 +100,13 @@ for (const [key, value] of Object.entries(fixtureConfig)) {
 }
 ```
 
-Why: this dictionary hides independently meaningful environment-key arguments; it is not a cohesive domain object.
+Why: the static dictionary is used only to forward entries to `vi.stubEnv`, hiding the individual environment-key contracts.
 
-## Correct — Explicit Environment Configuration
+## Correct — Direct Environment Configuration
 
 ```ts
-const input: CreateDraftInput = {
-  title: "Draft",
-  platforms: ["instagram", "telegram"],
-};
-expect(await createDraft(input)).toBeDefined();
+// src/features/auth/credentials.test.ts
+import { vi } from "vitest";
 
 const googleClientIdKey = "GOOGLE_CLIENT_ID";
 const nextAuthSecretKey = "NEXTAUTH_SECRET";
@@ -92,7 +115,7 @@ vi.stubEnv(googleClientIdKey, "client");
 vi.stubEnv(nextAuthSecretKey, "secret");
 ```
 
-Why: local constants express complete values and independent API contracts, even with one reference; an inline value remains valid when a name adds no meaning.
+Why: direct calls make each environment key explicit; local constants remain valid even with one use.
 
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
@@ -281,7 +304,7 @@ Why: these literals select keys from an existing type; they do not declare a new
 
 ```ts
 // src/app/api/posts/route.ts
-export const httpGet = async () => new Response();
+export const httpGet = withResponse(postsApiContract, async () => ({ data: [] }));
 ```
 
 Why: Next.js requires the exact name `GET` for this export to be recognized as a route handler.
@@ -290,10 +313,10 @@ Why: Next.js requires the exact name `GET` for this export to be recognized as a
 
 ```ts
 // src/app/api/posts/route.ts
-export const GET = async () => new Response();
+export const GET = withResponse(postsApiContract, async () => ({ data: [] }));
 ```
 
-Why: `GET` is the name Next.js requires for a route handler; every other constant still uses `camelCase`.
+Why: `GET` is the required Next.js export name; `withResponse` also preserves the route-handler boundary. Other constants use `camelCase`.
 
 ## Incorrect — Constant Imported Without `constants/index.ts`
 
