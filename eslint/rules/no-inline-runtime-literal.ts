@@ -150,43 +150,6 @@ function isNamedValue(node: AncestorNode): boolean {
   );
 }
 
-/**
- * A named, explicitly typed object or array is one meaningful runtime value.
- * Its static data leaves need not each be extracted into another constant.
- * Do not cross computations, calls, or independently evaluated expressions.
- */
-function isTypedNamedData(node: AncestorNode): boolean {
-  let current = node;
-  while (current.parent) {
-    const parent = current.parent;
-    if (parent.type === "Property" && parent.value === current && parent.computed === false) {
-      current = parent;
-      continue;
-    }
-    if (
-      (parent.type === "ObjectExpression" && Array.isArray(parent.properties) && parent.properties.includes(current)) ||
-      (parent.type === "ArrayExpression" && Array.isArray(parent.elements) && parent.elements.includes(current)) ||
-      ((parent.type === "TSAsExpression" || parent.type === "TSSatisfiesExpression") && parent.expression === current)
-    ) {
-      current = parent;
-      continue;
-    }
-    if (parent.type !== "VariableDeclarator" || parent.init !== current) return false;
-    const id = parent.id;
-    return (
-      parent.parent?.type === "VariableDeclaration" &&
-      parent.parent.kind === "const" &&
-      typeof id === "object" &&
-      id !== null &&
-      "type" in id &&
-      id.type === "Identifier" &&
-      "typeAnnotation" in id &&
-      id.typeAnnotation !== undefined
-    );
-  }
-  return false;
-}
-
 function isSyntacticString(node: AncestorNode): boolean {
   const parent = node.parent;
   if (!parent) return false;
@@ -288,7 +251,6 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
           isStaticMatcherValue(node, root, file) ||
           isStaticNextFontLiteral(node, context) ||
           isNamedValue(node) ||
-          isTypedNamedData(node) ||
           isSyntacticString(node)
         ) {
           return;
@@ -301,7 +263,6 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
           isClassNameProp(node) ||
           isStyleCompositionLiteral(node, context) ||
           isNamedValue(node) ||
-          isTypedNamedData(node) ||
           (node.expressions.length === 0 && isCanonicalLocaleString(node, root, file))
         ) {
           return;

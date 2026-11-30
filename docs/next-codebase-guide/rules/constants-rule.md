@@ -99,29 +99,6 @@ const brand = localFont({ src: [{ path: "./fonts/brand.woff2", weight: "400" }] 
 
 Why: Next.js's font loader requires these values in the static call-site AST, so referencing named constants breaks the build. The exception is limited to static configuration of directly imported Next.js font-loader functions; other runtime literals still require names.
 
-## Incorrect — Inline Request Data
-
-```ts
-// src/features/drafts/utils/submit-draft.ts
-await createDraft({ title: "Draft", platforms: ["instagram", "telegram"] });
-```
-
-Why: the request's runtime strings have no named value in application source.
-
-## Correct — Named Request Data
-
-```ts
-// src/features/drafts/utils/submit-draft.ts
-const input: CreateDraftInput = {
-  title: "Draft",
-  platforms: ["instagram", "telegram"],
-};
-
-await createDraft(input);
-```
-
-Why: a typed local constant names the complete request, even when it is used only once; its static fields need no separate constants.
-
 ## Incorrect — Grouping Environment Keys
 
 ```ts

@@ -9,10 +9,6 @@ void describe("String and numeric literals MUST use named constants or enum memb
   ruleTester.run("no-inline-runtime-literal", noInlineRuntimeLiteralRule, {
     valid: [
       {
-        filename: file,
-        code: 'interface CreateDraftInput { title: string; platforms: string[] }; const input: CreateDraftInput = { title: "Draft", platforms: ["instagram", "telegram"] }; createDraft(input);',
-      },
-      {
         filename: srcFile("features/editor/render.test.ts"),
         code: 'const input = "draft"; render(input);',
       },
@@ -188,6 +184,11 @@ void describe("String and numeric literals MUST use named constants or enum memb
       },
     ],
     invalid: [
+      {
+        filename: file,
+        code: 'interface CreateDraftInput { title: string; platforms: string[] }; const input: CreateDraftInput = { title: "Draft", platforms: ["instagram", "telegram"] }; createDraft(input);',
+        errors: [{ message: MESSAGE }, { message: MESSAGE }, { message: MESSAGE }],
+      },
       {
         filename: file,
         code: 'createDraft({ title: "Draft" });',
