@@ -4,7 +4,7 @@ import { noInlineRuntimeLiteralRule } from "./no-inline-runtime-literal";
 const filename = srcFile("features/credentials/utils/platform-credentials.test.ts");
 const error = { message: /Inline the single-use test literal/ };
 
-void describe("In test and spec files, non-exported, untyped constants initialized with a primitive string, numeric, or bigint literal MUST be inlined when referenced exactly once as a value and never as a type.", () => {
+void describe("In test and spec files, non-exported, untyped constants initialized with a primitive string, numeric, or bigint literal MUST be inlined when they have exactly one value reference and no type-level references.", () => {
   ruleTester.run("no-inline-runtime-literal:single-use-test-literals", noInlineRuntimeLiteralRule, {
     valid: [
       { filename, code: 'throw new Error("unexpected cipher");' },
