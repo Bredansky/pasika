@@ -1,5 +1,12 @@
 import type { Rule } from "eslint";
 
+interface SyntaxNode {
+  type: string;
+  parent?: SyntaxNode | null;
+  callee?: unknown;
+  arguments?: unknown;
+}
+
 function identifierName(node: unknown): string | undefined {
   return typeof node === "object" &&
     node !== null &&
@@ -60,4 +67,35 @@ export function isVitestStubEnvCall(node: Rule.Node, context: Rule.RuleContext):
   if (node.type !== "CallExpression") return false;
   const [name, ...modifiers] = callPath(node.callee, node, context);
   return name === "vi" && modifiers.length === 1 && modifiers[0] === "stubEnv";
+}
+
+export function isVitestMetadataLiteral(node: Rule.Node, context: Rule.RuleContext): boolean {
+  const syntax: SyntaxNode = node;
+  const parent = syntax.parent;
+  if (parent?.type !== "CallExpression" || !Array.isArray(parent.arguments) || parent.arguments[0] !== node) {
+    return false;
+  }
+  const [name, ...modifiers] = callPath(parent.callee, node, context);
+  if (name === "vi") {
+    return (
+      modifiers.length === 1 &&
+      ["mock", "unmock", "doMock", "doUnmock", "importActual", "importMock"].includes(modifiers[0] ?? "")
+    );
+  }
+  if (!name || !["describe", "it", "test", "suite"].includes(name)) return false;
+  // The data passed to each() is not metadata. Only the resulting registration call is.
+  if (
+    modifiers.at(-1) === "each" &&
+    !(
+      typeof parent.callee === "object" &&
+      parent.callee !== null &&
+      "type" in parent.callee &&
+      parent.callee.type === "CallExpression"
+    )
+  ) {
+    return false;
+  }
+  return modifiers.every((member) =>
+    ["only", "skip", "todo", "concurrent", "sequential", "fails", "each"].includes(member),
+  );
 }

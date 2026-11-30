@@ -524,6 +524,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers.",
+      "hash": "bde51088f8",
+      "ref": "pasika/no-inline-runtime-literal"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.",
       "hash": "834006304c",
       "note": "Next.js performs the final compiler AST validation of static matcher/font configuration; generic ESLint data binding checks cannot prove this contract."

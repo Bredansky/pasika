@@ -79,6 +79,17 @@ void describe("pasika presets", () => {
     }
   });
 
+  it("mounts named-runtime-value enforcement in the Next.js source preset", () => {
+    assert.ok(
+      pasikaNextjsApp.some((block) => block.rules?.["pasika/no-inline-runtime-literal"] === "error"),
+      "application literals must use named constants or enum members",
+    );
+    assert.ok(
+      !pasikaApp.some((block) => block.rules?.["pasika/no-inline-runtime-literal"] === "error"),
+      "the generic TypeScript repository preset must stay framework-independent",
+    );
+  });
+
   it("applies theme utility mapping to CSS partials, not only globals.css", () => {
     const cssBlocks = pasikaNextjsApp.filter((block) => (block.files ?? []).includes("src/**/*.css"));
     assert.ok(cssBlocks.some((block) => block.rules?.["pasika/utility-mapping"] === "error"));

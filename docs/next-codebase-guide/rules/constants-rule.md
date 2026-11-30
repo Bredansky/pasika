@@ -2,6 +2,7 @@
 
 Inlining meaningful values can obscure intent, while extracting constants prematurely or grouping unrelated values creates unnecessary indirection and coupling. This rule keeps constants descriptive and close to their consumers, with shared definitions, enums, and inline literals used when their semantics or framework requirements justify them.
 
+- String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
 - Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.
@@ -16,6 +17,27 @@ Inlining meaningful values can obscure intent, while extracting constants premat
 - A constants module with exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules.
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
+
+## Incorrect — Unnamed Runtime Values
+
+```ts
+fetch("/api/drafts");
+setTimeout(refresh, 5_000);
+```
+
+Why: the endpoint and refresh interval are meaningful runtime values with no names, even though each is used only once.
+
+## Correct — Named Local Runtime Values
+
+```ts
+const draftEndpoint = "/api/drafts";
+const refreshDelayMs = 5_000;
+
+fetch(draftEndpoint);
+setTimeout(refresh, refreshDelayMs);
+```
+
+Why: descriptive local constants preserve the intent of each runtime value without requiring repeated use or premature extraction.
 
 ## Incorrect — Grouping Independent API Arguments
 
