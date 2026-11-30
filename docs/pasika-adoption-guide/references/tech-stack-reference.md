@@ -248,12 +248,6 @@ jobs:
 
       - name: Verify unit coverage
         run: npm run test:unit:coverage:check
-
-      - name: Verify requirements
-        run: npm run test:requirements
-
-      - name: Build
-        run: npm run build
 ```
 
 ## Not Declared

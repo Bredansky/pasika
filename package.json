@@ -1,6 +1,6 @@
 {
   "name": "pasika",
-  "version": "0.12.52",
+  "version": "0.12.53",
   "description": "Reusable agent setup package",
   "repository": {
     "type": "git",
@@ -24,6 +24,10 @@
     "./http-error": {
       "types": "./dist/helpers/http-error.d.ts",
       "import": "./dist/helpers/http-error.js"
+    },
+    "./http-header": {
+      "types": "./dist/helpers/http-header.d.ts",
+      "import": "./dist/helpers/http-header.js"
     },
     "./http-method": {
       "types": "./dist/helpers/http-method.d.ts",

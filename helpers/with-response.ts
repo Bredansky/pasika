@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiErrorResponseSchema, type ApiContract } from "./api-contract";
 import { HttpError } from "./http-error";
+import { HttpHeader } from "./http-header";
 
 const streamBody = z.custom<ReadableStream<Uint8Array>>((value) => value instanceof ReadableStream);
 
@@ -51,7 +52,7 @@ export function withResponse(
         if (error instanceof HttpError) {
           return NextResponse.json(apiErrorResponseSchema.parse({ message: error.message }), {
             status: error.status,
-            headers: { "Cache-Control": "no-store" },
+            headers: { [HttpHeader.CacheControl]: "no-store" },
           });
         }
 

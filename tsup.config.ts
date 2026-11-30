@@ -6,6 +6,7 @@ export default defineConfig({
     "helpers/api-contract": "helpers/api-contract.ts",
     "helpers/cn": "helpers/cn.ts",
     "helpers/http-error": "helpers/http-error.ts",
+    "helpers/http-header": "helpers/http-header.ts",
     "helpers/http-method": "helpers/http-method.ts",
     "helpers/zod-fetch": "helpers/zod-fetch.ts",
     "helpers/with-response": "helpers/with-response.ts",
