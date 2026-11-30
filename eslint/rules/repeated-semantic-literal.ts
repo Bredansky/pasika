@@ -12,6 +12,7 @@ import { getProjectIndex } from "../project/index";
 import { getSemanticLiteralIndex, type CanonicalLiteral, type SemanticLiteral } from "../project/semantic-literals";
 import { importedEnumLiteralUses } from "./imported-enum-literals";
 import { sourceRootOf } from "./project-root";
+import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 import { reportRepeatedDomainValues } from "./repeated-domain-values";
 import { reportTestEnumReuse } from "./test-enum-reuse";
 import { vitestEnvKeyReuse } from "./vitest-env-key-reuse";
@@ -35,6 +36,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
         ...testReuse,
         Program() {
           reportTestEnumReuse(context, root);
+          reportRepeatedCssTransforms(context, root);
         },
       };
     }
@@ -64,6 +66,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
       Program(node) {
         reportRepeatedDomainValues(context, root, "string");
         reportTestEnumReuse(context, root);
+        reportRepeatedCssTransforms(context, root);
         for (const use of imported) {
           const relative = path.relative(root, use.sourceFile).replaceAll(path.sep, "/");
           context.report({
