@@ -281,7 +281,9 @@ const pasikaNextjsTestConfig: Linter.Config = {
   files: ["tests/**/*.{test,spec}.{ts,tsx}"],
   languageOptions: pasikaAppLanguageOptions,
   plugins: { pasika: pasikaPlugin },
-  rules: { "pasika/no-vitest-environment-directive": "error" },
+  rules: {
+    "pasika/no-vitest-environment-directive": "error",
+  },
 };
 
 /** Type information for ownership-aware contract rules, without forcing JS files into a TS project. */

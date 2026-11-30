@@ -41,10 +41,8 @@ function isStaticString(expression: ts.Expression | undefined): boolean {
   return false;
 }
 
-function isProductionFile(file: string, root: string): boolean {
-  return (
-    file.startsWith(root + path.sep) && /\.[cm]?[jt]sx?$/.test(file) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
-  );
+function isSourceFile(file: string, root: string): boolean {
+  return file.startsWith(root + path.sep) && /\.[cm]?[jt]sx?$/.test(file);
 }
 
 export const noStylingClassAliasRule: Rule.RuleModule = {
@@ -59,7 +57,7 @@ export const noStylingClassAliasRule: Rule.RuleModule = {
     const typed = typedParserServices(context.sourceCode.parserServices);
     const root = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    if (!isProductionFile(file, root)) return {};
+    if (!isSourceFile(file, root)) return {};
 
     const current = ts.createSourceFile(file, context.sourceCode.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const sourceCache = new Map<string, ts.SourceFile | undefined>([[file, current]]);

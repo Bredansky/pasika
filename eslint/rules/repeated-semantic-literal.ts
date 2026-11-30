@@ -14,7 +14,7 @@ import { importedEnumLiteralUses } from "./imported-enum-literals";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 import { reportRepeatedDomainValues } from "./repeated-domain-values";
-import { reportTestEnumReuse } from "./test-enum-reuse";
+import { reportTypedEnumReuse } from "./typed-enum-reuse";
 import { vitestEnvKeyReuse } from "./vitest-env-key-reuse";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
@@ -35,7 +35,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
       return {
         ...testReuse,
         Program() {
-          reportTestEnumReuse(context, root);
+          reportTypedEnumReuse(context, root);
           reportRepeatedCssTransforms(context, root);
         },
       };
@@ -65,7 +65,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
       ...testReuse,
       Program(node) {
         reportRepeatedDomainValues(context, root, "string");
-        reportTestEnumReuse(context, root);
+        reportTypedEnumReuse(context, root);
         reportRepeatedCssTransforms(context, root);
         for (const use of imported) {
           const relative = path.relative(root, use.sourceFile).replaceAll(path.sep, "/");

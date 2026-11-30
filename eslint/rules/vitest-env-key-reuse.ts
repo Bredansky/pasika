@@ -1,5 +1,4 @@
 import type { Rule } from "eslint";
-import { isTestConsumer } from "../project/index";
 import { isVitestStubEnvCall } from "./vitest-literals";
 
 interface EnvKey {
@@ -38,15 +37,14 @@ function resolveKey(argument: unknown, call: Rule.Node, context: Rule.RuleContex
 /** Environment keys are one proven contract, even across independent test callbacks. */
 export function vitestEnvKeyReuse(context: Rule.RuleContext): Rule.RuleListener {
   const keys = new Map<string, Map<object, EnvKey>>();
-  const test = isTestConsumer(context.filename);
   return {
     CallExpression(node) {
       if (!isVitestStubEnvCall(node, context)) return;
       const argument = node.arguments[0];
       let rawValue: string | null | undefined;
-      if (test && argument?.type === "Literal" && typeof argument.value === "string") {
+      if (argument?.type === "Literal" && typeof argument.value === "string") {
         rawValue = argument.value;
-      } else if (test && argument?.type === "TemplateLiteral" && argument.expressions.length === 0) {
+      } else if (argument?.type === "TemplateLiteral" && argument.expressions.length === 0) {
         rawValue = argument.quasis[0]?.value.cooked;
       }
       const key =

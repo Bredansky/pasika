@@ -3,8 +3,7 @@
 Unnamed runtime values hide their intent and make changes harder to audit.
 
 - String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, test and spec files, and module specifiers.
-- In test and spec files, non-exported, untyped constants initialized with a primitive string, numeric, or bigint literal MUST be inlined when they have exactly one value reference and no type-level references.
-- When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these compiler-required literals are exempt from the named-constants requirement.
+- When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A single named string or number value MUST be represented by a `const`, unless it belongs to a known, fixed domain with multiple possible values.
 - Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
 - Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.
@@ -133,7 +132,7 @@ const fullName = "firstsecond";
 showName(fullName);
 ```
 
-Why: the constant stores its final value without unnecessary concatenation.
+Why: the value is precomputed, not assembled from redundant literal fragments.
 
 ## Incorrect — Coupling Independent Numeric Values
 
@@ -287,7 +286,7 @@ Why: these literals select keys from an existing type; they do not declare a new
 
 ```ts
 // src/app/api/posts/route.ts
-export const httpGet = async () => new Response();
+export const httpGet = withResponse(postsApiContract, async () => ({ data: [] }));
 ```
 
 Why: Next.js requires the exact name `GET` for this export to be recognized as a route handler.
@@ -296,10 +295,10 @@ Why: Next.js requires the exact name `GET` for this export to be recognized as a
 
 ```ts
 // src/app/api/posts/route.ts
-export const GET = async () => new Response();
+export const GET = withResponse(postsApiContract, async () => ({ data: [] }));
 ```
 
-Why: `GET` is the name Next.js requires for a route handler; every other constant still uses `camelCase`.
+Why: `GET` is the required Next.js export name; `withResponse` also preserves the route-handler boundary. Other constants use `camelCase`.
 
 ## Incorrect — Constant Imported Without `constants/index.ts`
 

@@ -2,7 +2,6 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
-import { isTestConsumer } from "../project/index";
 import { typedParserServices } from "./contract-ownership";
 
 type LiteralValue = string | number;
@@ -79,8 +78,7 @@ function schemaInput(checker: ts.TypeChecker, schema: ts.Expression): ts.Type | 
   return isZod ? checker.getTypeOfSymbolAtLocation(input, schema) : undefined;
 }
 
-export function reportTestEnumReuse(context: Rule.RuleContext, root: string): void {
-  if (!isTestConsumer(context.filename)) return;
+export function reportTypedEnumReuse(context: Rule.RuleContext, root: string): void {
   const services = typedParserServices(context.sourceCode.parserServices);
   const source = services?.program.getSourceFile(path.resolve(context.filename));
   if (!services || source?.text !== context.sourceCode.text) return;
@@ -123,7 +121,7 @@ export function reportTestEnumReuse(context: Rule.RuleContext, root: string): vo
     const position = file.getLineAndCharacterOfPosition(node.getStart(file));
     context.report({
       loc: { line: position.line + 1, column: position.character },
-      message: `Reuse ${reference} from src/${relative} instead of redefining ${JSON.stringify(value)} in this fixture. See docs/next-codebase-guide/rules/constants-rule.md`,
+      message: `Reuse ${reference} from src/${relative} instead of redefining ${JSON.stringify(value)} in this typed expression. See docs/next-codebase-guide/rules/constants-rule.md`,
     });
   }
 

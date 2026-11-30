@@ -4,7 +4,7 @@
  * Runtime string and numeric values must be named constants or enum members.
  * Static JSX data-component markers, framework matcher declarations, inline JSX
  * className values, canonical locale dictionary strings, and required Next.js
- * font-loader literals and test/spec files are exempt.
+ * font-loader literals and test/spec files are exempt, including single-use constants.
  * Module specifiers, ambient module names, directives, property keys and
  * TypeScript structural keys are syntax.
  *
@@ -14,7 +14,6 @@ import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import { isTestConsumer } from "../project/index";
-import { requireInlineTestLiterals } from "./inline-test-literals";
 import { isStaticNextFontLiteral } from "./next-font-literals";
 import { sourceRootOf } from "./project-root";
 import { isStyleCompositionLiteral } from "./style-composition-literals";
@@ -223,7 +222,7 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Require named runtime values in production and inline single-use literals in tests." },
+    docs: { description: "Require named runtime values in application source without forcing test literal inlining." },
   },
   create(context) {
     const root = sourceRootOf(context);
@@ -231,7 +230,7 @@ export const noInlineRuntimeLiteralRule: Rule.RuleModule = {
     if (!file.startsWith(root + path.sep)) {
       return {};
     }
-    if (isTestConsumer(file)) return requireInlineTestLiterals(context);
+    if (isTestConsumer(file)) return {};
     return {
       Literal(node: Rule.Node & ESTree.Literal) {
         if (
