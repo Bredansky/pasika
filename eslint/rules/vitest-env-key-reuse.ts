@@ -1,5 +1,4 @@
 import type { Rule } from "eslint";
-import { staticData } from "./static-data";
 import { isVitestStubEnvCall } from "./vitest-literals";
 
 interface EnvKey {
@@ -35,100 +34,10 @@ function resolveKey(argument: unknown, call: Rule.Node, context: Rule.RuleContex
   }
 }
 
-function isRuleNode(node: unknown): node is Rule.Node {
-  return typeof node === "object" && node !== null && "type" in node && "parent" in node;
-}
-
-/** Detect a static dictionary merely expanded into calls to the actual Vitest stubEnv API. */
-function staticStubEnvLoop(node: Rule.Node, context: Rule.RuleContext): boolean {
-  if (
-    node.type !== "ForOfStatement" ||
-    node.await ||
-    node.left.type !== "VariableDeclaration" ||
-    node.left.declarations.length !== 1 ||
-    node.right.type !== "CallExpression"
-  ) {
-    return false;
-  }
-  const binding = node.left.declarations[0]?.id;
-  if (binding?.type !== "ArrayPattern" || binding.elements.length !== 2) return false;
-  const [key, value] = binding.elements;
-  if (key?.type !== "Identifier" || value?.type !== "Identifier") return false;
-  const { callee, arguments: args } = node.right;
-  if (
-    callee.type !== "MemberExpression" ||
-    callee.computed ||
-    callee.object.type !== "Identifier" ||
-    callee.object.name !== "Object" ||
-    callee.property.type !== "Identifier" ||
-    callee.property.name !== "entries" ||
-    args.length !== 1
-  ) {
-    return false;
-  }
-  let scope = context.sourceCode.getScope(node);
-  for (;;) {
-    const shadowed = scope.set.get("Object");
-    if (shadowed) {
-      if (shadowed.defs.length !== 0) return false;
-      break;
-    }
-    if (!scope.upper) break;
-    scope = scope.upper;
-  }
-
-  if (node.body.type === "BlockStatement" && node.body.body.length !== 1) return false;
-  const body = node.body.type === "BlockStatement" ? node.body.body[0] : node.body;
-  if (body?.type !== "ExpressionStatement" || body.expression.type !== "CallExpression") return false;
-  const call = body.expression;
-  if (!isRuleNode(call) || !isVitestStubEnvCall(call, context) || call.arguments.length !== 2) return false;
-  const [keyArgument, valueArgument] = call.arguments;
-  if (
-    keyArgument?.type !== "Identifier" ||
-    keyArgument.name !== key.name ||
-    valueArgument?.type !== "Identifier" ||
-    valueArgument.name !== value.name
-  ) {
-    return false;
-  }
-
-  let dictionary = args[0];
-  if (dictionary?.type === "Identifier") {
-    let sourceScope = context.sourceCode.getScope(node.right);
-    for (;;) {
-      const variable = sourceScope.set.get(dictionary.name);
-      if (variable) {
-        const [definition] = variable.defs;
-        if (
-          variable.defs.length !== 1 ||
-          definition?.type !== "Variable" ||
-          definition.parent.kind !== "const" ||
-          definition.node.id.type !== "Identifier"
-        ) {
-          return false;
-        }
-        dictionary = definition.node.init ?? undefined;
-        break;
-      }
-      if (!sourceScope.upper) return false;
-      sourceScope = sourceScope.upper;
-    }
-  }
-  return dictionary?.type === "ObjectExpression" && dictionary.properties.length > 0 && staticData(dictionary, context);
-}
-
 /** Environment keys are one proven contract, even across independent test callbacks. */
 export function vitestEnvKeyReuse(context: Rule.RuleContext): Rule.RuleListener {
   const keys = new Map<string, Map<object, EnvKey>>();
   return {
-    ForOfStatement(node) {
-      if (!staticStubEnvLoop(node, context)) return;
-      context.report({
-        node,
-        message:
-          "A static Object.entries dictionary used solely for vi.stubEnv MUST use direct vi.stubEnv calls so each environment key remains independently auditable. See docs/next-codebase-guide/rules/constants-rule.md",
-      });
-    },
     CallExpression(node) {
       if (!isVitestStubEnvCall(node, context)) return;
       const argument = node.arguments[0];

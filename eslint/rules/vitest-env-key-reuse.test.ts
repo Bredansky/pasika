@@ -11,6 +11,22 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
   ruleTester.run("repeated-semantic-literal", repeatedSemanticLiteralRule, {
     valid: [
       {
+        filename: srcFile("features/auth/credentials.test.ts"),
+        code: `${envImport}const fixtureConfig = { GOOGLE_CLIENT_ID: "client", NEXTAUTH_SECRET: "secret" }; for (const [key, value] of Object.entries(fixtureConfig)) vi.stubEnv(key, value);`,
+      },
+      {
+        filename: srcFile("features/admin-auth/mock.ts"),
+        code: `${envImport}const values = { APP_URL: "https://example.test", KEY: "value" }; beforeEach(() => { for (const [key, value] of Object.entries(values)) vi.stubEnv(key, value); });`,
+      },
+      {
+        filename,
+        code: `${envImport}for (const [key, value] of Object.entries({ APP_URL: "url" })) { vi.stubEnv(key, value); }`,
+      },
+      {
+        filename,
+        code: `${envImport}const email = "owner@example.com"; const values = { APP_URL: email, SECRET: "a".repeat(32) }; beforeEach(() => { for (const [key, value] of Object.entries(values)) { vi.stubEnv(key, value); } });`,
+      },
+      {
         filename,
         code: `${envImport}const values = { APP_URL: computeUrl() }; for (const [key, value] of Object.entries(values)) vi.stubEnv(key, value);`,
       },
@@ -76,21 +92,6 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
       },
     ],
     invalid: [
-      {
-        filename: srcFile("features/admin-auth/mock.ts"),
-        code: `${envImport}const values = { APP_URL: "https://example.test", KEY: "value" }; beforeEach(() => { for (const [key, value] of Object.entries(values)) vi.stubEnv(key, value); });`,
-        errors: [{ message: /static Object.entries dictionary used solely for vi.stubEnv/ }],
-      },
-      {
-        filename,
-        code: `${envImport}for (const [key, value] of Object.entries({ APP_URL: "url" })) { vi.stubEnv(key, value); }`,
-        errors: [{ message: /static Object.entries dictionary used solely for vi.stubEnv/ }],
-      },
-      {
-        filename,
-        code: `${envImport}const email = "owner@example.com"; const values = { APP_URL: email, SECRET: "a".repeat(32) }; beforeEach(() => { for (const [key, value] of Object.entries(values)) { vi.stubEnv(key, value); } });`,
-        errors: [{ message: /static Object.entries dictionary used solely for vi.stubEnv/ }],
-      },
       {
         filename: srcFile("features/admin-auth/preview.ts"),
         code: `${envImport}const appUrlKey = "APP_URL"; vi.stubEnv(appUrlKey, "one"); vi.stubEnv("APP_URL", "two");`,

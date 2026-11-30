@@ -99,36 +99,6 @@ const brand = localFont({ src: [{ path: "./fonts/brand.woff2", weight: "400" }] 
 
 Why: Next.js's font loader requires these values in the static call-site AST, so referencing named constants breaks the build. The exception is limited to static configuration of directly imported Next.js font-loader functions; other runtime literals still require names.
 
-## Incorrect — Grouping Environment Keys
-
-```ts
-// src/features/auth/credentials.test.ts
-import { vi } from "vitest";
-
-const fixtureConfig = { GOOGLE_CLIENT_ID: "client", NEXTAUTH_SECRET: "secret" };
-
-for (const [key, value] of Object.entries(fixtureConfig)) {
-  vi.stubEnv(key, value);
-}
-```
-
-Why: the static dictionary is used only to forward entries to `vi.stubEnv`, hiding the individual environment-key contracts.
-
-## Correct — Direct Environment Configuration
-
-```ts
-// src/features/auth/credentials.test.ts
-import { vi } from "vitest";
-
-const googleClientIdKey = "GOOGLE_CLIENT_ID";
-const nextAuthSecretKey = "NEXTAUTH_SECRET";
-
-vi.stubEnv(googleClientIdKey, "client");
-vi.stubEnv(nextAuthSecretKey, "secret");
-```
-
-Why: direct calls make each environment key explicit; local constants remain valid even with one use.
-
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
 ```ts
