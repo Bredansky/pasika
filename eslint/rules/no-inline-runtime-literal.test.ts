@@ -156,7 +156,7 @@ void describe("String and numeric literals MUST use named constants or enum memb
       { filename: file, code: 'const View = () => <Canvas className={active ? "mt-2" : "mt-4"} />;' },
       {
         filename: srcFile("features/editor/screen.test.tsx"),
-        code: 'const expected = "ready"; expect(result).toBe(expected);',
+        code: 'const expected = "ready"; expect(result).toBe(expected); expect(other).toBe(expected);',
       },
       {
         filename: srcFile("locales/global.ts"),
