@@ -554,8 +554,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "An enum MUST NOT combine distinct string members used as computed property keys with members used as array join separators, when their structural roles are disjoint.",
-      "hash": "d1345bb944",
+      "text": "Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.",
+      "hash": "0fd8b95595",
       "ref": "pasika/prefer-enum"
     },
     {

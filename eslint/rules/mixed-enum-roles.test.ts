@@ -23,6 +23,7 @@ writeFileSync(
       target: "ES2022",
       module: "ESNext",
       moduleResolution: "Bundler",
+      moduleDetection: "force",
       jsx: "preserve",
       skipLibCheck: true,
     },
@@ -50,11 +51,43 @@ const tester = new CwdAwareRuleTester({
     parserOptions: { projectService: true, tsconfigRootDir: root },
   },
 });
-const error = { message: /combines distinct property keys and array join separators/ };
+const error = { message: /combines incompatible semantic domains/ };
 
-void describe("An enum MUST NOT combine distinct string members used as computed property keys with members used as array join separators, when their structural roles are disjoint.", () => {
+void describe("Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.", () => {
   tester.run("prefer-enum: mixed structural roles", preferEnumRule, {
     valid: [
+      file(
+        "features/text-tokens.ts",
+        'enum Token { Slash = "/", Dash = "-" } function format(value: string) { return value.split(Token.Slash).join(Token.Dash); }',
+      ),
+      file(
+        "features/key-contracts.ts",
+        'enum Field { First = "first", Second = "second" } interface Row { [Field.First]: string } function read(params: URLSearchParams) { return params.get(Field.Second); }',
+      ),
+      file(
+        "features/shared-contract.ts",
+        'enum Token { First = "first", Second = "second" } function select(token: Token) { return token; } select(Token.First); interface Row { [Token.First]: string } const text = ["a", "b"].join(Token.Second);',
+      ),
+      file(
+        "features/shared-runtime.ts",
+        'enum Token { First = "first", Second = "second" } interface Row { [Token.First]: string } function format(token: Token) { return ["a", "b"].join(token); } const text = ["a", "b"].join(Token.Second);',
+      ),
+      file(
+        "features/numeric-alternatives.ts",
+        "enum Radix { Binary = 2, Hex = 16 } function format(value: number) { return value.toString(Radix.Binary) + value.toString(Radix.Hex); }",
+      ),
+      file(
+        "features/only-unknown.ts",
+        'enum Unknown { First = "one", Second = "two" } interface Row { [Unknown.First]: boolean } function unknown(value: string) { return value; } unknown(Unknown.Second);',
+      ),
+      file(
+        "features/test-only-source.ts",
+        'export enum Parts { Key = "key", Separator = "-" } interface Row { [Parts.Key]: boolean }',
+      ),
+      file(
+        "features/test-only-consumer.spec.ts",
+        'import { Parts } from "./test-only-source"; const result = ["a", "b"].join(Parts.Separator);',
+      ),
       file(
         "features/separate.ts",
         'const busy = "aria-busy"; const prefix = "platform"; const separator = "-"; interface Props { [busy]: boolean } function id(value: string) { return [prefix, value].join(separator); }',
@@ -93,6 +126,48 @@ void describe("An enum MUST NOT combine distinct string members used as computed
       ),
     ],
     invalid: [
+      {
+        ...file(
+          "features/search-params.ts",
+          'enum Parts { A = "q", B = ":" } function format(params: URLSearchParams, input: string) { return params.get(Parts.A) + input.split(Parts.B); }',
+        ),
+        errors: [error],
+      },
+      {
+        ...file(
+          "features/storage.ts",
+          'enum Parts { A = "settings", B = "prefix" } function read(storage: Storage, input: string) { return storage.getItem(Parts.A) + input.startsWith(Parts.B); }',
+        ),
+        errors: [error],
+      },
+      {
+        ...file(
+          "features/platform-domains.tsx",
+          'enum Parts { A = "button", B = "text" } export function View() { return <><div role={Parts.A} /><input type={Parts.B} /></>; }',
+        ),
+        errors: [error],
+      },
+      {
+        ...file(
+          "features/typeof.ts",
+          'enum Parts { A = "string", B = "key" } interface Row { [Parts.B]: boolean } function isString(input: unknown) { return typeof input === Parts.A; }',
+        ),
+        errors: [error],
+      },
+      {
+        ...file(
+          "features/number-format.ts",
+          "enum Parts { Radix = 16, Digits = 2 } function format(value: number) { return value.toString(Parts.Radix) + value.toFixed(Parts.Digits); }",
+        ),
+        errors: [error],
+      },
+      {
+        ...file(
+          "features/disconnected-bridge.tsx",
+          'enum Parts { A = "key", B = "button", C = "-" } const row = { [Parts.A]: true }; const text = ["a", "b"].join(Parts.A) + ["a", "b"].join(Parts.C); export function View() { return <div role={Parts.B} />; }',
+        ),
+        errors: [error],
+      },
       { ...exported, errors: [error] },
       {
         ...file(
