@@ -22,6 +22,7 @@ import type {
   TsTypeNode,
   VariableDeclaratorNode,
 } from "../ast-types";
+import { mixedEnumConstantMembers } from "../project/mixed-enum-constants";
 import { isProjectSourceFile } from "../project/source-file-scope";
 import { typedParserServices } from "./contract-ownership";
 import { reportMixedEnumRoles } from "./mixed-enum-roles";
@@ -582,31 +583,45 @@ export const preferEnumRule: Rule.RuleModule = {
       "Program:exit"() {
         reportMixedEnumRoles(context, sourceRoot);
         const projectDomains = services ? namedProgramDomains(services.program, sourceRoot) : undefined;
+        const mixedEnumMembers = services ? mixedEnumConstantMembers(services.program, sourceRoot) : undefined;
         const semanticMembers = services ? semanticZodEnumMembers(services.program, sourceRoot) : undefined;
         for (const [domain, members] of namedLocals) {
           const localClosedSet =
             (isPlatformDomain(domain) && members.length > 0) ||
             (members.length >= 2 && new Set(members.map((m) => m.value)).size >= 2);
           for (const member of members) {
-            if (!localClosedSet && !projectDomains?.has(`${filename}:${member.name}`)) continue;
+            if (
+              !localClosedSet &&
+              !projectDomains?.has(`${filename}:${member.name}`) &&
+              !mixedEnumMembers?.has(`${filename}:${member.name}`)
+            ) {
+              continue;
+            }
             context.report({
               node: member.node,
-              message: `Related named constants in the ${
-                domain
-              } domain must be members of one TypeScript enum. See docs/next-codebase-guide/rules/constants-rule.md`,
+              message: mixedEnumMembers?.has(`${filename}:${member.name}`)
+                ? "A standalone constant used alongside an existing TypeScript enum in one proven domain must become an enum member. See docs/next-codebase-guide/rules/constants-rule.md"
+                : `Related named constants in the ${
+                    domain
+                  } domain must be members of one TypeScript enum. See docs/next-codebase-guide/rules/constants-rule.md`,
             });
           }
         }
 
         for (const [name, node] of genericNamedLocals) {
           const key = `${filename}:${name}`;
-          if (!projectDomains?.has(key)) continue;
-          context.report({
-            node,
-            message: semanticMembers?.has(key)
-              ? "Constants used as alternatives in a Zod enum must be members of one TypeScript enum. See docs/next-codebase-guide/rules/constants-rule.md"
-              : "A named CSS keyword must use its property-specific enum; different CSS properties must not share one generic constant. See docs/next-codebase-guide/rules/constants-rule.md",
-          });
+          if (!projectDomains?.has(key) && !mixedEnumMembers?.has(key)) continue;
+          let message =
+            "A named CSS keyword must use its property-specific enum; different CSS properties must not share one generic constant. See docs/next-codebase-guide/rules/constants-rule.md";
+          if (semanticMembers?.has(key)) {
+            message =
+              "Constants used as alternatives in a Zod enum must be members of one TypeScript enum. See docs/next-codebase-guide/rules/constants-rule.md";
+          }
+          if (mixedEnumMembers?.has(key)) {
+            message =
+              "A standalone constant used alongside an existing TypeScript enum in one proven domain must become an enum member. See docs/next-codebase-guide/rules/constants-rule.md";
+          }
+          context.report({ node, message });
         }
 
         const reportedTuples = new Set<string>();
