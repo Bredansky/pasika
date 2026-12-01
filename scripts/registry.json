@@ -506,8 +506,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
-      "text": "Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`; `constants/` folders are forbidden within configuration modules, even when other features import those values.",
-      "hash": "fcd3998599",
+      "text": "Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`.",
+      "hash": "e99cc63ad0",
       "ref": "pasika/application-structure, pasika/enum-placement"
     },
     {

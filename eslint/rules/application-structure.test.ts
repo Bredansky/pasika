@@ -227,7 +227,7 @@ void describe("A configuration module MUST be one src/config/<config-name>/ fold
   });
 });
 
-void describe("Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`; `constants/` folders are forbidden within configuration modules, even when other features import those values.", () => {
+void describe("Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`.", () => {
   const forbidden =
     "Keep configuration constants in src/config/home-feed/index.ts or a named .ts file; do not use a constants/ folder.";
   ruleTester.run("application-structure", applicationStructureRule, {
