@@ -16,6 +16,7 @@ import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 import { reportRepeatedDomainValues } from "./repeated-domain-values";
 import { reportSharedConstantReuse } from "./shared-constant-reuse";
 import { reportTypedEnumReuse } from "./typed-enum-reuse";
+import { reportVitestEnvEnumObjectKeys } from "./vitest-env-enum-object-keys";
 import { vitestEnvKeyReuse } from "./vitest-env-key-reuse";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
@@ -37,6 +38,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
         ...testReuse,
         Program() {
           reportTypedEnumReuse(context, root);
+          reportVitestEnvEnumObjectKeys(context, root);
           reportRepeatedCssTransforms(context, root);
         },
       };
@@ -68,6 +70,7 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
         reportRepeatedDomainValues(context, root, "string");
         reportSharedConstantReuse(context, root, project);
         reportTypedEnumReuse(context, root);
+        reportVitestEnvEnumObjectKeys(context, root);
         reportRepeatedCssTransforms(context, root);
         for (const use of imported) {
           const relative = path.relative(root, use.sourceFile).replaceAll(path.sep, "/");
