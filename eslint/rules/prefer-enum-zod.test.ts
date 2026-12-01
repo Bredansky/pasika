@@ -113,6 +113,48 @@ void describe("Semantically detect closed Zod enum sets without relying on const
     }
   });
 
+  it("uses test, spec and mock modules as both Zod enum constant definitions and consumers", () => {
+    const testValues = source(
+      "features/admin-auth/fixtures/account.test.ts",
+      'export const accepted = "accepted"; export const rejected = "rejected";',
+    );
+    const mockValues = source(
+      "features/admin-auth/fixtures/account.mock.ts",
+      'export const enabled = "enabled"; export const disabled = "disabled";',
+    );
+    const specConsumer = source(
+      "features/admin-auth/schemas/account.spec.ts",
+      [
+        'import { z } from "zod";',
+        'import { enabled, disabled } from "../fixtures/account.mock";',
+        "export const accountSchema = z.enum([enabled, disabled]);",
+      ].join("\n"),
+    );
+    const mockConsumer = source(
+      "features/admin-auth/schemas/account.mock.ts",
+      [
+        'import { z } from "zod";',
+        'import { accepted, rejected } from "../fixtures/account.test";',
+        "export const accountSchema = z.enum([accepted, rejected]);",
+      ].join("\n"),
+    );
+    const program = ts.createProgram([testValues, mockValues, specConsumer, mockConsumer], {
+      noEmit: true,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      module: ts.ModuleKind.ESNext,
+    });
+    const members = semanticZodEnumMembers(program, srcRoot);
+    const cases: [string, string][] = [
+      [testValues, "accepted"],
+      [testValues, "rejected"],
+      [mockValues, "enabled"],
+      [mockValues, "disabled"],
+    ];
+    for (const [file, name] of cases) {
+      expect(members.has(`${file}:${name}`)).toBe(true);
+    }
+  });
+
   writeFileSync(
     path.join(root, "tsconfig.json"),
     JSON.stringify({

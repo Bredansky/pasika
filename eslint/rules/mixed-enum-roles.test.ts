@@ -48,6 +48,18 @@ file(
   "features/compose.ts",
   'import { Parts as P } from "../constants/compose"; const left = P.A; export function format(value: string) { return left + value + P["B"]; }',
 );
+const testOnlySource = file(
+  "features/test-only-source.ts",
+  'export enum Parts { Key = "key", Separator = "-" } interface Row { [Parts.Key]: boolean }',
+);
+const testOnlyConsumer = file(
+  "features/test-only-consumer.spec.ts",
+  'import { Parts } from "./test-only-source"; const result = ["a", "b"].join(Parts.Separator);',
+);
+const mixedRolesTest = file(
+  "features/mixed-roles.test.ts",
+  'enum Fixture { Key = "key", Separator = "-" } interface Row { [Fixture.Key]: boolean } const result = ["a", "b"].join(Fixture.Separator);',
+);
 const tester = new CwdAwareRuleTester({
   languageOptions: {
     parser: tsParser,
@@ -117,14 +129,7 @@ void describe("Enum members MUST represent alternative values within a single se
         "features/only-unknown.ts",
         'enum Unknown { First = "one", Second = "two" } interface Row { [Unknown.First]: boolean } function unknown(value: string) { return value; } unknown(Unknown.Second);',
       ),
-      file(
-        "features/test-only-source.ts",
-        'export enum Parts { Key = "key", Separator = "-" } interface Row { [Parts.Key]: boolean }',
-      ),
-      file(
-        "features/test-only-consumer.spec.ts",
-        'import { Parts } from "./test-only-source"; const result = ["a", "b"].join(Parts.Separator);',
-      ),
+      testOnlyConsumer,
       file(
         "features/separate.ts",
         'const busy = "aria-busy"; const prefix = "platform"; const separator = "-"; interface Props { [busy]: boolean } function id(value: string) { return [prefix, value].join(separator); }',
@@ -157,12 +162,10 @@ void describe("Enum members MUST represent alternative values within a single se
         "features/only-prefix.ts",
         'enum Parts { Key = "key", Prefix = "prefix" } interface Row { [Parts.Key]: boolean } function id(value: string) { return [Parts.Prefix, value].join("-"); }',
       ),
-      file(
-        "features/ignored.test.ts",
-        'enum Fixture { Key = "key", Separator = "-" } interface Row { [Fixture.Key]: boolean } const result = ["a", "b"].join(Fixture.Separator);',
-      ),
     ],
     invalid: [
+      { ...testOnlySource, errors: [error] },
+      { ...mixedRolesTest, errors: [error] },
       { ...exportedComposition, errors: [error] },
       {
         ...file(

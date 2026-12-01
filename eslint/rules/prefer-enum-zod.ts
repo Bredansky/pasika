@@ -6,6 +6,7 @@
  */
 import path from "node:path";
 import ts from "typescript";
+import { isProjectSourceFile } from "../project/source-file-scope";
 
 const cache = new WeakMap<ts.Program, { root: string; members: ReadonlySet<string> }>();
 
@@ -13,11 +14,6 @@ interface LiteralDeclaration {
   file: string;
   name: string;
   value: string;
-}
-
-function isSourceModule(source: ts.SourceFile, root: string): boolean {
-  const file = path.resolve(source.fileName);
-  return !source.isDeclarationFile && file.startsWith(root + path.sep) && !/\.(?:test|spec|mock)\.[jt]sx?$/u.test(file);
 }
 
 /** Accept actual Zod namespace imports, not unrelated objects with an enum method. */
@@ -66,7 +62,7 @@ export function semanticZodEnumMembers(program: ts.Program, sourceRoot: string):
   const members = new Set<string>();
 
   for (const source of program.getSourceFiles()) {
-    if (!isSourceModule(source, root)) continue;
+    if (!isProjectSourceFile(source, root)) continue;
     const file = path.resolve(source.fileName);
     for (const statement of source.statements) {
       if (!ts.isVariableStatement(statement) || statement.declarationList.flags !== ts.NodeFlags.Const) continue;
@@ -81,7 +77,7 @@ export function semanticZodEnumMembers(program: ts.Program, sourceRoot: string):
   }
 
   for (const source of program.getSourceFiles()) {
-    if (!isSourceModule(source, root)) continue;
+    if (!isProjectSourceFile(source, root)) continue;
     function visit(node: ts.Node): void {
       if (isZodEnumCall(node, checker)) {
         const arg = node.arguments[0] ? unwrap(node.arguments[0]) : undefined;
