@@ -270,7 +270,7 @@ const ok = (relativePath: string): { code: string; filename: string } => ({
   filename: file(relativePath),
 });
 
-void describe("Shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
+void describe("Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [ok("features/billing/constants/index.ts"), ok("features/billing/constants/invoice-status.ts")],
     invalid: [
@@ -305,7 +305,7 @@ void describe("Shared constants and enums MUST live in `constants/` at their dir
   });
 });
 
-void describe("Shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
+void describe("Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
@@ -585,14 +585,6 @@ void describe("A constant only consumed by a configuration module MUST move dire
         errors: [move("src/config/theme/", REASONS.config, ["config/theme/index.ts"])],
       },
     ],
-  });
-});
-
-void describe("Constants and enums owned by a configuration MUST stay directly in `src/config/<config-name>/index.ts` or a meaningful sibling `<group>.ts` file, even when other modules import them; configuration modules MUST NOT contain a `constants/` folder.", () => {
-  ruleTester.run("support-file-placement", supportFilePlacementRule, {
-    // The configuration's public index is not relocated by support-file placement.
-    valid: [ok("config/player/index.ts")],
-    invalid: [],
   });
 });
 

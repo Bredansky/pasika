@@ -584,8 +584,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.",
-      "hash": "a6c5e11312",
+      "text": "Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.",
+      "hash": "b4f7464412",
       "ref": "pasika/support-file-placement"
     },
     {
@@ -593,12 +593,6 @@
       "text": "A constant with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.",
       "hash": "f9d3845ae6",
       "ref": "pasika/root-support-placement"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Constants and enums owned by a configuration MUST stay directly in `src/config/<config-name>/index.ts` or a meaningful sibling `<group>.ts` file, even when other modules import them; configuration modules MUST NOT contain a `constants/` folder.",
-      "hash": "18e7ebfba8",
-      "ref": "pasika/application-structure, pasika/enum-placement, pasika/support-file-placement"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
