@@ -524,8 +524,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
-      "text": "A configuration type, schema, or utility used by another file MUST be extracted, even with one consumer. Private file-local types MAY stay local.",
-      "hash": "78e5a486a3",
+      "text": "A type, schema, or utility used only to implement one configuration module MUST be extracted even with one consumer.",
+      "hash": "9e5da88f2e",
       "ref": "pasika/config-extraction"
     },
     {

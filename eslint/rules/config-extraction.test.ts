@@ -22,8 +22,6 @@ const FIXTURE: Record<string, string> = {
   "shared/payment-form.tsx":
     'import { paymentSchema } from "@/config/payments";\nexport function PaymentForm() { return <div />; }\n',
 
-  "config/local/index.ts": "interface LocalLayout { width: number } export const layout: LocalLayout = { width: 7 };",
-
   // An extracted type already in the module's types/ folder.
   "config/theme/types/index.ts": 'export type ThemeName = "light" | "dark";\n',
   "config/theme/index.ts":
@@ -43,13 +41,9 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 
 const DOC = "See docs/next-codebase-guide/rules/configuration-rule.md";
 
-void describe("A configuration type, schema, or utility used by another file MUST be extracted, even with one consumer. Private file-local types MAY stay local.", () => {
+void describe("A type, schema, or utility used only to implement one configuration module MUST be extracted even with one consumer.", () => {
   ruleTester.run("config-extraction", configExtractionRule, {
     valid: [
-      {
-        filename: file("config/local/index.ts"),
-        code: read("config/local/index.ts"),
-      },
       // A type already in the module's types/ folder is the extraction destination.
       {
         code: read("config/theme/types/index.ts"),
