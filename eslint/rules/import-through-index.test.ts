@@ -273,3 +273,76 @@ void describe("A consumer outside a configuration module MUST import its exports
     ],
   });
 });
+
+void describe("A file MUST NOT create a circular dependency through an index.ts entry point.", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pasika-index-import-cycles-"));
+  const file = (name: string): string => path.join(root, "src", name);
+  const fixtures: Record<string, string> = {
+    "config/home-feed/index.ts":
+      'export enum HighlightHero { DonationHero = "DonationHero" }; export type { Layout } from "./types"; export { localValue } from "./highlights";\n',
+    "config/home-feed/highlights.ts": "export const localValue = 1;\n",
+    "config/home-feed/types/index.ts": "export type Layout = string;\n",
+    "config/standalone/index.ts": "export const independent = 1;\n",
+    "config/standalone/helper.ts": "export const localValue = 2;\n",
+    "config/other/index.ts": "export const otherValue = 1;\n",
+    "features/dashboard/index.ts": 'export { widget } from "./widget";\n',
+    "features/dashboard/widget.ts": "export const widget = 1;\n",
+    "features/dashboard/consumer.ts": "export const consumer = 1;\n",
+    "features/indirect/index.ts": 'export { build } from "./builder";\n',
+    "features/indirect/builder.ts":
+      'import type { Details } from "./details"; export function build(): Details { return {}; }\n',
+    "features/indirect/details.ts": "export type Details = Record<string, unknown>;\n",
+    "features/isolated/index.ts": "export const publicValue = 1;\n",
+    "features/isolated/helper.ts": "export const internalValue = 1;\n",
+  };
+  for (const [relative, code] of Object.entries(fixtures)) {
+    const full = file(relative);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, code);
+  }
+
+  const message = (specifier: string): string =>
+    `Importing "${specifier}" creates a circular dependency through its index.ts entry point. Import the dependency directly. See the next-codebase-guide exports and imports rule.`;
+
+  ruleTester.run("import-through-index", importThroughIndexRule, {
+    valid: [
+      { filename: file("config/home-feed/index.ts"), code: 'import type { Layout } from "./types";' },
+      { filename: file("config/home-feed/highlights.ts"), code: 'import { otherValue } from "@/config/other";' },
+      { filename: file("config/standalone/helper.ts"), code: 'import { independent } from ".";' },
+      { filename: file("features/dashboard/consumer.ts"), code: 'import { widget } from ".";' },
+      { filename: file("features/isolated/helper.ts"), code: 'import { publicValue } from ".";' },
+    ],
+    invalid: [
+      {
+        filename: file("config/home-feed/types/index.ts"),
+        code: 'import type { HighlightHero } from "..";',
+        errors: [{ message: message("..") }],
+      },
+      {
+        filename: file("config/home-feed/highlights.ts"),
+        code: 'import { HighlightHero } from ".";',
+        errors: [{ message: message(".") }],
+      },
+      {
+        filename: file("features/dashboard/widget.ts"),
+        code: 'import { widget } from "./index";',
+        errors: [{ message: message("./index") }],
+      },
+      {
+        filename: file("features/indirect/details.ts"),
+        code: 'import type { build } from ".";',
+        errors: [{ message: message(".") }],
+      },
+      {
+        filename: file("features/dashboard/widget.ts"),
+        code: 'export { widget } from ".";',
+        errors: [{ message: message(".") }],
+      },
+      {
+        filename: file("features/dashboard/widget.ts"),
+        code: 'const load = () => import(".");',
+        errors: [{ message: message(".") }],
+      },
+    ],
+  });
+});

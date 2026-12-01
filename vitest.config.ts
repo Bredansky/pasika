@@ -11,7 +11,7 @@ export default defineConfig({
       thresholds: {
         lines: 95.6,
         functions: 97.7,
-        branches: 86.5,
+        branches: 86.6,
         statements: 91,
         autoUpdate: (newThreshold, previousThreshold) =>
           Math.max(Number(String(previousThreshold)), Math.floor((newThreshold - 0.1) * 10) / 10),

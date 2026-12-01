@@ -6,6 +6,7 @@ Without consistent exports, import paths, and layer boundaries, it is harder to 
 - Imports MUST use named imports instead of namespace imports.
 - An internal application export with no consumers MUST be removed or kept private when locally used.
 - A `constants/`, `types/`, or `schemas/` `index.ts` or `server.ts` MUST re-export local sibling modules with `export * from` or `export type * from`, not named re-exports.
+- A file MUST NOT create a circular dependency through an `index.ts` entry point.
 - An `index.ts` or support-folder `server.ts` MUST NOT re-export modules from outside its own folder.
 - Server-only runtime dependencies from `constants/`, `types/`, or `schemas/` MUST be imported through the folder's `server.ts` entry point.
 - Consecutive import declarations MUST NOT be separated by a blank line unless the preceding import is `import "server-only";`.
