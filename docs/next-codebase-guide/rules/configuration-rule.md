@@ -4,6 +4,7 @@ Configuration modules centralize values that control application behavior. This 
 
 - All configuration modules MUST live in `src/config/`.
 - A configuration module MUST be one `src/config/<config-name>/` folder with `index.ts` as its entry point.
+- Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`.
 - A type, schema, or utility used only to implement one configuration module MUST be extracted even with one consumer.
 - An extracted configuration type, schema, or utility MUST live in its matching dedicated folder under `src/config/<config-name>/`.
 - An extracted configuration schema or utility MUST move to its matching root support folder when a consumer outside its configuration module imports it.

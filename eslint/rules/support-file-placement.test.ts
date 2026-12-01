@@ -84,7 +84,7 @@ const FIXTURE: Record<string, string> = {
     'import { useMisplaced } from "@/features/orders/hooks/use-misplaced";',
     'import { sharedConfigUtil } from "@/config/home-feed/utils/shared";',
     'import type { PlayerMode } from "@/config/player/types";',
-    'import { playerDefaults } from "@/config/player/constants";',
+    'import { playerDefaults } from "@/config/player";',
     "export function Invoice() { return <span />; }",
     "",
   ].join("\n"),
@@ -182,9 +182,8 @@ const FIXTURE: Record<string, string> = {
   // A configuration module whose type and constant are read from outside it. Both
   // may stay, because their meaning comes from the configuration.
   "config/player/index.ts":
-    'import type { PlayerMode } from "./types";\nimport { playerDefaults } from "./constants";\nexport const playerConfig = { mode: "auto" as PlayerMode, ...playerDefaults };\n',
+    'import type { PlayerMode } from "./types";\nexport const playerDefaults = { volume: 1 };\nexport const playerConfig = { mode: "auto" as PlayerMode, ...playerDefaults };\n',
   "config/player/types/index.ts": 'export type PlayerMode = "auto" | "manual";\n',
-  "config/player/constants/index.ts": "export const playerDefaults = { volume: 1 };\n",
   "types/only-config.ts": "export type OnlyConfigType = string;\n",
 
   // Merch-style files export many local declarations via a named export list.
@@ -236,11 +235,10 @@ const FIXTURE: Record<string, string> = {
   "app/merch-owned/page.tsx":
     'import { products, filterCategories } from "@/features/merch-owned/constants"; export default function Page() { return <p>{products.length}{filterCategories.length}</p>; }',
 
-  // A constant in one configuration module consumed only by another: the other
-  // module owns it, so it must move there even though it lives in config.
+  // A root constant consumed only by a configuration moves directly to that module.
   "config/theme/index.ts":
-    'import { themeLimit } from "@/config/home-feed/constants/theme-limit";\nexport const theme = { limit: themeLimit };\n',
-  "config/home-feed/constants/theme-limit.ts": "export const themeLimit = 10;\n",
+    'import { themeLimit } from "@/constants/theme-limit";\nexport const theme = { limit: themeLimit };\n',
+  "constants/theme-limit.ts": "export const themeLimit = 10;\n",
 };
 
 // realpath: on macOS the temp dir is a symlink, and the rule resolves its source
@@ -272,7 +270,7 @@ const ok = (relativePath: string): { code: string; filename: string } => ({
   filename: file(relativePath),
 });
 
-void describe("Shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
+void describe("Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [ok("features/billing/constants/index.ts"), ok("features/billing/constants/invoice-status.ts")],
     invalid: [
@@ -307,7 +305,7 @@ void describe("Shared constants and enums MUST live in `constants/` at their dir
   });
 });
 
-void describe("Shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
+void describe("Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
@@ -567,8 +565,8 @@ void describe("A utility used only to implement one configuration file MUST live
 
 void describe("An extracted configuration schema or utility MUST move to its matching root support folder when a consumer outside its configuration module imports it.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
-    // A type or constant whose meaning comes from the configuration may stay    // with it however widely it is read.
-    valid: [ok("config/player/types/index.ts"), ok("config/player/constants/index.ts")],
+    // A configuration-owned type retains its ownership even when consumed from another layer.
+    valid: [ok("config/player/types/index.ts")],
     invalid: [
       {
         ...ok("config/home-feed/utils/shared.ts"),
@@ -578,24 +576,15 @@ void describe("An extracted configuration schema or utility MUST move to its mat
   });
 });
 
-void describe("A constant in one configuration module that only another configuration module consumes MUST move to the consuming module's constants/ folder.", () => {
+void describe("A constant only consumed by a configuration module MUST move directly to that configuration module.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
       {
-        ...ok("config/home-feed/constants/theme-limit.ts"),
-        errors: [move("src/config/theme/constants/", REASONS.config, ["config/theme/index.ts"])],
+        ...ok("constants/theme-limit.ts"),
+        errors: [move("src/config/theme/", REASONS.config, ["config/theme/index.ts"])],
       },
     ],
-  });
-});
-
-void describe("A constant MAY stay in `src/config/<config-name>/` when it configures that module's behavior, even if other files consume it.", () => {
-  ruleTester.run("support-file-placement", supportFilePlacementRule, {
-    // Consumers outside the config module do not place a config-owned constant;
-    // only a consuming config module does, and that case has its own test above.
-    valid: [ok("config/player/constants/index.ts")],
-    invalid: [],
   });
 });
 

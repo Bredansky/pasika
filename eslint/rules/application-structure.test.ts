@@ -18,6 +18,9 @@ write("shared/button.tsx", "export function Button() { return <button />; }\n");
 write("utils/format-date.ts", 'export function formatDate() { return ""; }\n');
 write("app/invoices/page.tsx", "export default function Page() { return <span />; }\n");
 write("config/home-feed/index.ts", "export const homeFeedConfig = {};\n");
+write("config/home-feed/keys.ts", 'export enum HomeFeedKey { Title = "TITLE", Url = "URL" }\n');
+write("config/home-feed/constants/index.ts", "export const forbiddenConfigConstant = 1;\n");
+write("config/home-feed/constants/group.ts", "export const forbiddenGroupedConstant = 1;\n");
 write("features/billing/helpers/format-date.ts", 'export function formatDate() { return ""; }\n');
 write("config/home-feed/helpers/build-url.ts", 'export function buildUrl() { return ""; }\n');
 write("features/billing/utils/invoice-row.tsx", "export function InvoiceRow() { return <div />; }\n");
@@ -220,6 +223,21 @@ void describe("A configuration module MUST be one src/config/<config-name>/ fold
           },
         ],
       },
+    ],
+  });
+});
+
+void describe("Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`.", () => {
+  const forbidden =
+    "Keep configuration constants in src/config/home-feed/index.ts or a named .ts file; do not use a constants/ folder.";
+  ruleTester.run("application-structure", applicationStructureRule, {
+    valid: [
+      valid("config/home-feed/index.ts"),
+      { filename: file("config/home-feed/keys.ts"), code: 'export enum HomeFeedKey { Title = "TITLE", Url = "URL" }' },
+    ],
+    invalid: [
+      { ...valid("config/home-feed/constants/index.ts"), errors: [{ message: forbidden }] },
+      { ...valid("config/home-feed/constants/group.ts"), errors: [{ message: forbidden }] },
     ],
   });
 });
