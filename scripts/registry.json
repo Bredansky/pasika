@@ -506,6 +506,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
+      "text": "A consumer outside a configuration module MUST import its exports through its `index.ts` entry point.",
+      "hash": "7efbd1e940",
+      "ref": "pasika/import-through-index"
+    },
+    {
+      "doc": "next-codebase-guide/rules/configuration-rule.md",
       "text": "Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`.",
       "hash": "e99cc63ad0",
       "ref": "pasika/application-structure, pasika/enum-placement"

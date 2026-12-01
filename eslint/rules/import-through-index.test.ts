@@ -223,3 +223,53 @@ void describe("Nested schemas group exposes independent shared and server entrie
     ],
   });
 });
+
+void describe("A consumer outside a configuration module MUST import its exports through its index.ts entry point.", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pasika-config-public-entry-"));
+  const config = path.join(root, "src", "config", "env");
+  const feature = path.join(root, "src", "features", "auth", "login.ts");
+  const ownFile = path.join(config, "validated-env.ts");
+  const otherConfig = path.join(root, "src", "config", "site", "index.ts");
+  mkdirSync(config, { recursive: true });
+  mkdirSync(path.dirname(feature), { recursive: true });
+  mkdirSync(path.dirname(otherConfig), { recursive: true });
+  writeFileSync(path.join(config, "index.ts"), 'export { EnvKey } from "./env-key";\n');
+  writeFileSync(path.join(config, "env-key.ts"), 'export enum EnvKey { ClientId = "CLIENT_ID" }\n');
+  writeFileSync(ownFile, 'import { EnvKey } from "./env-key"; export const key = EnvKey.ClientId;\n');
+  writeFileSync(otherConfig, 'export const site = "site";\n');
+  mkdirSync(path.join(config, "types"), { recursive: true });
+  writeFileSync(path.join(config, "types", "index.ts"), "export type EnvConfig = Record<string, string>;\n");
+
+  const message = (specifier: string): string =>
+    `Import configuration modules through @/config/env instead of "${specifier}". See the next-codebase-guide configuration rule.`;
+
+  ruleTester.run("import-through-index", importThroughIndexRule, {
+    valid: [
+      { filename: feature, code: 'import { EnvKey } from "@/config/env";' },
+      { filename: ownFile, code: 'import { EnvKey } from "./env-key";' },
+      { filename: otherConfig, code: 'export { EnvKey } from "@/config/env";' },
+    ],
+    invalid: [
+      {
+        filename: feature,
+        code: 'import { EnvKey } from "@/config/env/env-key";',
+        errors: [{ message: message("@/config/env/env-key") }],
+      },
+      {
+        filename: feature,
+        code: 'export { EnvKey } from "@/config/env/env-key";',
+        errors: [{ message: message("@/config/env/env-key") }],
+      },
+      {
+        filename: feature,
+        code: 'import type { EnvConfig } from "@/config/env/types";',
+        errors: [{ message: message("@/config/env/types") }],
+      },
+      {
+        filename: otherConfig,
+        code: 'import { EnvKey } from "../env/env-key";',
+        errors: [{ message: message("../env/env-key") }],
+      },
+    ],
+  });
+});

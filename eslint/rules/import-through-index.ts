@@ -13,7 +13,7 @@ export const importThroughIndexRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description: "Enforce public support barrels and direct sibling constants imports.",
+      description: "Enforce public configuration and support barrels and direct sibling constants imports.",
     },
   },
   create(context) {
@@ -28,6 +28,17 @@ export const importThroughIndexRule: Rule.RuleModule = {
           const target = resolveSpecifier(filename, specifier, sourceRoot);
           if (!target) continue;
           const targetSegments = segmentsOf(target, sourceRoot);
+          const isConfigModuleTarget = targetSegments[0] === "config" && targetSegments.length >= 3;
+          const isSameConfigModule = importerSegments[0] === "config" && importerSegments[1] === targetSegments[1];
+          const isConfigModuleEntry = targetSegments.length === 3 && path.basename(target) === "index.ts";
+          if (isConfigModuleTarget && !isSameConfigModule && !isConfigModuleEntry) {
+            context.report({
+              node,
+              message: `Import configuration modules through @/${targetSegments.slice(0, 2).join("/")} instead of "${specifier}". See the next-codebase-guide configuration rule.`,
+            });
+            continue;
+          }
+
           const supportFolderIndex = targetSegments.findIndex((segment) => SUPPORT_FOLDERS.has(segment));
           if (supportFolderIndex < 0) continue;
 
