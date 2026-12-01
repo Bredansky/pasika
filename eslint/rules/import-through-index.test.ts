@@ -273,3 +273,51 @@ void describe("A consumer outside a configuration module MUST import its exports
     ],
   });
 });
+
+void describe("A configuration support file MUST NOT import from its own configuration entry point, including type-only imports; entry points may import from their support files.", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pasika-config-no-reverse-import-"));
+  const home = path.join(root, "src", "config", "home-feed");
+  const configEntry = path.join(home, "index.ts");
+  const sibling = path.join(home, "highlights.ts");
+  const support = path.join(home, "types", "index.ts");
+  const otherEntry = path.join(root, "src", "config", "other", "index.ts");
+  mkdirSync(path.dirname(support), { recursive: true });
+  mkdirSync(path.dirname(otherEntry), { recursive: true });
+  writeFileSync(configEntry, 'export enum HighlightHero { DonationHero = "DonationHero" };\n');
+  writeFileSync(sibling, "export const localValue = 1;\n");
+  writeFileSync(support, "export type Layout = string;\n");
+  writeFileSync(otherEntry, "export const otherValue = 1;\n");
+
+  const message = (specifier: string): string =>
+    `Configuration support files must not import their own module entry point (${specifier}); import siblings directly or keep private types local in index.ts. See the next-codebase-guide configuration rule.`;
+
+  ruleTester.run("import-through-index", importThroughIndexRule, {
+    valid: [
+      { filename: configEntry, code: 'import type { Layout } from "./types";' },
+      { filename: support, code: 'import { localValue } from "../highlights";' },
+      { filename: sibling, code: 'import { otherValue } from "@/config/other";' },
+    ],
+    invalid: [
+      {
+        filename: support,
+        code: 'import { type HighlightHero } from "..";',
+        errors: [{ message: message("..") }],
+      },
+      {
+        filename: support,
+        code: 'import type { HighlightHero } from "@/config/home-feed";',
+        errors: [{ message: message("@/config/home-feed") }],
+      },
+      {
+        filename: sibling,
+        code: 'import { HighlightHero } from ".";',
+        errors: [{ message: message(".") }],
+      },
+      {
+        filename: support,
+        code: 'export type { HighlightHero } from "..";',
+        errors: [{ message: message("..") }],
+      },
+    ],
+  });
+});

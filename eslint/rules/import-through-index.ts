@@ -31,6 +31,16 @@ export const importThroughIndexRule: Rule.RuleModule = {
           const isConfigModuleTarget = targetSegments[0] === "config" && targetSegments.length >= 3;
           const isSameConfigModule = importerSegments[0] === "config" && importerSegments[1] === targetSegments[1];
           const isConfigModuleEntry = targetSegments.length === 3 && path.basename(target) === "index.ts";
+          const isConfigSupportFile =
+            importerSegments[0] === "config" &&
+            (importerSegments.length > 3 || (importerSegments.length === 3 && path.basename(filename) !== "index.ts"));
+          if (isSameConfigModule && isConfigSupportFile && isConfigModuleEntry) {
+            context.report({
+              node,
+              message: `Configuration support files must not import their own module entry point (${specifier}); import siblings directly or keep private types local in index.ts. See the next-codebase-guide configuration rule.`,
+            });
+            continue;
+          }
           if (isConfigModuleTarget && !isSameConfigModule && !isConfigModuleEntry) {
             context.report({
               node,

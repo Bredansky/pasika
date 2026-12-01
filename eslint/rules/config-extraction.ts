@@ -1,8 +1,9 @@
 /**
  * ESLint rule: pasika/config-extraction
  *
- * A type, schema, or utility used only to implement one configuration module
- * MUST be extracted even with one consumer. A configuration module is a
+ * A type, schema, or utility imported by another file only to implement one
+ * configuration module MUST be extracted even with one consumer. Private types
+ * used only inside their declaring configuration file may stay local. A configuration module is a
  * src/config/<name>/ folder with index.ts as its entry point, so any type or
  * schema still declared in a module file that is not a support file belongs in
  * the module's types/ or schemas/ folder — or, once a consumer outside the

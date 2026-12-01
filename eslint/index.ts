@@ -19,6 +19,7 @@ import { cnHelperRule } from "./rules/cn-helper";
 import { componentCasingRule } from "./rules/component-casing";
 import { componentNestingRule } from "./rules/component-nesting";
 import { componentPlacementRule } from "./rules/component-placement";
+import { configEntryOwnershipRule } from "./rules/config-entry-ownership";
 import { configExtractionRule } from "./rules/config-extraction";
 import { constantCasingRule } from "./rules/constant-casing";
 import { crossFeatureImportRule } from "./rules/cross-feature-import";
@@ -123,6 +124,7 @@ const pasikaNextjsAppRules = {
   "no-inline-runtime-literal": noInlineRuntimeLiteralRule,
   "enforce-barrel-exports": enforceBarrelExportsRule,
   "require-barrel-star-exports": requireBarrelStarExportsRule,
+  "config-entry-ownership": configEntryOwnershipRule,
   "config-extraction": configExtractionRule,
   "value-extraction": valueExtractionRule,
   "constant-casing": constantCasingRule,
