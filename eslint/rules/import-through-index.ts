@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
 import { segmentsOf } from "../project/ccf";
-import { resolveSpecifier } from "../project/index";
+import { getProjectIndex, resolveSpecifier } from "../project/index";
 import { moduleDependencies, serverSupportModules } from "../project/server-support-modules";
 
 const SUPPORT_FOLDERS = new Set(["constants", "types", "schemas"]);
@@ -31,13 +31,10 @@ export const importThroughIndexRule: Rule.RuleModule = {
           const isConfigModuleTarget = targetSegments[0] === "config" && targetSegments.length >= 3;
           const isSameConfigModule = importerSegments[0] === "config" && importerSegments[1] === targetSegments[1];
           const isConfigModuleEntry = targetSegments.length === 3 && path.basename(target) === "index.ts";
-          const isConfigSupportFile =
-            importerSegments[0] === "config" &&
-            (importerSegments.length > 3 || (importerSegments.length === 3 && path.basename(filename) !== "index.ts"));
-          if (isSameConfigModule && isConfigSupportFile && isConfigModuleEntry) {
+          if (isIndexEntry(target) && indexDependsOn(target, filename, sourceRoot)) {
             context.report({
               node,
-              message: `Configuration support files must not import their own module entry point (${specifier}); import siblings directly or keep private types local in index.ts. See the next-codebase-guide configuration rule.`,
+              message: `Importing "${specifier}" creates a circular dependency through its index.ts entry point. Import the dependency directly. See the next-codebase-guide exports and imports rule.`,
             });
             continue;
           }
@@ -107,6 +104,27 @@ export const importThroughIndexRule: Rule.RuleModule = {
     };
   },
 };
+
+const isIndexEntry = (file: string): boolean => /^index\.[cm]?[jt]sx?$/u.test(path.basename(file));
+
+function indexDependsOn(entry: string, importer: string, sourceRoot: string): boolean {
+  const project = getProjectIndex(sourceRoot);
+  if (!project) return false;
+
+  const visited = new Set<string>();
+  const pending = [entry];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (!file || visited.has(file)) continue;
+    if (file === importer) return true;
+    visited.add(file);
+    for (const dependency of project.modules.get(file)?.imports ?? []) {
+      const target = resolveSpecifier(file, dependency.specifier, sourceRoot);
+      if (target && !visited.has(target)) pending.push(target);
+    }
+  }
+  return false;
+}
 
 function sourceRootOf(context: { cwd?: string }, filename: string): string {
   const marker = `${path.sep}src${path.sep}`;

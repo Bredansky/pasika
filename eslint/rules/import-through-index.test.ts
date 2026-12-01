@@ -274,49 +274,74 @@ void describe("A consumer outside a configuration module MUST import its exports
   });
 });
 
-void describe("A configuration support file MUST NOT import its module's `index.ts`, even for types.", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-config-no-reverse-import-"));
-  const home = path.join(root, "src", "config", "home-feed");
-  const configEntry = path.join(home, "index.ts");
-  const sibling = path.join(home, "highlights.ts");
-  const support = path.join(home, "types", "index.ts");
-  const otherEntry = path.join(root, "src", "config", "other", "index.ts");
-  mkdirSync(path.dirname(support), { recursive: true });
-  mkdirSync(path.dirname(otherEntry), { recursive: true });
-  writeFileSync(configEntry, 'export enum HighlightHero { DonationHero = "DonationHero" };\n');
-  writeFileSync(sibling, "export const localValue = 1;\n");
-  writeFileSync(support, "export type Layout = string;\n");
-  writeFileSync(otherEntry, "export const otherValue = 1;\n");
+void describe("A file MUST NOT create a circular dependency through an index.ts entry point.", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pasika-index-import-cycles-"));
+  const file = (name: string): string => path.join(root, "src", name);
+  const fixtures: Record<string, string> = {
+    "config/home-feed/index.ts":
+      'export enum HighlightHero { DonationHero = "DonationHero" }; export type { Layout } from "./types"; export { localValue } from "./highlights";\n',
+    "config/home-feed/highlights.ts": "export const localValue = 1;\n",
+    "config/home-feed/types/index.ts": "export type Layout = string;\n",
+    "config/standalone/index.ts": "export const independent = 1;\n",
+    "config/standalone/helper.ts": "export const localValue = 2;\n",
+    "config/other/index.ts": "export const otherValue = 1;\n",
+    "features/dashboard/index.ts": 'export { widget } from "./widget";\n',
+    "features/dashboard/widget.ts": "export const widget = 1;\n",
+    "features/dashboard/consumer.ts": "export const consumer = 1;\n",
+    "features/indirect/index.ts": 'export { build } from "./builder";\n',
+    "features/indirect/builder.ts":
+      'import type { Details } from "./details"; export function build(): Details { return {}; }\n',
+    "features/indirect/details.ts": "export type Details = Record<string, unknown>;\n",
+    "features/isolated/index.ts": "export const publicValue = 1;\n",
+    "features/isolated/helper.ts": "export const internalValue = 1;\n",
+  };
+  for (const [relative, code] of Object.entries(fixtures)) {
+    const full = file(relative);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, code);
+  }
 
   const message = (specifier: string): string =>
-    `Configuration support files must not import their own module entry point (${specifier}); import siblings directly or keep private types local in index.ts. See the next-codebase-guide configuration rule.`;
+    `Importing "${specifier}" creates a circular dependency through its index.ts entry point. Import the dependency directly. See the next-codebase-guide exports and imports rule.`;
 
   ruleTester.run("import-through-index", importThroughIndexRule, {
     valid: [
-      { filename: configEntry, code: 'import type { Layout } from "./types";' },
-      { filename: support, code: 'import { localValue } from "../highlights";' },
-      { filename: sibling, code: 'import { otherValue } from "@/config/other";' },
+      { filename: file("config/home-feed/index.ts"), code: 'import type { Layout } from "./types";' },
+      { filename: file("config/home-feed/highlights.ts"), code: 'import { otherValue } from "@/config/other";' },
+      { filename: file("config/standalone/helper.ts"), code: 'import { independent } from ".";' },
+      { filename: file("features/dashboard/consumer.ts"), code: 'import { widget } from ".";' },
+      { filename: file("features/isolated/helper.ts"), code: 'import { publicValue } from ".";' },
     ],
     invalid: [
       {
-        filename: support,
-        code: 'import { type HighlightHero } from "..";',
+        filename: file("config/home-feed/types/index.ts"),
+        code: 'import type { HighlightHero } from "..";',
         errors: [{ message: message("..") }],
       },
       {
-        filename: support,
-        code: 'import type { HighlightHero } from "@/config/home-feed";',
-        errors: [{ message: message("@/config/home-feed") }],
-      },
-      {
-        filename: sibling,
+        filename: file("config/home-feed/highlights.ts"),
         code: 'import { HighlightHero } from ".";',
         errors: [{ message: message(".") }],
       },
       {
-        filename: support,
-        code: 'export type { HighlightHero } from "..";',
-        errors: [{ message: message("..") }],
+        filename: file("features/dashboard/widget.ts"),
+        code: 'import { widget } from "./index";',
+        errors: [{ message: message("./index") }],
+      },
+      {
+        filename: file("features/indirect/details.ts"),
+        code: 'import type { build } from ".";',
+        errors: [{ message: message(".") }],
+      },
+      {
+        filename: file("features/dashboard/widget.ts"),
+        code: 'export { widget } from ".";',
+        errors: [{ message: message(".") }],
+      },
+      {
+        filename: file("features/dashboard/widget.ts"),
+        code: 'const load = () => import(".");',
+        errors: [{ message: message(".") }],
       },
     ],
   });

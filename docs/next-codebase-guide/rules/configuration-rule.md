@@ -7,7 +7,6 @@ Configuration modules centralize values that control application behavior. This 
 - A consumer outside a configuration module MUST import its exports through its `index.ts` entry point.
 - Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`.
 - Configuration constants and enums exported by `index.ts` MUST be defined there; internal-only ones MAY stay in sibling files.
-- A configuration support file MUST NOT import its module's `index.ts`, even for types.
 - A configuration type, schema, or utility used by another file MUST be extracted, even with one consumer. Private file-local types MAY stay local.
 - An extracted configuration type, schema, or utility MUST live in its matching dedicated folder under `src/config/<config-name>/`.
 - An extracted configuration schema or utility MUST move to its matching root support folder when a consumer outside its configuration module imports it.

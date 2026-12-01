@@ -524,12 +524,6 @@
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
-      "text": "A configuration support file MUST NOT import its module's `index.ts`, even for types.",
-      "hash": "c229476edc",
-      "ref": "pasika/import-through-index"
-    },
-    {
-      "doc": "next-codebase-guide/rules/configuration-rule.md",
       "text": "A configuration type, schema, or utility used by another file MUST be extracted, even with one consumer. Private file-local types MAY stay local.",
       "hash": "78e5a486a3",
       "ref": "pasika/config-extraction"
@@ -659,6 +653,12 @@
       "text": "A `constants/`, `types/`, or `schemas/` `index.ts` or `server.ts` MUST re-export local sibling modules with `export * from` or `export type * from`, not named re-exports.",
       "hash": "5308a1cc5e",
       "ref": "pasika/require-barrel-star-exports"
+    },
+    {
+      "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
+      "text": "A file MUST NOT create a circular dependency through an `index.ts` entry point.",
+      "hash": "ce75b465e1",
+      "ref": "pasika/import-through-index"
     },
     {
       "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
