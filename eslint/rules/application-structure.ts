@@ -236,10 +236,17 @@ export const applicationStructureRule: Rule.RuleModule = {
         );
       }
 
+      if (moduleRoot && segments.slice(2, -1).includes("constants")) {
+        return report(
+          context,
+          `Keep configuration constants in src/config/${path.basename(moduleRoot)}/index.ts or a named .ts file; do not use a constants/ folder.`,
+        );
+      }
+
       if (moduleRoot && segments.length === 3 && path.basename(filename) !== "index.ts") {
         const kinds = exportedKinds(filename);
         const expected = expectedSupportFolder(kinds);
-        if (expected !== undefined) {
+        if (expected !== undefined && expected !== "constants") {
           return report(
             context,
             `Move this configuration support file into src/config/${path.basename(moduleRoot)}/${expected}/.`,
@@ -292,7 +299,11 @@ export const applicationStructureRule: Rule.RuleModule = {
 
     if (!SUPPORT_FOLDERS.has(currentFolder)) {
       const expected = expectedSupportFolder(kinds);
-      if (expected !== undefined && segments.length > 2) {
+      if (
+        expected !== undefined &&
+        segments.length > 2 &&
+        !(topLevel === "config" && expected === "constants" && segments.length === 3)
+      ) {
         return report(
           context,
           `Move this file to a ${expected}/ folder; ${currentFolder}/ is not a recognized support folder.`,

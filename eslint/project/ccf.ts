@@ -223,7 +223,8 @@ export function resolveSupportPlacement(
   if (configModules.size === 1 && onlyConfigModule !== undefined) {
     return {
       countedConsumers: consumers,
-      expectedFolder: ["config", onlyConfigModule, supportFolder],
+      expectedFolder:
+        supportFolder === "constants" ? ["config", onlyConfigModule] : ["config", onlyConfigModule, supportFolder],
       reason: "config-module",
     };
   }

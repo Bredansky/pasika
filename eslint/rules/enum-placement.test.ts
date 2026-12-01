@@ -22,6 +22,11 @@ file(
   'import { InvoiceStatus } from "./types/invoice-status"; export const status = InvoiceStatus.Draft;',
 );
 file("features/billing/view.ts", 'import { ViewMode } from "./view-mode"; export const viewMode = ViewMode.Grid;');
+file("features/auth/login.ts", 'import { EnvKey } from "@/config/env"; export const key = EnvKey.ClientId;');
+file(
+  "features/stream/video.ts",
+  'import { StreamKey } from "@/config/stream/stream-key"; export const key = StreamKey.Channel;',
+);
 file(
   "features/billing/order.ts",
   'import { OrderStatus } from "./constants/order-status"; export const orderStatus = OrderStatus.Draft;',
@@ -38,6 +43,8 @@ void describe("A constant or enum MUST remain in its declaring file while it is 
         "features/billing/local-export.ts",
         'export enum LocalMode { Grid = "grid", List = "list" } export const current = LocalMode.Grid;',
       ),
+      file("config/env/index.ts", 'export enum EnvKey { ClientId = "CLIENT_ID", Secret = "SECRET" }'),
+      file("config/stream/stream-key.ts", 'export enum StreamKey { Channel = "CHANNEL", Token = "TOKEN" }'),
       file(
         "features/billing/constants/order-status.ts",
         'export enum OrderStatus { Draft = "draft", Ready = "ready" }',

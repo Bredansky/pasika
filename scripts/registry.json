@@ -506,6 +506,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
+      "text": "Configuration-owned constants and enums MUST live in `index.ts` or a meaningful direct sibling `<group>.ts`; `constants/` folders are forbidden within configuration modules, even when other features import those values.",
+      "hash": "fcd3998599",
+      "ref": "pasika/application-structure, pasika/enum-placement"
+    },
+    {
+      "doc": "next-codebase-guide/rules/configuration-rule.md",
       "text": "A type, schema, or utility used only to implement one configuration module MUST be extracted even with one consumer.",
       "hash": "9e5da88f2e",
       "ref": "pasika/config-extraction"
@@ -590,9 +596,9 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A constant MAY stay in `src/config/<config-name>/` when it configures that module's behavior, even if other files consume it.",
-      "hash": "37a852f70e",
-      "ref": "pasika/support-file-placement"
+      "text": "Constants and enums owned by a configuration MUST stay directly in `src/config/<config-name>/index.ts` or a meaningful sibling `<group>.ts` file, even when other modules import them; configuration modules MUST NOT contain a `constants/` folder.",
+      "hash": "18e7ebfba8",
+      "ref": "pasika/application-structure, pasika/enum-placement, pasika/support-file-placement"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",

@@ -13,7 +13,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component; only independent consumers require extraction.
 - Shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
 - A constant with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.
-- A constant MAY stay in `src/config/<config-name>/` when it configures that module's behavior, even if other files consume it.
+- Constants and enums owned by a configuration MUST stay directly in `src/config/<config-name>/index.ts` or a meaningful sibling `<group>.ts` file, even when other modules import them; configuration modules MUST NOT contain a `constants/` folder.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
 - A constants module with exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules.
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
