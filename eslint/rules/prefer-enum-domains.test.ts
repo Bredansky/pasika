@@ -38,9 +38,105 @@ describe("Known, fixed sets of two or more related string or numeric values MUST
     expect(detected.has(`${publishingPublished}:publicationStatusPublished`)).toBe(true);
     expect(detected.has(`${editorGrid}:editorViewModeGrid`)).toBe(true);
     expect(detected.has(`${editorList}:editorViewModeList`)).toBe(true);
-    expect(detected.has(`${billingPending}:publicationStatusPending`)).toBe(false);
+    expect(detected.has(`${billingPending}:publicationStatusPending`)).toBe(true);
     expect(detected.has(`${unrelated}:badgeFocusTokens`)).toBe(false);
-    expect(detected.has(`${testFile}:publicationStatusPublished`)).toBe(false);
+    expect(detected.has(`${testFile}:publicationStatusPublished`)).toBe(true);
+  });
+
+  it("detects one named domain across production, test, spec and mock modules without merging unrelated features", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "pasika-all-enum-modules-"));
+    const sourceRoot = path.join(root, "src");
+    function source(relative: string, code: string): string {
+      const file = path.join(sourceRoot, relative);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, code);
+      return file;
+    }
+    const production = source(
+      "features/admin-auth/constants/status.ts",
+      'export const sessionStatusPending = "pending";',
+    );
+    const testFile = source(
+      "features/admin-auth/utils/options.test.ts",
+      'export const sessionStatusApproved = "approved";',
+    );
+    const specFile = source(
+      "features/admin-auth/utils/options.spec.ts",
+      'export const sessionStatusRejected = "rejected";',
+    );
+    const mockFile = source(
+      "features/admin-auth/utils/options.mock.ts",
+      'export const sessionStatusExpired = "expired";',
+    );
+    const independentFeature = source(
+      "features/payments/utils/options.mock.ts",
+      'export const sessionStatusCanceled = "canceled";',
+    );
+    const unrelated = source("features/admin-auth/utils/misc.test.ts", "export const sessionMaxAgeSeconds = 28800;");
+
+    const program = ts.createProgram([production, testFile, specFile, mockFile, independentFeature, unrelated], {
+      noEmit: true,
+    });
+    const detected = namedProgramDomains(program, sourceRoot);
+    const members: [string, string][] = [
+      [production, "sessionStatusPending"],
+      [testFile, "sessionStatusApproved"],
+      [specFile, "sessionStatusRejected"],
+      [mockFile, "sessionStatusExpired"],
+    ];
+    for (const [file, name] of members) {
+      expect(detected.has(`${file}:${name}`)).toBe(true);
+    }
+    expect(detected.has(`${independentFeature}:sessionStatusCanceled`)).toBe(false);
+    expect(detected.has(`${unrelated}:sessionMaxAgeSeconds`)).toBe(false);
+  });
+
+  it("detects a domain declared entirely in spec and mock modules", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "pasika-enum-test-only-"));
+    const sourceRoot = path.join(root, "src");
+    const mockFile = path.join(sourceRoot, "features/editor/utils/layout.mock.ts");
+    const specFile = path.join(sourceRoot, "features/editor/utils/layout.spec.ts");
+    mkdirSync(path.dirname(mockFile), { recursive: true });
+    writeFileSync(mockFile, "export const editorViewModeGrid = 1;");
+    writeFileSync(specFile, "export const editorViewModeList = 2;");
+    const detected = namedProgramDomains(ts.createProgram([mockFile, specFile], { noEmit: true }), sourceRoot);
+    expect(detected.has(`${mockFile}:editorViewModeGrid`)).toBe(true);
+    expect(detected.has(`${specFile}:editorViewModeList`)).toBe(true);
+  });
+
+  it("resolves CSS keyword usage inside test/spec/mock files, not only production consumers", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "pasika-enum-test-style-"));
+    const sourceRoot = path.join(root, "src");
+    const constants = path.join(sourceRoot, "features/editor/constants/style.ts");
+    const testFile = path.join(sourceRoot, "features/editor/utils/overflow.test.tsx");
+    const specFile = path.join(sourceRoot, "features/editor/utils/align.spec.tsx");
+    const mockFile = path.join(sourceRoot, "features/editor/utils/color.mock.tsx");
+    mkdirSync(path.dirname(constants), { recursive: true });
+    mkdirSync(path.dirname(testFile), { recursive: true });
+    writeFileSync(
+      constants,
+      'export const hiddenValue = "hidden"; export const centerValue = "center"; export const transparentValue = "transparent";',
+    );
+    writeFileSync(
+      testFile,
+      'import { hiddenValue } from "../constants/style"; export const sample = <div style={{ overflow: hiddenValue }} />;',
+    );
+    writeFileSync(
+      specFile,
+      'import { centerValue } from "../constants/style"; export const sample = <div style={{ alignItems: centerValue }} />;',
+    );
+    writeFileSync(
+      mockFile,
+      'import { transparentValue } from "../constants/style"; export const sample = <div style={{ backgroundColor: transparentValue }} />;',
+    );
+    const program = ts.createProgram([constants, testFile, specFile, mockFile], {
+      noEmit: true,
+      jsx: ts.JsxEmit.Preserve,
+    });
+    const detected = namedProgramDomains(program, sourceRoot);
+    for (const name of ["hiddenValue", "centerValue", "transparentValue"]) {
+      expect(detected.has(`${constants}:${name}`)).toBe(true);
+    }
   });
 
   it("groups proven HTML tag and CSS property alternatives, regardless of member-name order", () => {

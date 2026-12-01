@@ -3,9 +3,9 @@
  * or an explicit use of the enum as a set of alternatives connects members;
  * disconnected proven roles are evidence of an artificial enum.
  */
-import path from "node:path";
 import ts from "typescript";
 import { comparisonDomain, intrinsicAttributeDomain, mimePrefix } from "./constant-domain-fallbacks";
+import { isProjectSourceFile } from "./source-file-scope";
 
 export interface EnumRoleConflict {
   owner: ts.EnumDeclaration;
@@ -62,16 +62,6 @@ const librarySlots = new Map<string, string>([
 ]);
 const libraryMethods = new Set([...librarySlots.keys()].map((slot) => slot.split(".")[1]?.split(":")[0]));
 
-function inProductionSource(root: string, file: string): boolean {
-  const relative = path.relative(root, file);
-  return (
-    relative !== "" &&
-    !relative.startsWith("..") &&
-    !path.isAbsolute(relative) &&
-    !/\.(?:test|spec|mock)\.[cm]?[jt]sx?$/u.test(file)
-  );
-}
-
 function unwrap(expression: ts.Expression): ts.Expression {
   let result = expression;
   while (
@@ -110,7 +100,7 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
         : checker.getSymbolAtLocation(target);
     const resolved = symbol?.flags === ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     const declaration = resolved?.valueDeclaration;
-    if (!declaration || !inProductionSource(root, declaration.getSourceFile().fileName)) return undefined;
+    if (!declaration || !isProjectSourceFile(declaration.getSourceFile(), root)) return undefined;
     if (ts.isEnumMember(declaration) && isLiteralMember(declaration)) return declaration;
     if (
       ts.isVariableDeclaration(declaration) &&
@@ -134,7 +124,7 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
         !declaration ||
         !ts.isEnumMember(declaration) ||
         !isLiteralMember(declaration) ||
-        !inProductionSource(root, declaration.getSourceFile().fileName)
+        !isProjectSourceFile(declaration.getSourceFile(), root)
       ) {
         return [];
       }
@@ -290,7 +280,7 @@ function build(program: ts.Program, root: string): Map<ts.SourceFile, EnumRoleCo
   }
 
   for (const source of program.getSourceFiles()) {
-    if (!source.isDeclarationFile && inProductionSource(root, source.fileName)) visit(source);
+    if (isProjectSourceFile(source, root)) visit(source);
   }
 
   const result = new Map<ts.SourceFile, EnumRoleConflict[]>();

@@ -22,6 +22,7 @@ import type {
   TsTypeNode,
   VariableDeclaratorNode,
 } from "../ast-types";
+import { isProjectSourceFile } from "../project/source-file-scope";
 import { typedParserServices } from "./contract-ownership";
 import { reportMixedEnumRoles } from "./mixed-enum-roles";
 import { semanticZodEnumMembers } from "./prefer-enum-zod";
@@ -383,7 +384,7 @@ export function namedProgramDomains(program: ts.Program, sourceRoot: string): Se
   const root = sourceRoot + path.sep;
   for (const source of program.getSourceFiles()) {
     const file = path.resolve(source.fileName);
-    if (source.isDeclarationFile || !file.startsWith(root) || /\.(?:test|spec|mock)\.[jt]sx?$/.test(file)) continue;
+    if (!isProjectSourceFile(source, sourceRoot)) continue;
     const pieces = file.slice(root.length).split(path.sep);
     const scope = pieces[0] === "features" && pieces[1] ? pieces.slice(0, 2).join("/") : (pieces[0] ?? "src");
     for (const statement of source.statements) {
@@ -417,8 +418,7 @@ export function namedProgramDomains(program: ts.Program, sourceRoot: string): Se
   }
 
   for (const source of program.getSourceFiles()) {
-    const file = path.resolve(source.fileName);
-    if (source.isDeclarationFile || !file.startsWith(root) || /\.(?:test|spec|mock)\.[jt]sx?$/.test(file)) continue;
+    if (!isProjectSourceFile(source, sourceRoot)) continue;
     function visit(node: ts.Node): void {
       if (ts.isPropertyAssignment(node) && ts.isObjectLiteralExpression(node.parent) && isCssStyleObject(node.parent)) {
         const name = tsPropertyName(node.name);
