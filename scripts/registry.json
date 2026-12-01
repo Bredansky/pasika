@@ -518,8 +518,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
-      "text": "`index.ts` MUST define any constant or enum it both uses and exports.",
-      "hash": "0bdd4948c8",
+      "text": "Configuration constants and enums exported by `index.ts` MUST be defined there; internal-only ones MAY stay in sibling files.",
+      "hash": "502c6e75e2",
       "ref": "pasika/config-entry-ownership"
     },
     {

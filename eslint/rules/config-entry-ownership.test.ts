@@ -27,6 +27,7 @@ const fixtures: Record<string, string> = {
     "",
   ].join("\n"),
   "config/site/value.ts": "export const unusedValue = 12;\n",
+  "config/other/index.ts": "export const externalValue = 10;\n",
   "config/site/index.ts": [
     'import { unusedValue } from "./value";',
     'export { unusedValue } from "./value";',
@@ -42,20 +43,45 @@ for (const [relative, code] of Object.entries(fixtures)) {
 process.chdir(root);
 const file = (name: string): string => path.join(root, "src", name);
 const message = (name: string, moduleName: string): string =>
-  `Define ${name} directly in src/config/${moduleName}/index.ts: this entry point both uses and exports the imported constant or enum. See the next-codebase-guide configuration rule.`;
+  `Define ${name} directly in src/config/${moduleName}/index.ts: exported configuration constants and enums belong in the entry point. See the next-codebase-guide configuration rule.`;
 
-void describe("`index.ts` MUST define any constant or enum it both uses and exports.", () => {
+void describe("Configuration constants and enums exported by `index.ts` MUST be defined there; internal-only ones MAY stay in sibling files.", () => {
   ruleTester.run("config-entry-ownership", configEntryOwnershipRule, {
     valid: [
-      { filename: file("config/env/index.ts"), code: fixtures["config/env/index.ts"] ?? "" },
-      { filename: file("config/site/index.ts"), code: fixtures["config/site/index.ts"] ?? "" },
       { filename: file("config/home-feed/highlights.ts"), code: fixtures["config/home-feed/highlights.ts"] ?? "" },
+      {
+        filename: file("config/site/index.ts"),
+        code: 'import { unusedValue } from "./value"; export const internalCount = unusedValue;',
+      },
+      {
+        filename: file("config/site/index.ts"),
+        code: 'export type { PrivateLayout } from "./types";',
+      },
+      {
+        filename: file("config/site/index.ts"),
+        code: 'export { externalValue } from "@/config/other";',
+      },
       {
         filename: file("config/home-feed/index.ts"),
         code: "export enum HighlightHero { DonationHero = 'DonationHero' }; export const value = HighlightHero.DonationHero;",
       },
     ],
     invalid: [
+      {
+        filename: file("config/env/index.ts"),
+        code: fixtures["config/env/index.ts"] ?? "",
+        errors: [{ message: message("EnvKey", "env") }],
+      },
+      {
+        filename: file("config/site/index.ts"),
+        code: fixtures["config/site/index.ts"] ?? "",
+        errors: [{ message: message("unusedValue", "site") }],
+      },
+      {
+        filename: file("config/site/index.ts"),
+        code: 'export * from "./value";',
+        errors: [{ message: message("unusedValue", "site") }],
+      },
       {
         filename: file("config/home-feed/index.ts"),
         code: fixtures["config/home-feed/index.ts"] ?? "",

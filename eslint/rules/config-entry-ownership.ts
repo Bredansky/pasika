@@ -1,8 +1,8 @@
 /**
  * ESLint rule: pasika/config-entry-ownership
  *
- * A configuration's public entry owns constant/enum definitions which it both
- * uses and exports. Pure forwarding exports remain legal.
+ * Configuration constants and enums exported by the entry point belong there.
+ * Internal-only definitions may stay in siblings.
  *
  * @see docs/next-codebase-guide/rules/configuration-rule.md
  */
@@ -18,7 +18,7 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description: "Define config-owned constants and enums in their using public entry point.",
+      description: "Define exported configuration constants and enums in their public entry point.",
     },
   },
   create(context) {
@@ -33,10 +33,11 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
       Program(node) {
         const index = getProjectIndex(sourceRoot);
         if (!index) return;
-        const usedLocally = new Set(index.modules.get(filename)?.localValueReferences ?? []);
-        if (usedLocally.size === 0) return;
-
         const source = ts.createSourceFile(filename, context.sourceCode.text, ts.ScriptTarget.Latest, true);
+        const isOwnedFile = (file: string): boolean => {
+          const owner = segmentsOf(file, sourceRoot);
+          return owner[0] === "config" && owner[1] === segments[1];
+        };
         const imports = new Map<string, { from: string; local: string }[]>();
         for (const statement of source.statements) {
           if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
@@ -55,32 +56,40 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
 
         for (const statement of source.statements) {
           if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
-          if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
-
           const target =
             statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
               ? resolveSpecifier(filename, statement.moduleSpecifier.text, sourceRoot)
               : undefined;
+          if (target && isOwnedFile(target) && !statement.exportClause) {
+            for (const definition of index.modules.get(target)?.exports ?? []) {
+              if (definition.kind !== "constant") continue;
+              const line = source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1;
+              context.report({
+                node,
+                loc: { line, column: 0 },
+                message: `Define ${definition.name} directly in src/${segments.slice(0, 2).join("/")}/index.ts: exported configuration constants and enums belong in the entry point. See the next-codebase-guide configuration rule.`,
+              });
+            }
+          }
+          if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
           for (const exported of statement.exportClause.elements) {
             if (exported.isTypeOnly) continue;
             const sourceName = exported.propertyName?.text ?? exported.name.text;
             const candidates = target
-              ? (imports.get(target) ?? [])
-                  .filter((entry) => entry.from === sourceName)
-                  .map((entry) => ({ ...entry, file: target }))
+              ? [{ file: target, from: sourceName, local: sourceName }]
               : [...imports.entries()].flatMap(([file, entries]) =>
                   entries.filter((entry) => entry.local === sourceName).map((entry) => ({ ...entry, file })),
                 );
 
             for (const entry of candidates) {
-              if (!usedLocally.has(entry.local)) continue;
+              if (!isOwnedFile(entry.file)) continue;
               const definition = index.modules.get(entry.file)?.exports.find((item) => item.name === entry.from);
               if (definition?.kind !== "constant") continue;
               const line = source.getLineAndCharacterOfPosition(exported.getStart(source)).line + 1;
               context.report({
                 node,
                 loc: { line, column: 0 },
-                message: `Define ${exported.name.text} directly in src/${segments.slice(0, 2).join("/")}/index.ts: this entry point both uses and exports the imported constant or enum. See the next-codebase-guide configuration rule.`,
+                message: `Define ${exported.name.text} directly in src/${segments.slice(0, 2).join("/")}/index.ts: exported configuration constants and enums belong in the entry point. See the next-codebase-guide configuration rule.`,
               });
             }
           }
