@@ -387,3 +387,30 @@ import { maxRenderJobs } from "@/features/editor/constants";
 ```
 
 Why: with no consumer outside `src/app/`, the constant belongs in the feature it represents, the same way a component with no outside consumer does.
+
+## Incorrect — Repeating Environment Enum Keys in Vitest
+
+```ts
+// src/config/auth/index.ts exports EnvKey.ClientId and EnvKey.ClientSecret.
+const validEnvStubs = {
+  GOOGLE_CLIENT_ID: configuredValue,
+  GOOGLE_CLIENT_SECRET: configuredValue,
+};
+for (const [key, value] of Object.entries(validEnvStubs)) vi.stubEnv(key, value);
+```
+
+Why: the fixture is passed to `vi.stubEnv()` and its keys duplicate canonical environment-key enum members. This is a proven domain match, unlike unrelated object property names.
+
+## Correct — Reusing Environment Enum Keys When Safe
+
+```ts
+import { EnvKey } from "./index";
+
+const validEnvStubs = {
+  [EnvKey.ClientId]: configuredValue,
+  [EnvKey.ClientSecret]: configuredValue,
+};
+for (const [key, value] of Object.entries(validEnvStubs)) vi.stubEnv(key, value);
+```
+
+Why: the fixture reuses canonical enum definitions rather than duplicating their keys. Pasika offers **no autofix** because importing `index.ts` may eagerly validate the environment before a test can stub it, so the module's initialization boundary needs review first.
