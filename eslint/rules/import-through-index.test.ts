@@ -274,7 +274,7 @@ void describe("A consumer outside a configuration module MUST import its exports
   });
 });
 
-void describe("A configuration support file MUST NOT import from its own configuration entry point, including type-only imports; entry points may import from their support files.", () => {
+void describe("A configuration support file MUST NOT import its module's `index.ts`, even for types.", () => {
   const root = mkdtempSync(path.join(tmpdir(), "pasika-config-no-reverse-import-"));
   const home = path.join(root, "src", "config", "home-feed");
   const configEntry = path.join(home, "index.ts");

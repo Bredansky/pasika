@@ -518,20 +518,20 @@
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
-      "text": "A configuration entry point MUST declare an enum or constant directly when it both uses and publicly exports it, rather than importing and re-exporting the same definition.",
-      "hash": "c0bba86ec9",
+      "text": "`index.ts` MUST define any constant or enum it both uses and exports.",
+      "hash": "0bdd4948c8",
       "ref": "pasika/config-entry-ownership"
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
-      "text": "A configuration support file MUST NOT import from its own configuration entry point, including type-only imports; entry points may import from their support files.",
-      "hash": "c0ba4acdf0",
+      "text": "A configuration support file MUST NOT import its module's `index.ts`, even for types.",
+      "hash": "c229476edc",
       "ref": "pasika/import-through-index"
     },
     {
       "doc": "next-codebase-guide/rules/configuration-rule.md",
-      "text": "A type, schema, or utility imported by another file only to implement one configuration module MUST be extracted even with one consumer; private file-local types MAY remain in their declaring configuration file.",
-      "hash": "e3098f35a5",
+      "text": "A configuration type, schema, or utility used by another file MUST be extracted, even with one consumer. Private file-local types MAY stay local.",
+      "hash": "78e5a486a3",
       "ref": "pasika/config-extraction"
     },
     {

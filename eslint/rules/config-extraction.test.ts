@@ -43,7 +43,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 
 const DOC = "See docs/next-codebase-guide/rules/configuration-rule.md";
 
-void describe("A type, schema, or utility imported by another file only to implement one configuration module MUST be extracted even with one consumer; private file-local types MAY remain in their declaring configuration file.", () => {
+void describe("A configuration type, schema, or utility used by another file MUST be extracted, even with one consumer. Private file-local types MAY stay local.", () => {
   ruleTester.run("config-extraction", configExtractionRule, {
     valid: [
       {

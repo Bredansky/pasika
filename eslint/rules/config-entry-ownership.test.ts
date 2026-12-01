@@ -44,7 +44,7 @@ const file = (name: string): string => path.join(root, "src", name);
 const message = (name: string, moduleName: string): string =>
   `Define ${name} directly in src/config/${moduleName}/index.ts: this entry point both uses and exports the imported constant or enum. See the next-codebase-guide configuration rule.`;
 
-void describe("A configuration entry point MUST declare an enum or constant directly when it both uses and publicly exports it, rather than importing and re-exporting the same definition.", () => {
+void describe("`index.ts` MUST define any constant or enum it both uses and exports.", () => {
   ruleTester.run("config-entry-ownership", configEntryOwnershipRule, {
     valid: [
       { filename: file("config/env/index.ts"), code: fixtures["config/env/index.ts"] ?? "" },
