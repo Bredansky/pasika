@@ -92,6 +92,10 @@ export const importThroughIndexRule: Rule.RuleModule = {
             continue;
           }
           if (withinSameSupportFolder) continue;
+          // Enforcing a public barrel must not create the very cycle this rule forbids.
+          // Evaluate the candidate entry, even though the current import is direct.
+          const entry = path.join(supportDirectory, "index.ts");
+          if (fs.existsSync(entry) && indexDependsOn(entry, filename, sourceRoot)) continue;
           const expected = `@/${entryFolder.join("/")}`;
           context.report({
             node,
