@@ -2,12 +2,25 @@
 
 Unnamed runtime values hide their intent and make changes harder to audit.
 
+### Mechanical Reuse and Enum Inference
+
+The reuse rule compares the **actual runtime string value** of named `const` declarations across the entire `src/` tree. It never uses variable names, file ownership, `Status`/`Mode`-style suffixes, or guesses about semantic similarity. Opaque CSS colors written as hexadecimal, `rgb(...)`, or `hsl(...)` are normalized to RGB when the formats are statically recognized. Other strings are compared exactly. When a matching enum member already exists, consumers should use that member rather than creating a parallel `const`. Compiler-required Next.js image-metadata exports are treated separately.
+
+Enums are compared as **complete sets of `member name → literal value` pairs**, independent of declaration order and enum type name. A complete duplicate is redundant. A strict subset or a partially overlapping set is allowed: consolidating a subset into a superset could accidentally accept additional states. Every member within a single enum needs a distinct value.
+
+The `prefer-enum` rule instead asks whether **a writable contract in first-party source** has a mechanically established finite domain. It uses resolved TypeScript symbols and explicit evidence such as a literal union, a Zod enum/discriminated union, or a switch on a project-owned `string`/`number` slot with at least two statically resolved cases and a throwing default. The current switch analysis is deliberately conservative; it does not attempt unrestricted whole-program inference. A few call sites passing different values to a `string` parameter cannot prove that the parameter excludes future or dynamic values.
+
+For example, `setStatus(pending)` and `setStatus(completed)` **alone** are not proof of a closed status domain; `console.log(pending)` and `console.log(completed)` are not first-party writable contracts at all. A verified first-party function that exhaustively handles those cases and throws on the default is evidence that its broad parameter should become a proper enum type.
+
+The linter produces deterministic errors, not mandatory permanent `eslint-disable` comments. Suppressions remain temporary escape hatches for migration or genuine tooling defects, not the way to express independent domains.
+
 - String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
-- A single named string or number value MUST be represented by a `const`, unless it belongs to a known, fixed domain with multiple possible values.
-- Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.
-- Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.
-- Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.
+- A one-member TypeScript enum MUST be replaced with a named `const`; names alone cannot justify an enum domain.
+- A project-owned value slot with a mechanically proven closed set of at least two alternatives MUST use a TypeScript `enum`; observed call values or naming patterns alone are insufficient.
+- Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum; strict subsets and partial overlaps MAY remain independent.
+- Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.
+- Identical string values declared as `const` MUST reuse one canonical definition project-wide, including matching enum members; numbers only require reuse when their typed contract proves identity.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
 - Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.

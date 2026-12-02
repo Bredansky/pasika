@@ -554,33 +554,39 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A single named string or number value MUST be represented by a `const`, unless it belongs to a known, fixed domain with multiple possible values.",
-      "hash": "4dc9f66501",
+      "text": "A one-member TypeScript enum MUST be replaced with a named `const`; names alone cannot justify an enum domain.",
+      "hash": "3a7da33bb4",
       "ref": "pasika/enum-placement"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.",
-      "hash": "b2de3e2192",
-      "ref": "pasika/prefer-enum, pasika/repeated-semantic-literal"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Enum members MUST represent alternative values within a single semantic domain, not unrelated constants grouped by their consumer or purpose.",
-      "hash": "0fd8b95595",
+      "text": "A project-owned value slot with a mechanically proven closed set of at least two alternatives MUST use a TypeScript `enum`; observed call values or naming patterns alone are insufficient.",
+      "hash": "046d412380",
       "ref": "pasika/prefer-enum"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.",
-      "hash": "bd053cdf3d",
-      "ref": "pasika/repeated-semantic-literal, pasika/repeated-numeric-value"
+      "text": "Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum; strict subsets and partial overlaps MAY remain independent.",
+      "hash": "4e213f43dd",
+      "ref": "pasika/constant-enum-reuse"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.",
+      "hash": "23e08eb717",
+      "ref": "pasika/constant-enum-reuse"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "Identical string values declared as `const` MUST reuse one canonical definition project-wide, including matching enum members; numbers only require reuse when their typed contract proves identity.",
+      "hash": "6592df74a5",
+      "ref": "pasika/constant-enum-reuse, pasika/repeated-numeric-value"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.",
       "hash": "7968e89a52",
-      "ref": "pasika/repeated-semantic-literal"
+      "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
@@ -592,7 +598,7 @@
       "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.",
       "hash": "019f6958a8",
-      "ref": "pasika/repeated-semantic-literal"
+      "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
