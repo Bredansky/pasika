@@ -346,3 +346,40 @@ void describe("A file MUST NOT create a circular dependency through an index.ts 
     ],
   });
 });
+
+void describe("A file MUST NOT create a circular dependency through an index.ts entry point.", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pasika-index-alternative-cycle-"));
+  const constants = path.join(root, "src", "constants");
+  const schemas = path.join(root, "src", "schemas");
+  mkdirSync(constants, { recursive: true });
+  mkdirSync(schemas, { recursive: true });
+  writeFileSync(path.join(constants, "index.ts"), 'export * from "./routes"; export * from "./api-contracts";\n');
+  writeFileSync(path.join(constants, "routes.ts"), 'export const route = "/api/example";\n');
+  writeFileSync(
+    path.join(constants, "api-contracts.ts"),
+    'import { schema } from "../schemas"; export const apiContract = schema;\n',
+  );
+  writeFileSync(path.join(schemas, "index.ts"), 'export * from "./shared";\n');
+  const shared = path.join(schemas, "shared.ts");
+  writeFileSync(shared, 'import { route } from "../constants/routes"; export const schema = route;\n');
+
+  ruleTester.run("import-through-index: direct dependency avoids hypothetical barrel cycle", importThroughIndexRule, {
+    valid: [
+      {
+        filename: shared,
+        code: 'import { route } from "../constants/routes"; export const schema = route;',
+      },
+    ],
+    invalid: [
+      {
+        filename: shared,
+        code: 'import { route } from "../constants"; export const schema = route;',
+        errors: [
+          {
+            message: /creates a circular dependency through its index.ts entry point/u,
+          },
+        ],
+      },
+    ],
+  });
+});
