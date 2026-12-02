@@ -44,6 +44,19 @@ export const rulePairedExamplesRule: MarkdownRuleDefinition = {
           (child, index) => index < firstExampleIndex && child.type === "list" && !child.ordered,
         );
         if (requirementsIndex !== -1) {
+          // A Rule has exactly one overview block before its requirement list.
+          // Otherwise a level-3 heading can hide arbitrary prose from the
+          // overview sentence limit, while still passing the H2 example check.
+          const titleIndex = node.children.findIndex((child) => child.type === "heading" && child.depth === 1);
+          const preamble = node.children.slice(titleIndex + 1, requirementsIndex);
+          const extraBlock = preamble[1];
+          if (extraBlock) {
+            context.report({
+              node: extraBlock,
+              message: "Rule requirement bullets must follow the overview directly",
+            });
+          }
+
           const requirements = node.children[requirementsIndex];
           if (requirements?.type === "list" && requirements.spread) {
             context.report({

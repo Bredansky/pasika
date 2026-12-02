@@ -2,18 +2,6 @@
 
 Unnamed runtime values hide their intent and make changes harder to audit.
 
-### Mechanical Reuse and Enum Inference
-
-The reuse rule compares the **actual runtime string value** of named `const` declarations across the entire `src/` tree. It never uses variable names, file ownership, `Status`/`Mode`-style suffixes, or guesses about semantic similarity. Opaque CSS colors written as hexadecimal, `rgb(...)`, or `hsl(...)` are normalized to RGB when the formats are statically recognized. Other strings are compared exactly. When a matching enum member already exists, consumers should use that member rather than creating a parallel `const`. Compiler-required Next.js image-metadata exports are treated separately.
-
-Enums are compared as **complete sets of `member name → literal value` pairs**, independent of declaration order and enum type name. A complete duplicate is redundant. A strict subset or a partially overlapping set is allowed: consolidating a subset into a superset could accidentally accept additional states. Every member within a single enum needs a distinct value.
-
-The `prefer-enum` rule instead asks whether **a writable contract in first-party source** has a mechanically established finite domain. It uses resolved TypeScript symbols and explicit evidence such as a literal union, a Zod enum/discriminated union, or a switch on a project-owned `string`/`number` slot with at least two statically resolved cases and a throwing default. The current switch analysis is deliberately conservative; it does not attempt unrestricted whole-program inference. A few call sites passing different values to a `string` parameter cannot prove that the parameter excludes future or dynamic values.
-
-For example, `setStatus(pending)` and `setStatus(completed)` **alone** are not proof of a closed status domain; `console.log(pending)` and `console.log(completed)` are not first-party writable contracts at all. A verified first-party function that exhaustively handles those cases and throws on the default is evidence that its broad parameter should become a proper enum type.
-
-The linter produces deterministic errors, not mandatory permanent `eslint-disable` comments. Suppressions remain temporary escape hatches for migration or genuine tooling defects, not the way to express independent domains.
-
 - String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A one-member TypeScript enum MUST be replaced with a named `const`; names alone cannot justify an enum domain.

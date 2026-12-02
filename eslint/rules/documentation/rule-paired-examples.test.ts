@@ -192,3 +192,58 @@ void describe("Every level-2 heading in a Rule MUST be an `Incorrect — ...` or
     ],
   });
 });
+
+void describe("A Rule MUST place its requirement bullet list immediately after the overview, without extra headings, paragraphs, or other blocks.", () => {
+  const beginning = "# Foo Rule\n\nOne short overview sentence.\n\n";
+  const ending = `- Values MUST have names.
+
+## Incorrect — Inline Value
+
+~~~ts
+use("raw");
+~~~
+
+Why: the value is unnamed.
+
+## Correct — Named Value
+
+~~~ts
+const value = "raw";
+use(value);
+~~~
+
+Why: the value has a name.`;
+  const MESSAGE = "Rule requirement bullets must follow the overview directly";
+
+  documentationRuleTester.run("rule-paired-examples:overview-to-requirements", rulePairedExamplesRule, {
+    valid: [
+      { filename: "foo-rule.md", code: `${beginning}${ending}` },
+      {
+        filename: "foo-rule.md",
+        code: `# Foo Rule\n\nTwo short sentences. Both describe the rule.\n\n${ending}`,
+      },
+    ],
+    invalid: [
+      {
+        filename: "foo-rule.md",
+        code: `${beginning}### Implementation Notes\n\nDetails that evade overview sentence counting.\n\n${ending}`,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: "foo-rule.md",
+        code: `${beginning}A second paragraph invents an escape hatch.\n\n${ending}`,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: "foo-rule.md",
+        code: `${beginning}> A detached note about implementation.\n\n${ending}`,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: "foo-rule.md",
+        code: `${beginning}~~~ts\nconst extra = true;\n~~~\n\n${ending}`,
+        errors: [{ message: MESSAGE }],
+      },
+    ],
+  });
+});

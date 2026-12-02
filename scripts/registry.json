@@ -218,6 +218,12 @@
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
+      "text": "A Rule MUST place its requirement bullet list immediately after the overview, without extra headings, paragraphs, or other blocks.",
+      "hash": "171db76908",
+      "ref": "pasika/rule-paired-examples"
+    },
+    {
+      "doc": "documentation-guide/rules/rule-creation-rule.md",
       "text": "A Rule MUST state requirements about one subject.",
       "hash": "5385606287",
       "note": "deciding requirements share one subject is an editorial call"
