@@ -25,7 +25,7 @@ import { referenceNoRfcVocabularyRule } from "./reference-no-rfc-vocabulary";
 import { requirementPresentRule } from "./requirement-present";
 import { rfcKeywordInEveryBulletRule } from "./rfc-keyword-in-every-bullet";
 import { rfcOnlyInBulletsRule } from "./rfc-only-in-bullets";
-import { rulePairedExamplesRule } from "./rule-paired-examples";
+import { ruleDocumentStructureRule } from "./rule-document-structure";
 import { supportDocumentPlacementRule } from "./support-document-placement";
 import { titleMatchesFileNameRule } from "./title-matches-file-name";
 import { whySentenceLimitRule } from "./why-sentence-limit";
@@ -38,7 +38,7 @@ export const documentationRules = {
   "guide-step-single-link": guideStepSingleLinkRule,
   "guide-states-no-requirement": guideStatesNoRequirementRule,
   "requirement-present": requirementPresentRule,
-  "rule-paired-examples": rulePairedExamplesRule,
+  "rule-document-structure": ruleDocumentStructureRule,
   "why-sentence-limit": whySentenceLimitRule,
   "example-heading-description": exampleHeadingDescriptionRule,
   "policy-no-examples": policyNoExamplesRule,

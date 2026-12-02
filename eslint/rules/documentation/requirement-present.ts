@@ -1,5 +1,6 @@
 /**
- * @fileoverview Rule and policy documents must state at least one requirement.
+ * @fileoverview Policies must state at least one requirement.
+ * Rule requirements are owned by rule-document-structure.
  */
 import type { MarkdownRuleDefinition } from "@eslint/markdown";
 import type { Nodes, Root } from "mdast";
@@ -22,7 +23,7 @@ export const requirementPresentRule: MarkdownRuleDefinition = {
   meta: {
     type: "problem",
     docs: {
-      description: "Rule and policy documents must state at least one requirement.",
+      description: "Policies must state at least one requirement; Rule requirements have one structural owner.",
       recommended: true,
     },
   },
@@ -30,15 +31,14 @@ export const requirementPresentRule: MarkdownRuleDefinition = {
     return {
       root(node: Root) {
         const filename = getFilename(context);
-        if (!filename.endsWith("-rule.md") && !filename.endsWith("-policy.md")) {
+        if (!filename.endsWith("-policy.md")) {
           return;
         }
 
         if (!hasRequirement(node)) {
-          const kind = filename.endsWith("-rule.md") ? "rule" : "policy";
           context.report({
             node,
-            message: `${kind} document states no requirement`,
+            message: "policy document states no requirement",
           });
         }
       },

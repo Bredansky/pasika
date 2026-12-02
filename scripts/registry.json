@@ -214,13 +214,13 @@
       "doc": "documentation-guide/rules/rule-creation-rule.md",
       "text": "A Rule overview MUST contain one or two short sentences naming the problem the rule solves, and MUST NOT contain instructions or links to other documentation.",
       "hash": "091dfac338",
-      "ref": "pasika/overview"
+      "ref": "pasika/rule-document-structure"
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
-      "text": "A Rule MUST place its requirement bullet list immediately after the overview, without extra headings, paragraphs, or other blocks.",
-      "hash": "171db76908",
-      "ref": "pasika/rule-paired-examples"
+      "text": "A Rule MUST follow the structural order of title, overview, one uninterrupted requirement bullet list, and Incorrect/Correct examples, with no blocks between these sections.",
+      "hash": "9af5d33677",
+      "ref": "pasika/rule-document-structure"
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
@@ -232,7 +232,7 @@
       "doc": "documentation-guide/rules/rule-creation-rule.md",
       "text": "A Rule MUST contain at least one bullet point that uses [RFC 2119 vocabulary](https://datatracker.ietf.org/doc/html/rfc2119) (`MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`).",
       "hash": "2cfcc88337",
-      "ref": "pasika/requirement-present"
+      "ref": "pasika/rule-document-structure"
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
@@ -266,21 +266,9 @@
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
-      "text": "A Rule MUST keep all requirement bullets in one uninterrupted list without blank lines between bullets.",
-      "hash": "25916640d9",
-      "ref": "pasika/rule-paired-examples"
-    },
-    {
-      "doc": "documentation-guide/rules/rule-creation-rule.md",
-      "text": "A Rule MUST place its first Incorrect/Correct example immediately after the requirement bullet list, without intervening prose or other blocks.",
-      "hash": "9189936531",
-      "ref": "pasika/rule-paired-examples"
-    },
-    {
-      "doc": "documentation-guide/rules/rule-creation-rule.md",
       "text": "A Rule MUST contain at least one Incorrect/Correct pair and MAY contain more than one.",
       "hash": "d59a80ca7c",
-      "ref": "pasika/rule-paired-examples"
+      "ref": "pasika/rule-document-structure"
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
@@ -292,13 +280,13 @@
       "doc": "documentation-guide/rules/rule-creation-rule.md",
       "text": "A `Why:` explanation MUST be the final block of its example, followed only by the next Incorrect/Correct heading or the end of the Rule.",
       "hash": "8a9d798424",
-      "ref": "pasika/rule-paired-examples"
+      "ref": "pasika/rule-document-structure"
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
       "text": "Every level-2 heading in a Rule MUST be an `Incorrect — ...` or `Correct — ...` example heading.",
       "hash": "d5302643ce",
-      "ref": "pasika/rule-paired-examples"
+      "ref": "pasika/rule-document-structure"
     },
     {
       "doc": "documentation-guide/rules/rule-creation-rule.md",
