@@ -9,7 +9,7 @@ process.chdir(root);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 
-void describe("Names and CSS keywords alone MUST NOT trigger enum extraction without a proven closed project-owned value contract.", () => {
+void describe("Names and CSS keywords alone MUST NOT trigger enum extraction without a proven fixed set of alternatives.", () => {
   ruleTester.run("prefer-enum: no naming heuristics", preferEnumRule, {
     valid: [
       {

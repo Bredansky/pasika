@@ -1,8 +1,9 @@
 /**
  * ESLint rule: pasika/prefer-enum
  *
- * Require enums only for syntactically explicit closed domains or provable
- * first-party contract alternatives. Never infer domains from name suffixes.
+ * Require enums for explicit fixed-value contracts and for local function
+ * parameters whose complete direct-call graph uses only known static values.
+ * Never infer a domain from similar names alone.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
@@ -162,7 +163,7 @@ export const preferEnumRule: Rule.RuleModule = {
     type: "problem",
     docs: {
       description:
-        "Require fixed sets of named string/number values to be TypeScript enums, including named Zod enum tuples and discriminated-union discriminator values.",
+        "Require TypeScript enums for explicit fixed-value contracts and complete static call-site alternatives, including named Zod enum tuples and discriminators.",
     },
   },
   create(context) {
@@ -262,8 +263,8 @@ export const preferEnumRule: Rule.RuleModule = {
         }
       },
       "Program:exit"() {
-        // Only first-party, provably closed value slots justify changing a
-        // broad string/number contract to an enum. Names are not evidence.
+        // A static contract or an exhaustively known, non-escaping local
+        // call graph can justify enum extraction. Names are not evidence.
         if (services) {
           for (const finding of ownedClosedValueSlots(services.program, sourceRoot).get(filename) ?? []) {
             context.report({

@@ -554,8 +554,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A project-owned value slot with a mechanically proven closed set of at least two alternatives MUST use a TypeScript `enum`; observed call values or naming patterns alone are insufficient.",
-      "hash": "046d412380",
+      "text": "A project-owned value slot with at least two fixed alternatives MUST use a TypeScript `enum` when the values are established by a static contract or by all known direct calls to a non-escaping local function.",
+      "hash": "6a641334b1",
       "ref": "pasika/prefer-enum"
     },
     {

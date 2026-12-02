@@ -1,10 +1,9 @@
 /**
- * Prove finite value alternatives through an actual project-owned contract.
- *
- * A couple of calls with string arguments is NOT evidence that a parameter's
- * domain is closed. An exhaustive switch with a throwing default, on the
- * other hand, explicitly rejects unknown values. Only report declarations
- * owned by the project, never lib.dom or third-party parameters.
+ * Detect project-owned primitive parameters backed by a finite set of values.
+ * A first-statement exhaustive switch proves an explicit runtime restriction;
+ * alternatively, a complete direct-call graph with only static arguments
+ * proves the observed values. Escaped functions and dynamic calls are skipped.
+ * Never report third-party or platform declarations.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -150,12 +149,171 @@ function build(program: ts.Program, root: string): Map<string, OwnedValueSlotFin
   return findings;
 }
 
+/**
+ * A local function has a complete call graph only if every reference to its
+ * symbol is a direct call. Exports, callbacks, aliases, and dynamic arguments
+ * invalidate the proof. Only a documented primitive parameter is eligible.
+ */
+function observedCallValueSlots(program: ts.Program, root: string): Map<string, OwnedValueSlotFinding[]> {
+  const checker = program.getTypeChecker();
+  interface Candidate {
+    declaration: ts.ParameterDeclaration;
+    index: number;
+    values: Set<string>;
+    callCount: number;
+    escaped: boolean;
+    declarationName: ts.Identifier;
+  }
+  const candidates = new Map<ts.Symbol, Candidate[]>();
+
+  for (const source of program.getSourceFiles()) {
+    if (!isProjectSourceFile(source, root)) continue;
+
+    function collect(node: ts.Node): void {
+      let name: ts.Identifier | undefined;
+      let fn: ts.FunctionLikeDeclarationBase | undefined;
+      if (ts.isFunctionDeclaration(node) && node.name && node.body && !node.asteriskToken) {
+        name = node.name;
+        fn = node;
+      } else if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) &&
+        !node.initializer.asteriskToken &&
+        (!ts.isFunctionExpression(node.initializer) || !node.initializer.name)
+      ) {
+        name = node.name;
+        fn = node.initializer;
+      }
+
+      if (name && fn && !fn.typeParameters?.length) {
+        const owner = ts.isFunctionDeclaration(node) ? node : node.parent.parent;
+        const directlyExported =
+          ts.canHaveModifiers(owner) &&
+          (ts.getModifiers(owner)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false);
+        // An unexported top-level name in a script (rather than a module)
+        // is global, so callers outside the program may still reference it.
+        const globalScript =
+          !ts.isExternalModule(source) &&
+          (ts.isSourceFile(node.parent) ||
+            (ts.isVariableDeclaration(node) &&
+              ts.isVariableStatement(node.parent.parent) &&
+              ts.isSourceFile(node.parent.parent.parent)));
+        const symbol = originalSymbol(checker, name);
+        const sourceSymbol = checker.getSymbolAtLocation(source);
+        const publiclyExported =
+          symbol !== undefined &&
+          sourceSymbol !== undefined &&
+          checker.getExportsOfModule(sourceSymbol).some((entry) => {
+            const original = entry.flags === ts.SymbolFlags.Alias ? checker.getAliasedSymbol(entry) : entry;
+            return original === symbol;
+          });
+
+        if (symbol && !directlyExported && !publiclyExported && !globalScript && symbol.declarations?.length === 1) {
+          const slots = fn.parameters.flatMap((parameter, index) => {
+            if (
+              !ts.isIdentifier(parameter.name) ||
+              !parameter.type ||
+              (parameter.type.kind !== ts.SyntaxKind.StringKeyword &&
+                parameter.type.kind !== ts.SyntaxKind.NumberKeyword) ||
+              parameter.questionToken ||
+              parameter.initializer ||
+              parameter.dotDotDotToken
+            ) {
+              return [];
+            }
+            return [
+              {
+                declaration: parameter,
+                index,
+                values: new Set<string>(),
+                callCount: 0,
+                escaped: false,
+                declarationName: name,
+              },
+            ];
+          });
+          if (slots.length > 0) candidates.set(symbol, slots);
+        }
+      }
+      ts.forEachChild(node, collect);
+    }
+    collect(source);
+  }
+
+  const candidateNames = new Set([...candidates.values()].map((slots) => slots[0]?.declarationName.text));
+  for (const source of program.getSourceFiles()) {
+    if (!isProjectSourceFile(source, root)) continue;
+
+    function visit(node: ts.Node): void {
+      if (ts.isIdentifier(node) && candidateNames.has(node.text)) {
+        const symbol = originalSymbol(checker, node);
+        const slots = symbol ? candidates.get(symbol) : undefined;
+        if (slots) {
+          if (slots[0]?.declarationName !== node) {
+            const parent = node.parent;
+            if (ts.isCallExpression(parent) && parent.expression === node) {
+              for (const slot of slots) {
+                slot.callCount++;
+                const argument = parent.arguments[slot.index];
+                if (!argument || ts.isSpreadElement(argument)) {
+                  slot.escaped = true;
+                  continue;
+                }
+                const value = staticValue(argument, checker);
+                const type = slot.declaration.type?.kind === ts.SyntaxKind.StringKeyword ? "string" : "number";
+                if (typeof value !== type) {
+                  slot.escaped = true;
+                } else {
+                  slot.values.add(JSON.stringify([type, value]));
+                }
+              }
+            } else {
+              // This also catches calls through .call/.apply, assignment to
+              // another name, passing callbacks, and re-export specifiers.
+              for (const slot of slots) slot.escaped = true;
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+
+  const findings = new Map<string, OwnedValueSlotFinding[]>();
+  for (const slots of candidates.values()) {
+    for (const slot of slots) {
+      if (slot.escaped || slot.callCount < 2 || slot.values.size < 2) continue;
+      const declaration = slot.declaration;
+      const source = declaration.getSourceFile();
+      const position = source.getLineAndCharacterOfPosition((declaration.type ?? declaration).getStart(source));
+      const filename = path.resolve(source.fileName);
+      const existing = findings.get(filename) ?? [];
+      existing.push({
+        line: position.line + 1,
+        column: position.character,
+        message: `Project-owned parameter ${declaration.name.getText(source)} receives multiple distinct fixed values at every known call site. Use a TypeScript enum for its string/number contract. See docs/next-codebase-guide/rules/constants-rule.md`,
+      });
+      findings.set(filename, existing);
+    }
+  }
+  return findings;
+}
+
 export function ownedClosedValueSlots(program: ts.Program, sourceRoot: string): Map<string, OwnedValueSlotFinding[]> {
   const root = path.resolve(sourceRoot);
   const roots = cache.get(program) ?? new Map<string, Map<string, OwnedValueSlotFinding[]>>();
   const existing = roots.get(root);
   if (existing) return existing;
   const result = build(program, root);
+  for (const [file, observed] of observedCallValueSlots(program, root)) {
+    const current = result.get(file) ?? [];
+    const positions = new Set(current.map((finding) => `${String(finding.line)}:${String(finding.column)}`));
+    current.push(...observed.filter((finding) => !positions.has(`${String(finding.line)}:${String(finding.column)}`)));
+    result.set(file, current);
+  }
   roots.set(root, result);
   cache.set(program, roots);
   return result;
