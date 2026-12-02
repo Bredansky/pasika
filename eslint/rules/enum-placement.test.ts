@@ -66,7 +66,7 @@ void describe("A constant or enum MUST remain in its declaring file while it is 
   });
 });
 
-void describe("A one-member TypeScript enum MUST be replaced with a named `const`; names alone cannot justify an enum domain.", () => {
+void describe("A one-member TypeScript enum MUST be replaced with a named `const`.", () => {
   ruleTester.run("enum-placement", enumPlacementRule, {
     valid: [
       file("features/billing/one-const.ts", 'const publishRoute = "/api/publish"; export const send = publishRoute;'),

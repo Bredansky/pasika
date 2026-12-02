@@ -548,8 +548,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A one-member TypeScript enum MUST be replaced with a named `const`; names alone cannot justify an enum domain.",
-      "hash": "3a7da33bb4",
+      "text": "A one-member TypeScript enum MUST be replaced with a named `const`.",
+      "hash": "565e183e9a",
       "ref": "pasika/enum-placement"
     },
     {
