@@ -388,33 +388,3 @@ import { maxRenderJobs } from "@/features/editor/constants";
 ```
 
 Why: with no consumer outside `src/app/`, the constant belongs in the feature it represents, the same way a component with no outside consumer does.
-
-## Incorrect — Repeating Metadata Slots Across Next.js Layouts
-
-```tsx
-// src/app/layout.tsx
-const openGraphWebsiteType = "website";
-export const metadata = { openGraph: { type: openGraphWebsiteType } };
-
-// src/app/mod/layout.tsx
-const modOpenGraphType = "website";
-export const metadata = { openGraph: { type: modOpenGraphType } };
-```
-
-Why: both declarations represent the same framework-owned `openGraph.type` field, despite different names.
-
-## Correct — Reuse a Shared Metadata Value
-
-```ts
-// src/features/site-metadata/constants/index.ts
-export const openGraphWebsiteType = "website";
-```
-
-```tsx
-// src/app/layout.tsx and src/app/mod/layout.tsx
-import { openGraphWebsiteType } from "@/features/site-metadata/constants";
-
-export const metadata = { openGraph: { type: openGraphWebsiteType } };
-```
-
-Why: identical metadata slots have a proven common meaning; the same bounded check also recognizes bare HTTPS platform origins identified by their hostnames and prefers unambiguous exported enum members. Equal colors used in unrelated presentation roles are not enough to prove shared ownership without an explicit canonical theme definition.
