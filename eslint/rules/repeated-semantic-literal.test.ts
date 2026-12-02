@@ -81,6 +81,19 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
   void describe("Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.", () => {
     ruleTester.run("repeated-semantic-literal", repeatedSemanticLiteralRule, {
       valid: [
+        file("app/icon.tsx", 'export const contentType = "image/png"; export default function Icon() { return null; }'),
+        file(
+          "app/apple-icon.tsx",
+          'export const contentType = "image/png"; export default function AppleIcon() { return null; }',
+        ),
+        file(
+          "app/(shop)/opengraph-image.tsx",
+          'export const contentType = "image/png"; export default function OpenGraphImage() { return null; }',
+        ),
+        file(
+          "app/items/[id]/twitter-image.tsx",
+          'export const contentType = "image/png"; export default function TwitterImage() { return null; }',
+        ),
         file(
           "constants/dom-values.ts",
           'export const externalLinkTarget = "_blank"; export const externalLinkRel = "noopener noreferrer";',
@@ -105,6 +118,14 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
         })),
       ],
       invalid: [
+        {
+          ...file("app/banner.tsx", 'export const contentType = "image/png";'),
+          errors: [{ message: /The constant contentType has the same value in 2 files under app/ }],
+        },
+        {
+          ...file("app/brand-logo.tsx", 'export const contentType = "image/png";'),
+          errors: [{ message: /The constant contentType has the same value in 2 files under app/ }],
+        },
         {
           filename: path.join(root, "src/features/social/duplicate-links.ts"),
           code: 'const externalLinkTarget = "_blank"; const externalLinkRel = "noopener noreferrer";',

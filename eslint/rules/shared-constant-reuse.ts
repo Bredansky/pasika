@@ -58,6 +58,18 @@ function ownerOf(relative: string[]): string {
   return relative.slice(0, -1).join("/");
 }
 
+/** Next.js image routes expose their own statically declared MIME metadata. */
+function isNextImageContentTypeExport(segments: string[], name: string, exported: boolean): boolean {
+  const file = segments.at(-1);
+  return (
+    exported &&
+    name === "contentType" &&
+    segments[0] === "app" &&
+    typeof file === "string" &&
+    /^(?:icon|apple-icon|opengraph-image|twitter-image)\.(?:js|jsx|ts|tsx)$/u.test(file)
+  );
+}
+
 function constantsIn(file: string, root: string): Constant[] {
   const relative = path.relative(root, file);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return [];
@@ -81,6 +93,7 @@ function constantsIn(file: string, root: string): Constant[] {
       if (!ts.isIdentifier(declaration.name)) continue;
       const value = literal(declaration.initializer);
       if (value === undefined) continue;
+      if (isNextImageContentTypeExport(segments, declaration.name.text, exported)) continue;
       const position = source.getLineAndCharacterOfPosition(declaration.getStart(source));
       results.push({
         file,
