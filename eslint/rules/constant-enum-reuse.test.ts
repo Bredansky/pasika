@@ -32,6 +32,14 @@ const independentSameShape = file(
   "features/beta/independent-enum.ts",
   'export enum TotallyDifferentName { Failed = "failed", Pending = "pending", Completed = "completed" }',
 );
+const testEnum = file(
+  "features/tests/enum.test.ts",
+  'enum TestDirection { Left = "distinct-test-left", Right = "distinct-test-right" }',
+);
+const anotherTestEnum = file(
+  "features/tests/enum-copy.test.ts",
+  'enum OtherTestDirection { Right = "distinct-test-right", Left = "distinct-test-left" }',
+);
 const partial = file("features/beta/partial.ts", 'enum Partial { Pending = "pending", Refunded = "refunded" }');
 const equalValueMembers = file(
   "features/alpha/invalid-members.ts",
@@ -123,7 +131,7 @@ const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
 
-void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project, except for independently authored test fixtures or values whose consumers prove distinct semantic roles (such as separate CSS properties or table columns).", () => {
+void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
     valid: [
       original,
@@ -132,13 +140,8 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
       separateEnumDomains,
       equalEnumValueUnrelatedConst,
       globalEnum,
-      separateCssRoles,
-      separateTableColumns,
-      importedCssDefinitions,
       importedCssConsumer,
       fixtureInFirstTest,
-      fixtureInSecondTest,
-      unrelatedRuntimeFixture,
       numerics,
       frameworkA,
       frameworkB,
@@ -146,6 +149,11 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
     ],
     invalid: [
       { ...sameScope, errors: [{ message: /Constant secondToken duplicates firstToken/ }] },
+      { ...separateCssRoles, errors: [{ message: /Constant visibilityHidden duplicates overflowHidden/ }] },
+      { ...separateTableColumns, errors: [{ message: /Constant sleeveXl duplicates chestS/ }] },
+      { ...importedCssDefinitions, errors: [{ message: /Constant visibilityVisible duplicates overflowVisible/ }] },
+      { ...fixtureInSecondTest, errors: [{ message: /Constant secondFixture duplicates firstFixture/ }] },
+      { ...unrelatedRuntimeFixture, errors: [{ message: /Constant runtimeValue duplicates firstFixture/ }] },
       { ...duplicateWithinTest, errors: [{ message: /Constant secondFixture duplicates firstFixture/ }] },
       { ...duplicate, errors: [{ message: /Constant differentName duplicates original/ }] },
       { ...repeatedMemberConst, errors: [{ message: /Constant rawPendingAgain duplicates rawPending/ }] },
@@ -172,12 +180,13 @@ void describe("A string `const` whose name and value uniquely match an enum memb
 
 void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum],
+    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum],
     invalid: [
       { ...duplicateEnum, errors: [{ message: /Enum PaymentStatus is identical to PaymentStatus/ }] },
       { ...independentSameShape, errors: [{ message: /Enum TotallyDifferentName is identical to PaymentStatus/ }] },
       { ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] },
       { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
+      { ...testEnum, errors: [{ message: /Enum TestDirection is identical to OtherTestDirection/ }] },
     ],
   });
 });

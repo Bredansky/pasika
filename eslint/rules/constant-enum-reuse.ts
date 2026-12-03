@@ -2,9 +2,8 @@
  * ESLint rule: pasika/constant-enum-reuse
  *
  * String constants reuse canonical declarations across project-owned files
- * and scopes, except independent test fixtures and proven distinct roles.
+ * and scopes without semantic-domain or test-fixture exemptions.
  * Matching enum members also supersede duplicate const declarations.
- * Independent enums remain separate when only their values coincide.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -12,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
-import { getProjectIndex, isTestConsumer, symbolKey, type ProjectIndex } from "../project/index";
+import { getProjectIndex, type ProjectIndex } from "../project/index";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 
@@ -127,45 +126,7 @@ function isFrameworkOwnedMetadata(file: string, name: string): boolean {
   );
 }
 
-/** Consumer context is stronger evidence than equal literal values. */
-function useRole(node: ts.Identifier): string | undefined {
-  const parent = node.parent;
-  if (ts.isArrayLiteralExpression(parent) && ts.isArrayLiteralExpression(parent.parent)) {
-    const table = parent.parent.parent;
-    if (ts.isVariableDeclaration(table) && ts.isIdentifier(table.name)) {
-      return `tuple:${table.name.text}:${String(parent.elements.indexOf(node))}`;
-    }
-  }
-  if (
-    ts.isBinaryExpression(parent) &&
-    parent.right === node &&
-    parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-    ts.isPropertyAccessExpression(parent.left) &&
-    ts.isPropertyAccessExpression(parent.left.expression) &&
-    parent.left.expression.name.text === "style"
-  ) {
-    return `css:${parent.left.name.text}`;
-  }
-  if (ts.isPropertyAssignment(parent) && parent.initializer === node && ts.isIdentifier(parent.name)) {
-    const object = parent.parent;
-    if (!ts.isObjectLiteralExpression(object)) return undefined;
-    const container = object.parent;
-    const typedStyle =
-      ts.isVariableDeclaration(container) &&
-      container.type &&
-      ts.isTypeReferenceNode(container.type) &&
-      container.type.typeName.getText() === "CSSProperties";
-    const jsxStyle =
-      ts.isJsxExpression(container) &&
-      ts.isJsxAttribute(container.parent) &&
-      ts.isIdentifier(container.parent.name) &&
-      container.parent.name.text === "style";
-    if (typedStyle || jsxStyle) return `css:${parent.name.text}`;
-  }
-  return undefined;
-}
-
-function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[]; roles: Map<string, Set<string>> } {
+function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[] } {
   const source = ts.createSourceFile(
     file,
     fs.readFileSync(file, "utf8"),
@@ -175,16 +136,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
   );
   const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
-  const roles = new Map<string, Set<string>>();
   function visit(node: ts.Node): void {
-    if (ts.isIdentifier(node)) {
-      const role = useRole(node);
-      if (role) {
-        const uses = roles.get(node.text) ?? new Set<string>();
-        uses.add(role);
-        roles.set(node.text, uses);
-      }
-    }
     if (ts.isEnumDeclaration(node)) {
       const members: { name: string; value: string }[] = [];
       let complete = node.members.length >= 2;
@@ -245,7 +197,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
     ts.forEachChild(node, visit);
   }
   visit(source);
-  return { definitions, enums, roles };
+  return { definitions, enums };
 }
 
 function add(findings: Map<string, Finding[]>, item: Finding & { file: string }): void {
@@ -258,18 +210,11 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
   const findings = new Map<string, Finding[]>();
   const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
-  const usesByName = new Map<string, Set<string>>();
   for (const file of project.modules.keys()) {
     try {
       const result = scan(file);
       definitions.push(...result.definitions);
       enums.push(...result.enums);
-      for (const [name, roles] of result.roles) {
-        const key = JSON.stringify([file, name]);
-        const uses = usesByName.get(key) ?? new Set<string>();
-        for (const role of roles) uses.add(role);
-        usesByName.set(key, uses);
-      }
     } catch {
       // Broken or removed source files are handled by ESLint/parser itself.
     }
@@ -279,8 +224,7 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
   // even when the declarations have different names or consumers.
   const byShape = new Map<string, EnumDefinition[]>();
   for (const item of enums) {
-    const domain = isTestConsumer(item.file) ? item.file : "production";
-    const shape = JSON.stringify([domain, [...item.members].sort((a, b) => a.name.localeCompare(b.name))]);
+    const shape = JSON.stringify([...item.members].sort((a, b) => a.name.localeCompare(b.name)));
     const peers = byShape.get(shape) ?? [];
     peers.push(item);
     byShape.set(shape, peers);
@@ -299,46 +243,16 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     }
   }
 
-  // Compare identical string values project-wide. Consumer evidence can
-  // exempt declarations with different meanings, regardless of location.
+  // Compare identical string values project-wide, including test fixtures.
   const stringConstants = new Map<string, Definition[]>();
   for (const item of definitions) {
     if (item.kind !== "const") continue;
-    const domain = isTestConsumer(item.file) ? item.file : "production";
-    const key = JSON.stringify([domain, item.value]);
+    const key = item.value;
     const peers = stringConstants.get(key) ?? [];
     peers.push(item);
     stringConstants.set(key, peers);
   }
   const enumMembers = definitions.filter((item) => item.kind === "member");
-  const nameCount = new Map<string, number>();
-  const definitionKey = (item: Definition): string => JSON.stringify([item.file, item.name]);
-  for (const definition of definitions.filter((item) => item.kind === "const")) {
-    const key = definitionKey(definition);
-    nameCount.set(key, (nameCount.get(key) ?? 0) + 1);
-  }
-  function independentlyOwned(left: Definition, right: Definition): boolean {
-    // Use roles only for unambiguous declarations, not shadowed names.
-    if (nameCount.get(definitionKey(left)) !== 1 || nameCount.get(definitionKey(right)) !== 1) return false;
-    function consumerRoles(item: Definition): Set<string> {
-      const roles = new Set(usesByName.get(definitionKey(item)) ?? []);
-      for (const consumer of project.symbolConsumers.get(symbolKey(item.file, item.name)) ?? []) {
-        for (const role of usesByName.get(JSON.stringify([consumer, item.name])) ?? []) roles.add(role);
-      }
-      return roles;
-    }
-    const leftUses = consumerRoles(left);
-    const rightUses = consumerRoles(right);
-    if (leftUses.size !== 1 || rightUses.size !== 1) return false;
-    const a = [...leftUses][0];
-    const b = [...rightUses][0];
-    if (!a || !b || a === b) return false;
-    if (a.startsWith("css:") && b.startsWith("css:")) return true;
-    if (a.startsWith("tuple:") && b.startsWith("tuple:")) {
-      return a.slice(0, a.lastIndexOf(":")) === b.slice(0, b.lastIndexOf(":"));
-    }
-    return false;
-  }
   for (const raw of stringConstants.values()) {
     const peers = raw.filter((item) => !item.frameworkOwned);
     if (peers.length === 0) continue;
@@ -348,11 +262,7 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
       // Prefer a member in the declaring file; ambiguous cross-file matches
       // never force reuse between unrelated enum domains.
       const members = enumMembers.filter(
-        (member) =>
-          member.value === item.value &&
-          member.name.toLowerCase() === item.name.toLowerCase() &&
-          (isTestConsumer(member.file) ? member.file : "production") ===
-            (isTestConsumer(item.file) ? item.file : "production"),
+        (member) => member.value === item.value && member.name.toLowerCase() === item.name.toLowerCase(),
       );
       const localMembers = members.filter((member) => member.file === item.file);
       let member: Definition | undefined;
@@ -372,10 +282,7 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     if (unanchored.length < 2) continue;
     unanchored.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
     for (const duplicate of unanchored.slice(1)) {
-      const candidates = unanchored
-        .slice(0, unanchored.indexOf(duplicate))
-        .filter((candidate) => !independentlyOwned(candidate, duplicate));
-      const reuse = candidates.find((candidate) => candidate.file === duplicate.file) ?? candidates[0];
+      const reuse = unanchored[0];
       if (!reuse) continue;
       const relative = path.relative(root, reuse.file).replaceAll(path.sep, "/");
       add(findings, {

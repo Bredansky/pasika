@@ -566,8 +566,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project, except for independently authored test fixtures or values whose consumers prove distinct semantic roles (such as separate CSS properties or table columns).",
-      "hash": "aa0e3b466a",
+      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.",
+      "hash": "0d5230391b",
       "ref": "pasika/constant-enum-reuse"
     },
     {
