@@ -9,8 +9,8 @@ export default defineConfig({
       include: ["eslint/**/*.ts", "scripts/**/*.ts", "helpers/**/*.ts", "utils/**/*.ts"],
       exclude: ["**/*.test.ts"],
       thresholds: {
-        lines: 96.3,
-        functions: 98.1,
+        lines: 96.4,
+        functions: 98.2,
         branches: 86.7,
         statements: 91.7,
         autoUpdate: (newThreshold, previousThreshold) =>

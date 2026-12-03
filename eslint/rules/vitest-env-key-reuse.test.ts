@@ -7,7 +7,7 @@ const duplicateKeys =
   'it("first", () => { const envKey = "APP_URL"; vi.stubEnv(envKey, "one"); }); it("second", () => { const otherKey = "APP_URL"; vi.stubEnv(otherKey, "two"); });';
 const error = { message: /The Vitest environment key "APP_URL" has multiple named definitions in this file/ };
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   ruleTester.run("repeated-semantic-literal", repeatedSemanticLiteralRule, {
     valid: [
       {

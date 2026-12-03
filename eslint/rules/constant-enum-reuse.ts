@@ -1,10 +1,9 @@
 /**
  * ESLint rule: pasika/constant-enum-reuse
  *
- * Equal values alone do not prove reusable identity across declarations.
- * String constants in the same const declaration list may share a value;
- * independent statements remain separate. Identical enum shapes are only
- * duplicates when declared in the same lexical scope.
+ * String constants reuse canonical declarations across project-owned files
+ * and scopes without semantic-domain or test-fixture exemptions.
+ * Enum member values supersede string const declarations regardless of names.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -12,7 +11,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
-import { getProjectIndex, type ProjectIndex } from "../project/index";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 
@@ -27,7 +25,6 @@ interface Definition {
   kind: "const" | "member";
   enumName?: string;
   frameworkOwned: boolean;
-  declarationStart?: number;
 }
 
 interface EnumDefinition {
@@ -36,7 +33,6 @@ interface EnumDefinition {
   column: number;
   name: string;
   members: readonly { name: string; value: string }[];
-  scopeStart: number;
 }
 
 interface Finding {
@@ -45,7 +41,77 @@ interface Finding {
   message: string;
 }
 
-const cache = new WeakMap<ProjectIndex, Map<string, Finding[]>>();
+const SOURCE_EXTENSIONS = /\.[cm]?[jt]sx?$/u;
+const IGNORED_DIRECTORIES = new Set([
+  ".git",
+  ".next",
+  ".turbo",
+  ".cache",
+  ".tmp",
+  ".vercel",
+  ".vulyk",
+  "node_modules",
+  "coverage",
+  "dist",
+  "build",
+  "out",
+]);
+const REVALIDATE_AFTER_MS = 2_000;
+
+interface CachedFindings {
+  checkedAt: number;
+  fingerprint: string;
+  findings: Map<string, Finding[]>;
+}
+
+const cache = new Map<string, CachedFindings>();
+
+/** Runtime source files throughout this repository, excluding generated/dependency trees. */
+function projectSources(root: string): { files: string[]; fingerprint: string } {
+  const files: string[] = [];
+  function visit(directory: string): void {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (!IGNORED_DIRECTORIES.has(entry.name)) visit(path.join(directory, entry.name));
+      } else if (entry.isFile() && SOURCE_EXTENSIONS.test(entry.name) && !/\.d\.[cm]?ts$/u.test(entry.name)) {
+        files.push(path.join(directory, entry.name));
+      }
+    }
+  }
+  visit(root);
+  files.sort((a, b) => a.localeCompare(b));
+  const fingerprint = files
+    .map((file) => {
+      try {
+        const stat = fs.statSync(file);
+        return `${path.relative(root, file)}:${String(stat.mtimeMs)}:${String(stat.size)}`;
+      } catch {
+        return `${path.relative(root, file)}:missing`;
+      }
+    })
+    .join("|");
+  return { files, fingerprint };
+}
+
+function findingsFor(root: string): Map<string, Finding[]> {
+  const now = Date.now();
+  const cached = cache.get(root);
+  if (cached && now - cached.checkedAt < REVALIDATE_AFTER_MS) return cached.findings;
+  const { files, fingerprint } = projectSources(root);
+  if (cached?.fingerprint === fingerprint) {
+    cached.checkedAt = now;
+    return cached.findings;
+  }
+  const findings = build(files, root);
+  cache.set(root, { checkedAt: Date.now(), fingerprint, findings });
+  return findings;
+}
 
 function rgb(r: number, g: number, b: number): string {
   return `color:${[r, g, b].map((part) => Math.round(part).toString(16).padStart(2, "0")).join("")}`;
@@ -121,15 +187,6 @@ function sourceLocation(source: ts.SourceFile, node: ts.Node): Pick<Definition, 
   return { line: loc.line + 1, column: loc.character };
 }
 
-/** The nearest lexical block is where a declaration can share a local constant. */
-function lexicalScopeStart(node: ts.Node, source: ts.SourceFile): number {
-  let current = node.parent;
-  while (!ts.isSourceFile(current) && !ts.isBlock(current) && !ts.isModuleBlock(current) && !ts.isCaseBlock(current)) {
-    current = current.parent;
-  }
-  return current.getStart(source);
-}
-
 /** Compiler-owned metadata exports must be redeclared by Next.js in each route. */
 function isFrameworkOwnedMetadata(file: string, name: string): boolean {
   return (
@@ -151,7 +208,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
   function visit(node: ts.Node): void {
     if (ts.isEnumDeclaration(node)) {
       const members: { name: string; value: string }[] = [];
-      let complete = node.members.length >= 2;
+      let complete = node.members.length >= 1;
       let nextNumericValue: number | undefined = 0;
       for (const member of node.members) {
         const name = member.name.getText(source);
@@ -181,7 +238,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
       }
       if (complete) {
         const { line, column } = sourceLocation(source, node.name);
-        enums.push({ file, line, column, name: node.name.text, members, scopeStart: lexicalScopeStart(node, source) });
+        enums.push({ file, line, column, name: node.name.text, members });
       }
       // Never traverse enum initializers as constant definitions.
       return;
@@ -203,7 +260,6 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
           value: normalizedString(raw),
           kind: "const",
           frameworkOwned: isFrameworkOwnedMetadata(file, node.name.text),
-          declarationStart: node.parent.getStart(source),
         });
       }
     }
@@ -219,11 +275,11 @@ function add(findings: Map<string, Finding[]>, item: Finding & { file: string })
   findings.set(item.file, entries);
 }
 
-function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
+function build(files: readonly string[], root: string): Map<string, Finding[]> {
   const findings = new Map<string, Finding[]>();
   const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
-  for (const file of project.modules.keys()) {
+  for (const file of files) {
     try {
       const result = scan(file);
       definitions.push(...result.definitions);
@@ -233,38 +289,11 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     }
   }
 
-  // Duplicate member values are illegal only inside their own enum.
-  const byEnum = new Map<string, Definition[]>();
-  for (const item of definitions.filter((entry) => entry.kind === "member")) {
-    const key = JSON.stringify([item.file, item.enumName]);
-    const peers = byEnum.get(key) ?? [];
-    peers.push(item);
-    byEnum.set(key, peers);
-  }
-  for (const members of byEnum.values()) {
-    const first = new Map<string, Definition>();
-    for (const member of members) {
-      const previous = first.get(member.value);
-      if (previous) {
-        add(findings, {
-          ...member,
-          message: `Enum ${String(member.enumName)} repeats the value of ${previous.name} in ${member.name}. Each enum member must have a unique value. ${DOC}`,
-        });
-      } else {
-        first.set(member.value, member);
-      }
-    }
-  }
-
-  // Independently declared enums may describe unrelated concepts even when
-  // their complete shapes match. Compare enums only inside one lexical scope.
+  // Identical complete member-name/value sets constitute duplicate enums,
+  // even when the declarations have different names or consumers.
   const byShape = new Map<string, EnumDefinition[]>();
   for (const item of enums) {
-    const shape = JSON.stringify([
-      item.file,
-      item.scopeStart,
-      [...item.members].sort((a, b) => a.name.localeCompare(b.name)),
-    ]);
+    const shape = JSON.stringify([...item.members].sort((a, b) => a.name.localeCompare(b.name)));
     const peers = byShape.get(shape) ?? [];
     peers.push(item);
     byShape.set(shape, peers);
@@ -278,33 +307,54 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
       const relative = path.relative(root, canonical.file).replaceAll(path.sep, "/");
       add(findings, {
         ...duplicate,
-        message: `Enum ${duplicate.name} is identical to ${canonical.name} in src/${relative}. Reuse the existing enum. ${DOC}`,
+        message: `Enum ${duplicate.name} is identical to ${canonical.name} in ${relative}. Reuse the existing enum. ${DOC}`,
       });
     }
   }
 
-  // A const declaration list is a single local group. Equal strings in
-  // separate const statements are independent, even within one block.
-  // A plain const also never has to reuse an enum member.
+  // Compare identical string values project-wide, including test fixtures.
   const stringConstants = new Map<string, Definition[]>();
   for (const item of definitions) {
     if (item.kind !== "const") continue;
-    const key = JSON.stringify([item.file, item.declarationStart, item.value]);
+    const key = item.value;
     const peers = stringConstants.get(key) ?? [];
     peers.push(item);
     stringConstants.set(key, peers);
   }
+  const enumMembers = definitions.filter((item) => item.kind === "member");
   for (const raw of stringConstants.values()) {
     const peers = raw.filter((item) => !item.frameworkOwned);
-    if (peers.length < 2) continue;
-    peers.sort((a, b) => a.line - b.line || a.column - b.column);
-    const canonical = peers[0];
-    if (!canonical) continue;
-    for (const duplicate of peers.slice(1)) {
-      const relative = path.relative(root, canonical.file).replaceAll(path.sep, "/");
+    if (peers.length === 0) continue;
+    const unanchored: Definition[] = [];
+    for (const item of peers) {
+      const members = enumMembers.filter((member) => member.value === item.value);
+      if (members.length === 0) {
+        unanchored.push(item);
+        continue;
+      }
+      // A single string value can belong to multiple enums. Prefer a local
+      // example for the diagnostic, without treating any enum as authoritative.
+      const choices = members.filter((member) => member.file === item.file);
+      const candidates = choices.length > 0 ? choices : members;
+      candidates.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
+      const member = candidates[0];
+      if (!member) continue;
+      const reference = `${String(member.enumName)}.${member.name}`;
+      const relative = path.relative(root, member.file).replaceAll(path.sep, "/");
+      add(findings, {
+        ...item,
+        message: `Constant ${item.name} duplicates enum member value (e.g. ${reference} in ${relative}). Reuse an enum member instead. ${DOC}`,
+      });
+    }
+    if (unanchored.length < 2) continue;
+    unanchored.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
+    for (const duplicate of unanchored.slice(1)) {
+      const reuse = unanchored[0];
+      if (!reuse) continue;
+      const relative = path.relative(root, reuse.file).replaceAll(path.sep, "/");
       add(findings, {
         ...duplicate,
-        message: `Constant ${duplicate.name} duplicates ${canonical.name} in src/${relative} (same string value in one const declaration). Reuse the existing constant. ${DOC}`,
+        message: `Constant ${duplicate.name} duplicates ${reuse.name} in ${relative} (same string value across project-owned sources). Reuse ${reuse.name}. ${DOC}`,
       });
     }
   }
@@ -316,24 +366,18 @@ export const constantEnumReuseRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description: "Deduplicate strings in one const declaration and identical enum shapes in one lexical scope.",
+      description: "Reuse identical string constants and reject any string const that duplicates an enum member value.",
     },
   },
   create(context) {
-    const root = sourceRootOf(context);
+    const sourceRoot = sourceRootOf(context);
+    const root = path.dirname(sourceRoot);
     const file = path.resolve(context.filename);
     if (!file.startsWith(root + path.sep)) return {};
-    const project = getProjectIndex(root);
-    if (!project?.modules.has(file)) return {};
-    let findings = cache.get(project);
-    if (!findings) {
-      findings = build(project, root);
-      cache.set(project, findings);
-    }
-    const current = findings.get(file) ?? [];
+    const current = findingsFor(root).get(file) ?? [];
     return {
       Program(node) {
-        reportRepeatedCssTransforms(context, root);
+        if (file.startsWith(sourceRoot + path.sep)) reportRepeatedCssTransforms(context, sourceRoot);
         for (const finding of current) {
           context.report({
             node,

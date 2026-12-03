@@ -7,11 +7,15 @@ import { constantEnumReuseRule } from "./constant-enum-reuse";
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-constant-enum-reuse-")));
 process.chdir(root);
 
-function file(relative: string, code: string): { filename: string; code: string } {
-  const filename = path.join(root, "src", relative);
+function projectFile(relative: string, code: string): { filename: string; code: string } {
+  const filename = path.join(root, relative);
   mkdirSync(path.dirname(filename), { recursive: true });
   writeFileSync(filename, code);
   return { filename, code };
+}
+
+function file(relative: string, code: string): { filename: string; code: string } {
+  return projectFile(path.join("src", relative), code);
 }
 
 const original = file("features/alpha/constant.ts", 'export const original = "fixed-value";');
@@ -26,15 +30,41 @@ const subset = file(
 );
 const duplicateEnum = file(
   "features/beta/payment-copy.ts",
+  'export enum PaymentStatus { Failed = "failed", Pending = "pending", Completed = "completed" }',
+);
+const independentSameShape = file(
+  "features/beta/independent-enum.ts",
   'export enum TotallyDifferentName { Failed = "failed", Pending = "pending", Completed = "completed" }',
 );
+const testEnum = file(
+  "features/tests/enum.test.ts",
+  'enum TestDirection { Left = "distinct-test-left", Right = "distinct-test-right" }',
+);
+const anotherTestEnum = file(
+  "features/tests/enum-copy.test.ts",
+  'enum OtherTestDirection { Right = "distinct-test-right", Left = "distinct-test-left" }',
+);
 const partial = file("features/beta/partial.ts", 'enum Partial { Pending = "pending", Refunded = "refunded" }');
-const invalidMembers = file(
+const equalValueMembers = file(
   "features/alpha/invalid-members.ts",
   'enum DuplicateMembers { First = "repeated-member-value", Second = "repeated-member-value" }',
 );
 const repeatedMember = file("features/beta/raw-const.ts", 'const rawPending = "pending";');
 const repeatedMemberConst = file("features/gamma/raw-const.ts", 'const rawPendingAgain = "pending";');
+const singleMemberEnum = file("features/alpha/single-enum.ts", 'enum SingleStatus { Only = "one-enum-value" }');
+const distinctSingleMemberEnum = file(
+  "features/beta/single-distinct.ts",
+  'enum OtherStatus { Other = "one-enum-value" }',
+);
+const duplicateSingleMemberEnum = file(
+  "features/beta/single-enum-copy.ts",
+  'enum RenamedStatus { Only = "one-enum-value" }',
+);
+const singleMemberConst = file("features/gamma/single-enum-const.ts", 'const totallyDifferentName = "one-enum-value";');
+const testFixtureUsingEnumValue = file(
+  "features/tests/single-enum-value.test.ts",
+  'const testOnlyValue = "one-enum-value";',
+);
 const color = file("features/alpha/color.ts", 'const baseColor = "#0f0915";');
 const duplicateColor = file("features/beta/color.ts", 'const redundantColor = "hsl(270 40% 6%)";');
 const sameScope = file(
@@ -43,15 +73,70 @@ const sameScope = file(
 );
 const sameScopeColor = file(
   "features/alpha/same-scope-color.ts",
-  'const ink = "#0f0915", matchingInk = "hsl(270 40% 6%)";',
+  'const ink = "#112233", matchingInk = "rgb(17,34,51)";',
 );
 const separateStatements = file(
   "features/alpha/separate-statements.ts",
-  'const localLabel = "36 inches"; const independentLabel = "36 inches";',
+  'const siteHomePath = "/"; const anotherPath = "/";',
+);
+const sameScopeEnumMember = file(
+  "features/alpha/enum-member.ts",
+  'enum Path { home = "/", about = "/another-route" } const home = "/";',
+);
+const enumMemberDifferentCase = file(
+  "features/alpha/enum-member-case.ts",
+  'enum Path { Home = "/", About = "/about" } const home = "/";',
+);
+const separateEnumDomains = file(
+  "features/alpha/separate-enums.ts",
+  'enum Path { home = "/", about = "/" } enum Chars { thatsJustASlashNotAPath = "/", dash = "-" }',
+);
+const equalEnumValueUnrelatedConst = file(
+  "features/alpha/unrelated-const-enum.ts",
+  'enum Path { home = "/different-domain-route", about = "/another-domain-route" } const separator = "/different-domain-route";',
+);
+const separateCssRoles = file(
+  "features/alpha/different-css-properties.ts",
+  'const overflowHidden = "hidden"; const visibilityHidden = "hidden"; const style: CSSProperties = { overflow: overflowHidden }; element.style.visibility = visibilityHidden;',
+);
+const separateTableColumns = file(
+  "features/alpha/different-table-columns.ts",
+  'const chestS = "36 inches"; const sleeveXl = "36 inches"; const sizeRows = [["S", chestS, 2, 3], ["XL", 1, 2, sleeveXl]];',
+);
+const importedCssDefinitions = file(
+  "features/alpha/imported-css.ts",
+  'export const overflowVisible = "visible"; export const visibilityVisible = "visible";',
+);
+const importedCssConsumer = file(
+  "features/beta/imported-css-consumer.ts",
+  'import { overflowVisible, visibilityVisible } from "../alpha/imported-css"; const style: CSSProperties = { overflow: overflowVisible, visibility: visibilityVisible };',
+);
+const fixtureInFirstTest = file("features/tests/first.test.ts", 'const firstFixture = "independent-fixture";');
+const fixtureInSecondTest = file("features/tests/second.test.ts", 'const secondFixture = "independent-fixture";');
+const unrelatedRuntimeFixture = file("features/tests/runtime.ts", 'const runtimeValue = "independent-fixture";');
+const duplicateWithinTest = file(
+  "features/tests/duplicate.test.ts",
+  'const firstFixture = "duplicate-fixture"; const secondFixture = "duplicate-fixture";',
+);
+const sameCssRole = file(
+  "features/alpha/same-css-property.ts",
+  'const overflowClipFirst = "clip"; const overflowClipSecond = "clip"; const first: CSSProperties = { overflow: overflowClipFirst }; const second: CSSProperties = { overflow: overflowClipSecond };',
+);
+const sameTableColumn = file(
+  "features/alpha/same-table-column.ts",
+  'const firstColumnValue = "table-item"; const secondColumnValue = "table-item"; const rows = [[firstColumnValue], [secondColumnValue]];',
 );
 const sameFileDuplicateEnums = file(
   "features/alpha/same-file-enums.ts",
   'enum FirstEnum { Alpha = "alpha-same", Beta = "beta-same" } enum SecondEnum { Beta = "beta-same", Alpha = "alpha-same" }',
+);
+const globalEnum = file(
+  "features/alpha/global-enum.ts",
+  'export enum SharedRoute { Landing = "/landing-unique-global", Checkout = "/checkout-unique-global" }',
+);
+const globalEnumMemberConst = file(
+  "features/beta/global-enum-member.ts",
+  'export const landing = "/landing-unique-global";',
 );
 const separateScopes = file(
   "features/alpha/separate-scopes.ts",
@@ -63,40 +148,109 @@ const numericEnumCopy = file("features/beta/steps-copy.ts", "enum Different { En
 const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";');
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
+const rootConstant = projectFile("project-settings.ts", 'export const rootToken = "root-only-token";');
+const rootDuplicate = file("features/alpha/root-copy.ts", 'const rootCopy = "root-only-token";');
+const nestedOutsideSrc = projectFile("scripts/reusable.ts", 'export const scriptToken = "outside-src-token";');
+const nestedOutsideSrcCopy = file("features/alpha/script-copy.ts", 'const scriptCopy = "outside-src-token";');
+const rootEnum = projectFile("root-modes.ts", 'enum RootMode { On = "root-enum-on", Off = "root-enum-off" }');
+const rootEnumConst = file("features/alpha/root-enum-const.ts", 'const unrelatedName = "root-enum-on";');
+const rootEnumCopy = file(
+  "features/alpha/root-enum-copy.ts",
+  'enum RenamedRootMode { Off = "root-enum-off", On = "root-enum-on" }',
+);
+const rootDuplicateFirst = projectFile("a-root.ts", 'const firstRoot = "root-to-root-repeat";');
+const rootDuplicateSecond = projectFile("z-root.ts", 'const secondRoot = "root-to-root-repeat";');
+projectFile("dist/generated.ts", 'enum GeneratedOnly { Hidden = "generated-output-string" }');
+const generatedValue = file("features/alpha/generated-value.ts", 'const generatedValue = "generated-output-string";');
+projectFile("node_modules/vendor/index.ts", 'enum VendorOnly { Hidden = "dependency-owned-string" }');
+const vendorValue = file("features/alpha/vendor-value.ts", 'const vendorValue = "dependency-owned-string";');
 
-void describe("Identical string values declared within one `const` declaration list MUST reuse one canonical definition; separate declarations may represent independent values.", () => {
+void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
     valid: [
       original,
-      duplicate,
-      repeatedMember,
-      repeatedMemberConst,
       color,
-      duplicateColor,
-      separateStatements,
-      separateScopes,
+      separateEnumDomains,
+      globalEnum,
+      importedCssConsumer,
+      fixtureInFirstTest,
       numerics,
       frameworkA,
       frameworkB,
       unrelated,
+      rootConstant,
+      nestedOutsideSrc,
+      rootEnum,
+      rootDuplicateFirst,
+      generatedValue,
+      vendorValue,
     ],
     invalid: [
+      { ...rootDuplicate, errors: [{ message: /Constant rootCopy duplicates rootToken in project-settings.ts/ }] },
+      {
+        ...nestedOutsideSrcCopy,
+        errors: [{ message: /Constant scriptCopy duplicates scriptToken in scripts\/reusable.ts/ }],
+      },
+      { ...rootDuplicateSecond, errors: [{ message: /Constant secondRoot duplicates firstRoot in a-root.ts/ }] },
       { ...sameScope, errors: [{ message: /Constant secondToken duplicates firstToken/ }] },
+      { ...separateCssRoles, errors: [{ message: /Constant visibilityHidden duplicates overflowHidden/ }] },
+      { ...separateTableColumns, errors: [{ message: /Constant sleeveXl duplicates chestS/ }] },
+      { ...importedCssDefinitions, errors: [{ message: /Constant visibilityVisible duplicates overflowVisible/ }] },
+      { ...fixtureInSecondTest, errors: [{ message: /Constant secondFixture duplicates firstFixture/ }] },
+      { ...unrelatedRuntimeFixture, errors: [{ message: /Constant runtimeValue duplicates firstFixture/ }] },
+      { ...duplicateWithinTest, errors: [{ message: /Constant secondFixture duplicates firstFixture/ }] },
+      { ...duplicate, errors: [{ message: /Constant differentName duplicates original/ }] },
+      { ...duplicateColor, errors: [{ message: /Constant redundantColor duplicates baseColor/ }] },
+      { ...separateScopes, errors: [{ message: /Constant localTwo duplicates localOne/ }] },
+      {
+        ...separateStatements,
+        errors: [
+          { message: /Constant siteHomePath duplicates enum member value/ },
+          { message: /Constant anotherPath duplicates enum member value/ },
+        ],
+      },
+      { ...sameCssRole, errors: [{ message: /Reuse overflowClipFirst/ }] },
+      { ...sameTableColumn, errors: [{ message: /Reuse firstColumnValue/ }] },
       { ...sameScopeColor, errors: [{ message: /Constant matchingInk duplicates ink/ }] },
     ],
   });
 });
 
-void describe("Two complete TypeScript enums with identical member names and values declared in the same lexical scope MUST reuse one canonical enum; independent scopes or modules do not require reuse.", () => {
-  ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum, duplicateEnum, numericEnumCopy],
-    invalid: [{ ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] }],
+void describe("A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.", () => {
+  ruleTester.run("constant-enum-reuse: enum member reuse", constantEnumReuseRule, {
+    valid: [separateEnumDomains, distinctSingleMemberEnum],
+    invalid: [
+      { ...globalEnumMemberConst, errors: [{ message: /Constant landing duplicates enum member value/ }] },
+      { ...rootEnumConst, errors: [{ message: /Constant unrelatedName duplicates enum member value/ }] },
+      { ...sameScopeEnumMember, errors: [{ message: /Constant home duplicates enum member value/ }] },
+      { ...enumMemberDifferentCase, errors: [{ message: /Constant home duplicates enum member value/ }] },
+      { ...equalEnumValueUnrelatedConst, errors: [{ message: /Constant separator duplicates enum member value/ }] },
+      { ...repeatedMember, errors: [{ message: /Constant rawPending duplicates enum member value/ }] },
+      { ...repeatedMemberConst, errors: [{ message: /Constant rawPendingAgain duplicates enum member value/ }] },
+      { ...singleMemberConst, errors: [{ message: /Constant totallyDifferentName duplicates enum member value/ }] },
+      { ...testFixtureUsingEnumValue, errors: [{ message: /Constant testOnlyValue duplicates enum member value/ }] },
+    ],
   });
 });
 
-void describe("Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.", () => {
-  ruleTester.run("constant-enum-reuse: duplicate members", constantEnumReuseRule, {
-    valid: [valueEnum],
-    invalid: [{ ...invalidMembers, errors: [{ message: /Enum DuplicateMembers repeats the value of First/ }] }],
+void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.", () => {
+  ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
+    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum, singleMemberEnum, distinctSingleMemberEnum],
+    invalid: [
+      { ...duplicateEnum, errors: [{ message: /Enum PaymentStatus is identical to PaymentStatus/ }] },
+      { ...independentSameShape, errors: [{ message: /Enum TotallyDifferentName is identical to PaymentStatus/ }] },
+      { ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] },
+      { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
+      { ...testEnum, errors: [{ message: /Enum TestDirection is identical to OtherTestDirection/ }] },
+      { ...duplicateSingleMemberEnum, errors: [{ message: /Enum RenamedStatus is identical to SingleStatus/ }] },
+      { ...rootEnumCopy, errors: [{ message: /Enum RenamedRootMode is identical to RootMode/ }] },
+    ],
+  });
+});
+
+void describe("enum member aliases", () => {
+  ruleTester.run("constant-enum-reuse: member aliases", constantEnumReuseRule, {
+    valid: [valueEnum, equalValueMembers],
+    invalid: [],
   });
 });

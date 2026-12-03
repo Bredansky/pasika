@@ -1,8 +1,8 @@
 /**
  * ESLint rule: pasika/value-extraction
  *
- * A value MUST remain in its declaring component or file until another file
- * imports it independently; it MUST then be extracted as a constant. A file
+ * A value normally stays in its declaring component or file until another
+ * file imports it independently, unless canonical reuse requires extraction. A file
  * under src/app/ is supposed to hold only framework-convention files, so a
  * consumer outside src/app/ reaching into one means a value has crossed the
  * independence threshold.

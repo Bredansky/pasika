@@ -278,6 +278,28 @@ const pasikaNextjsAppConfig: Linter.Config = {
   rules: Object.fromEntries(pasikaNextjsAppRuleIds.map((id) => [id, "error"])),
 };
 
+/**
+ * Apply strict project-wide constant/enum reuse outside src/ as well.
+ * Other framework and feature-placement rules remain limited to src/.
+ */
+const pasikaNextjsProjectReuseConfig: Linter.Config = {
+  files: ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+  ignores: [
+    "src/**",
+    "node_modules/**",
+    "dist/**",
+    "coverage/**",
+    ".next/**",
+    ".tmp/**",
+    ".vulyk/**",
+    "build/**",
+    "out/**",
+  ],
+  languageOptions: pasikaAppLanguageOptions,
+  plugins: { pasika: pasikaPlugin },
+  rules: { "pasika/constant-enum-reuse": "error" },
+};
+
 /** The Next.js preset also enforces test conventions in root-level tests/ files. */
 const pasikaNextjsTestConfig: Linter.Config = {
   files: ["tests/**/*.{test,spec}.{ts,tsx}"],
@@ -465,8 +487,8 @@ const pasikaNextjsAppWithDiagnostic = <T extends Linter.Config[]>(preset: T): T 
 /**
  * Next.js app preset: the full adopted-to-the-framework stack. Anything in
  * `pasikaApp` plus the framework-only blocks — the Next.js-stack manifest
- * requirement, the `src/**` app source rules, and the Tailwind stylesheet
- * rules. `pasikaApp` is a strict subset of `pasikaNextjsApp`. Consuming this
+ * requirement, the `src/**` app source rules, project-wide constant/enum
+ * reuse, and the Tailwind stylesheet rules. `pasikaApp` is a strict subset of `pasikaNextjsApp`. Consuming this
  * preset (spreading or iterating it) runs the TypeScript alignment diagnostic
  * first, so a mismatched compiler major fails config load with an actionable
  * error instead of crashing every type-aware rule later.
@@ -475,6 +497,7 @@ export const pasikaNextjsApp: Linter.Config[] = pasikaNextjsAppWithDiagnostic([
   ...pasikaApp,
   pasikaNextjsAppPackageJsonConfig,
   pasikaNextjsAppConfig,
+  pasikaNextjsProjectReuseConfig,
   pasikaNextjsTestConfig,
   pasikaTypedProjectServiceConfig,
   tailwindStructureRules,

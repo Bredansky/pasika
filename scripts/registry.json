@@ -548,32 +548,26 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A one-member TypeScript enum MUST be replaced with a named `const`.",
-      "hash": "565e183e9a",
-      "ref": "pasika/enum-placement"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.",
       "hash": "6b3b9ad54b",
       "ref": "pasika/prefer-enum"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Two complete TypeScript enums with identical member names and values declared in the same lexical scope MUST reuse one canonical enum; independent scopes or modules do not require reuse.",
-      "hash": "f4d8dfe224",
+      "text": "Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.",
+      "hash": "408b8a2cf9",
       "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.",
-      "hash": "23e08eb717",
+      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.",
+      "hash": "0d5230391b",
       "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Identical string values declared within one `const` declaration list MUST reuse one canonical definition; separate declarations may represent independent values.",
-      "hash": "66dfa53941",
+      "text": "A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.",
+      "hash": "98ca04ffb9",
       "ref": "pasika/constant-enum-reuse"
     },
     {
@@ -602,9 +596,9 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component; only independent consumers require extraction.",
-      "hash": "a5cdb54496",
-      "ref": "pasika/value-extraction, pasika/enum-placement, pasika/no-mixed-concerns"
+      "text": "Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.",
+      "hash": "1ba4efe48b",
+      "ref": "pasika/value-extraction, pasika/enum-placement, pasika/no-mixed-concerns, pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
@@ -626,8 +620,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A constants module with exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules.",
-      "hash": "418848926b",
+      "text": "A constants module containing values from distinct semantic domains MUST be split into separate, domain-specific modules.",
+      "hash": "1a7ff424fc",
       "ref": "pasika/no-catch-all-constants"
     },
     {
