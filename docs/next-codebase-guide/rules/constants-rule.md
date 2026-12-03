@@ -180,32 +180,6 @@ const brand = localFont({ src: [{ path: "./fonts/brand.woff2", weight: "400" }] 
 
 Why: Next.js's font loader requires these values in the static call-site AST, so referencing named constants breaks the build. The exception is limited to static configuration of directly imported Next.js font-loader functions; other runtime literals still require names.
 
-## Incorrect — Duplicating Ordinary MIME Constants
-
-```ts
-// src/constants/icon-content-type.ts
-export const iconMimeType = "image/png";
-
-// src/constants/apple-icon-content-type.ts
-export const appleIconMimeType = "image/png";
-```
-
-Why: ordinary constants with identical strings must reuse one definition, even when their consumers are different image routes.
-
-## Correct — Separate Framework-Owned Metadata Exports
-
-```ts
-// src/app/icon.tsx
-export const contentType = "image/png";
-```
-
-```ts
-// src/app/apple-icon.tsx
-export const contentType = "image/png";
-```
-
-Why: Next.js image routes may each declare their required `contentType` export; these framework-owned constants are exempt from cross-file reuse.
-
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
 ```ts
