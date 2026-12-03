@@ -29,7 +29,7 @@ const duplicateEnum = file(
   'export enum TotallyDifferentName { Failed = "failed", Pending = "pending", Completed = "completed" }',
 );
 const partial = file("features/beta/partial.ts", 'enum Partial { Pending = "pending", Refunded = "refunded" }');
-const invalidMembers = file(
+const equalValueMembers = file(
   "features/alpha/invalid-members.ts",
   'enum DuplicateMembers { First = "repeated-member-value", Second = "repeated-member-value" }',
 );
@@ -47,7 +47,39 @@ const sameScopeColor = file(
 );
 const separateStatements = file(
   "features/alpha/separate-statements.ts",
-  'const localLabel = "36 inches"; const independentLabel = "36 inches";',
+  'const siteHomePath = "/"; const anotherPath = "/";',
+);
+const sameScopeEnumMember = file(
+  "features/alpha/enum-member.ts",
+  'enum Path { home = "/", about = "/" } const home = "/";',
+);
+const enumMemberDifferentCase = file(
+  "features/alpha/enum-member-case.ts",
+  'enum Path { Home = "/", About = "/about" } const home = "/";',
+);
+const separateEnumDomains = file(
+  "features/alpha/separate-enums.ts",
+  'enum Path { home = "/", about = "/" } enum Chars { thatsJustASlashNotAPath = "/", dash = "-" }',
+);
+const equalEnumValueUnrelatedConst = file(
+  "features/alpha/unrelated-const-enum.ts",
+  'enum Path { home = "/", about = "/" } const separator = "/";',
+);
+const separateCssRoles = file(
+  "features/alpha/different-css-properties.ts",
+  'const overflowHidden = "hidden"; const visibilityHidden = "hidden"; const style: CSSProperties = { overflow: overflowHidden }; element.style.visibility = visibilityHidden;',
+);
+const separateTableColumns = file(
+  "features/alpha/different-table-columns.ts",
+  'const chestS = "36 inches"; const sleeveXl = "36 inches"; const sizeRows = [["S", chestS, 2, 3], ["XL", 1, 2, sleeveXl]];',
+);
+const sameCssRole = file(
+  "features/alpha/same-css-property.ts",
+  'const overflowHiddenFirst = "hidden"; const overflowHiddenSecond = "hidden"; const first: CSSProperties = { overflow: overflowHiddenFirst }; const second: CSSProperties = { overflow: overflowHiddenSecond };',
+);
+const sameTableColumn = file(
+  "features/alpha/same-table-column.ts",
+  'const firstColumnValue = "table-item"; const secondColumnValue = "table-item"; const rows = [[firstColumnValue], [secondColumnValue]];',
 );
 const sameFileDuplicateEnums = file(
   "features/alpha/same-file-enums.ts",
@@ -64,7 +96,7 @@ const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
 
-void describe("Identical string values declared within one `const` declaration list MUST reuse one canonical definition; separate declarations may represent independent values.", () => {
+void describe("Identical string values declared as `const` in the same lexical scope MUST reuse one canonical `const` definition, including across separate declarations, unless their consumers prove distinct semantic roles (such as separate CSS properties or table columns); unrelated scopes and files do not require reuse.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
     valid: [
       original,
@@ -73,7 +105,10 @@ void describe("Identical string values declared within one `const` declaration l
       repeatedMemberConst,
       color,
       duplicateColor,
-      separateStatements,
+      separateEnumDomains,
+      equalEnumValueUnrelatedConst,
+      separateCssRoles,
+      separateTableColumns,
       separateScopes,
       numerics,
       frameworkA,
@@ -82,7 +117,20 @@ void describe("Identical string values declared within one `const` declaration l
     ],
     invalid: [
       { ...sameScope, errors: [{ message: /Constant secondToken duplicates firstToken/ }] },
+      { ...separateStatements, errors: [{ message: /Reuse siteHomePath/ }] },
+      { ...sameCssRole, errors: [{ message: /Reuse overflowHiddenFirst/ }] },
+      { ...sameTableColumn, errors: [{ message: /Reuse firstColumnValue/ }] },
       { ...sameScopeColor, errors: [{ message: /Constant matchingInk duplicates ink/ }] },
+    ],
+  });
+});
+
+void describe("A string `const` whose name matches an enum member ignoring case and whose value matches within the same lexical scope MUST reuse that enum member; another enum with an equal value alone does not establish reusable identity.", () => {
+  ruleTester.run("constant-enum-reuse: enum member reuse", constantEnumReuseRule, {
+    valid: [separateEnumDomains, equalEnumValueUnrelatedConst],
+    invalid: [
+      { ...sameScopeEnumMember, errors: [{ message: /Reuse Path.home/ }] },
+      { ...enumMemberDifferentCase, errors: [{ message: /Reuse Path.Home/ }] },
     ],
   });
 });
@@ -94,9 +142,9 @@ void describe("Two complete TypeScript enums with identical member names and val
   });
 });
 
-void describe("Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.", () => {
-  ruleTester.run("constant-enum-reuse: duplicate members", constantEnumReuseRule, {
-    valid: [valueEnum],
-    invalid: [{ ...invalidMembers, errors: [{ message: /Enum DuplicateMembers repeats the value of First/ }] }],
+void describe("Different members of one TypeScript enum MAY share the same runtime value; equality alone does not establish identity between independent enums.", () => {
+  ruleTester.run("constant-enum-reuse: member aliases", constantEnumReuseRule, {
+    valid: [valueEnum, equalValueMembers],
+    invalid: [],
   });
 });

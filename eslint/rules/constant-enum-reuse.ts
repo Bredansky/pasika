@@ -1,10 +1,10 @@
 /**
  * ESLint rule: pasika/constant-enum-reuse
  *
- * Equal values alone do not prove reusable identity across declarations.
- * String constants in the same const declaration list may share a value;
- * independent statements remain separate. Identical enum shapes are only
- * duplicates when declared in the same lexical scope.
+ * String constants in one lexical scope should reuse an existing definition.
+ * A const also reuses an explicitly matching enum member in that scope.
+ * Independent enums remain separate even when member values coincide, and
+ * independent scopes or modules do not share constants by value alone.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -27,7 +27,7 @@ interface Definition {
   kind: "const" | "member";
   enumName?: string;
   frameworkOwned: boolean;
-  declarationStart?: number;
+  scopeStart?: number;
 }
 
 interface EnumDefinition {
@@ -138,7 +138,45 @@ function isFrameworkOwnedMetadata(file: string, name: string): boolean {
   );
 }
 
-function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[] } {
+/** Consumer context is stronger evidence than equal literal values. */
+function useRole(node: ts.Identifier): string | undefined {
+  const parent = node.parent;
+  if (ts.isArrayLiteralExpression(parent) && ts.isArrayLiteralExpression(parent.parent)) {
+    const table = parent.parent.parent;
+    if (ts.isVariableDeclaration(table) && ts.isIdentifier(table.name)) {
+      return `tuple:${table.name.text}:${String(parent.elements.indexOf(node))}`;
+    }
+  }
+  if (
+    ts.isBinaryExpression(parent) &&
+    parent.right === node &&
+    parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    ts.isPropertyAccessExpression(parent.left) &&
+    ts.isPropertyAccessExpression(parent.left.expression) &&
+    parent.left.expression.name.text === "style"
+  ) {
+    return `css:${parent.left.name.text}`;
+  }
+  if (ts.isPropertyAssignment(parent) && parent.initializer === node && ts.isIdentifier(parent.name)) {
+    const object = parent.parent;
+    if (!ts.isObjectLiteralExpression(object)) return undefined;
+    const container = object.parent;
+    const typedStyle =
+      ts.isVariableDeclaration(container) &&
+      container.type &&
+      ts.isTypeReferenceNode(container.type) &&
+      container.type.typeName.getText() === "CSSProperties";
+    const jsxStyle =
+      ts.isJsxExpression(container) &&
+      ts.isJsxAttribute(container.parent) &&
+      ts.isIdentifier(container.parent.name) &&
+      container.parent.name.text === "style";
+    if (typedStyle || jsxStyle) return `css:${parent.name.text}`;
+  }
+  return undefined;
+}
+
+function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[]; roles: Map<string, Set<string>> } {
   const source = ts.createSourceFile(
     file,
     fs.readFileSync(file, "utf8"),
@@ -148,7 +186,16 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
   );
   const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
+  const roles = new Map<string, Set<string>>();
   function visit(node: ts.Node): void {
+    if (ts.isIdentifier(node)) {
+      const role = useRole(node);
+      if (role) {
+        const uses = roles.get(node.text) ?? new Set<string>();
+        uses.add(role);
+        roles.set(node.text, uses);
+      }
+    }
     if (ts.isEnumDeclaration(node)) {
       const members: { name: string; value: string }[] = [];
       let complete = node.members.length >= 2;
@@ -176,6 +223,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
           kind: "member",
           enumName: node.name.text,
           frameworkOwned: false,
+          scopeStart: lexicalScopeStart(node, source),
         });
         members.push({ name, value });
       }
@@ -203,14 +251,14 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
           value: normalizedString(raw),
           kind: "const",
           frameworkOwned: isFrameworkOwnedMetadata(file, node.name.text),
-          declarationStart: node.parent.getStart(source),
+          scopeStart: lexicalScopeStart(node, source),
         });
       }
     }
     ts.forEachChild(node, visit);
   }
   visit(source);
-  return { definitions, enums };
+  return { definitions, enums, roles };
 }
 
 function add(findings: Map<string, Finding[]>, item: Finding & { file: string }): void {
@@ -223,36 +271,19 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
   const findings = new Map<string, Finding[]>();
   const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
+  const usesByName = new Map<string, Set<string>>();
   for (const file of project.modules.keys()) {
     try {
       const result = scan(file);
       definitions.push(...result.definitions);
       enums.push(...result.enums);
+      for (const [name, roles] of result.roles) {
+        const uses = usesByName.get(name) ?? new Set<string>();
+        for (const role of roles) uses.add(role);
+        usesByName.set(name, uses);
+      }
     } catch {
       // Broken or removed source files are handled by ESLint/parser itself.
-    }
-  }
-
-  // Duplicate member values are illegal only inside their own enum.
-  const byEnum = new Map<string, Definition[]>();
-  for (const item of definitions.filter((entry) => entry.kind === "member")) {
-    const key = JSON.stringify([item.file, item.enumName]);
-    const peers = byEnum.get(key) ?? [];
-    peers.push(item);
-    byEnum.set(key, peers);
-  }
-  for (const members of byEnum.values()) {
-    const first = new Map<string, Definition>();
-    for (const member of members) {
-      const previous = first.get(member.value);
-      if (previous) {
-        add(findings, {
-          ...member,
-          message: `Enum ${String(member.enumName)} repeats the value of ${previous.name} in ${member.name}. Each enum member must have a unique value. ${DOC}`,
-        });
-      } else {
-        first.set(member.value, member);
-      }
     }
   }
 
@@ -283,28 +314,75 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     }
   }
 
-  // A const declaration list is a single local group. Equal strings in
-  // separate const statements are independent, even within one block.
-  // A plain const also never has to reuse an enum member.
+  // Matching strings in one lexical scope use one canonical const, including
+  // separate statements. Do not equate independent modules or blocks.
   const stringConstants = new Map<string, Definition[]>();
   for (const item of definitions) {
     if (item.kind !== "const") continue;
-    const key = JSON.stringify([item.file, item.declarationStart, item.value]);
+    const key = JSON.stringify([item.file, item.scopeStart, item.value]);
     const peers = stringConstants.get(key) ?? [];
     peers.push(item);
     stringConstants.set(key, peers);
   }
+  const enumMembers = definitions.filter((item) => item.kind === "member");
+  const nameCount = new Map<string, number>();
+  for (const definition of definitions.filter((item) => item.kind === "const")) {
+    nameCount.set(definition.name, (nameCount.get(definition.name) ?? 0) + 1);
+  }
+  function independentlyOwned(left: Definition, right: Definition): boolean {
+    // Use roles only for unambiguous declarations, not shadowed names.
+    if (nameCount.get(left.name) !== 1 || nameCount.get(right.name) !== 1) return false;
+    const leftUses = usesByName.get(left.name);
+    const rightUses = usesByName.get(right.name);
+    if (leftUses?.size !== 1 || rightUses?.size !== 1) return false;
+    const a = [...leftUses][0];
+    const b = [...rightUses][0];
+    if (!a || !b || a === b) return false;
+    if (a.startsWith("css:") && b.startsWith("css:")) return true;
+    if (a.startsWith("tuple:") && b.startsWith("tuple:")) {
+      return a.slice(0, a.lastIndexOf(":")) === b.slice(0, b.lastIndexOf(":"));
+    }
+    return false;
+  }
   for (const raw of stringConstants.values()) {
     const peers = raw.filter((item) => !item.frameworkOwned);
-    if (peers.length < 2) continue;
-    peers.sort((a, b) => a.line - b.line || a.column - b.column);
-    const canonical = peers[0];
+    if (peers.length === 0) continue;
+    const unanchored: Definition[] = [];
+    for (const item of peers) {
+      // An exact member name and value in the same lexical scope is concrete
+      // evidence of identity. Equal values in distinct enums are not.
+      const members = enumMembers.filter(
+        (member) =>
+          member.file === item.file &&
+          member.scopeStart === item.scopeStart &&
+          member.value === item.value &&
+          member.name.toLowerCase() === item.name.toLowerCase(),
+      );
+      if (members.length !== 1) {
+        unanchored.push(item);
+        continue;
+      }
+      const member = members[0];
+      if (!member) continue;
+      const reference = `${String(member.enumName)}.${member.name}`;
+      add(findings, {
+        ...item,
+        message: `Constant ${item.name} duplicates ${reference} in the same lexical scope. Reuse ${reference}. ${DOC}`,
+      });
+    }
+    if (unanchored.length < 2) continue;
+    unanchored.sort((a, b) => a.line - b.line || a.column - b.column);
+    const canonical = unanchored[0];
     if (!canonical) continue;
-    for (const duplicate of peers.slice(1)) {
-      const relative = path.relative(root, canonical.file).replaceAll(path.sep, "/");
+    for (const duplicate of unanchored.slice(1)) {
+      const reuse = unanchored
+        .slice(0, unanchored.indexOf(duplicate))
+        .find((candidate) => !independentlyOwned(candidate, duplicate));
+      if (!reuse) continue;
+      const relative = path.relative(root, reuse.file).replaceAll(path.sep, "/");
       add(findings, {
         ...duplicate,
-        message: `Constant ${duplicate.name} duplicates ${canonical.name} in src/${relative} (same string value in one const declaration). Reuse the existing constant. ${DOC}`,
+        message: `Constant ${duplicate.name} duplicates ${reuse.name} in src/${relative} (same string value and lexical scope). Reuse ${reuse.name}. ${DOC}`,
       });
     }
   }
@@ -316,7 +394,7 @@ export const constantEnumReuseRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description: "Deduplicate strings in one const declaration and identical enum shapes in one lexical scope.",
+      description: "Reuse string constants and matching enum members within one lexical scope.",
     },
   },
   create(context) {

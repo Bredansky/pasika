@@ -566,14 +566,20 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.",
-      "hash": "23e08eb717",
+      "text": "Different members of one TypeScript enum MAY share the same runtime value; equality alone does not establish identity between independent enums.",
+      "hash": "14113510bf",
       "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Identical string values declared within one `const` declaration list MUST reuse one canonical definition; separate declarations may represent independent values.",
-      "hash": "66dfa53941",
+      "text": "Identical string values declared as `const` in the same lexical scope MUST reuse one canonical `const` definition, including across separate declarations, unless their consumers prove distinct semantic roles (such as separate CSS properties or table columns); unrelated scopes and files do not require reuse.",
+      "hash": "71ec7606dc",
+      "ref": "pasika/constant-enum-reuse"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "A string `const` whose name matches an enum member ignoring case and whose value matches within the same lexical scope MUST reuse that enum member; another enum with an equal value alone does not establish reusable identity.",
+      "hash": "b8924d8fc6",
       "ref": "pasika/constant-enum-reuse"
     },
     {

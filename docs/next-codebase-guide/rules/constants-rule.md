@@ -7,8 +7,9 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - A one-member TypeScript enum MUST be replaced with a named `const`.
 - A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.
 - Two complete TypeScript enums with identical member names and values declared in the same lexical scope MUST reuse one canonical enum; independent scopes or modules do not require reuse.
-- Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.
-- Identical string values declared within one `const` declaration list MUST reuse one canonical definition; separate declarations may represent independent values.
+- Different members of one TypeScript enum MAY share the same runtime value; equality alone does not establish identity between independent enums.
+- Identical string values declared as `const` in the same lexical scope MUST reuse one canonical `const` definition, including across separate declarations, unless their consumers prove distinct semantic roles (such as separate CSS properties or table columns); unrelated scopes and files do not require reuse.
+- A string `const` whose name matches an enum member ignoring case and whose value matches within the same lexical scope MUST reuse that enum member; another enum with an equal value alone does not establish reusable identity.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
@@ -76,6 +77,58 @@ const dimensions = { width: previewWidth, height: previewHeight };
 ```
 
 Why: runtime data has named definitions, while the styling literals remain directly in JSX, `cn()`, and CVA.
+
+## Incorrect — Repeating a String Constant in One Scope
+
+```ts
+const siteHomePath = "/";
+const anotherPath = "/";
+```
+
+Why: these declarations in the same lexical scope duplicate the same value. Reuse `siteHomePath` at each consumer rather than declaring `anotherPath`; a redundant alias such as `const anotherPath = siteHomePath` is also forbidden.
+
+## Correct — Reuse One Constant Directly
+
+```ts
+const siteHomePath = "/";
+
+const openGraph = { url: siteHomePath };
+const navigation = { href: siteHomePath };
+```
+
+Why: both consumers use the original definition directly, without introducing a redundant alias.
+
+## Incorrect — Redefining an Enum Member as a Constant
+
+```ts
+enum Path {
+  home = "/",
+  about = "/",
+}
+
+const home = "/";
+```
+
+Why: `home` has the same identifier and value as `Path.home` in the same scope. Consumers should use `Path.home` directly.
+
+## Correct — Independent Enum Domains May Share a Value
+
+```ts
+enum Path {
+  home = "/",
+  about = "/",
+}
+
+enum Chars {
+  thatsJustASlashNotAPath = "/",
+  dash = "-",
+}
+
+navigate(Path.home);
+renderCharacter(Chars.thatsJustASlashNotAPath);
+```
+
+Why: `Path` and `Chars` represent distinct declared domains. Their equal runtime strings do not require one enum to reuse the other.
 
 ## Incorrect — Extracting Next.js Font Loader Options
 
