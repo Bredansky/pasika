@@ -275,13 +275,12 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     }
   }
 
-  // Equal enum shapes alone cannot prove a common semantic contract.
-  // Require the same declared enum name as well as an identical member set;
-  // independently named domains may legitimately have the same values.
+  // Identical complete member-name/value sets constitute duplicate enums,
+  // even when the declarations have different names or consumers.
   const byShape = new Map<string, EnumDefinition[]>();
   for (const item of enums) {
     const domain = isTestConsumer(item.file) ? item.file : "production";
-    const shape = JSON.stringify([domain, item.name, [...item.members].sort((a, b) => a.name.localeCompare(b.name))]);
+    const shape = JSON.stringify([domain, [...item.members].sort((a, b) => a.name.localeCompare(b.name))]);
     const peers = byShape.get(shape) ?? [];
     peers.push(item);
     byShape.set(shape, peers);

@@ -170,10 +170,15 @@ void describe("A string `const` whose name and value uniquely match an enum memb
   });
 });
 
-void describe("Two complete TypeScript enums with the same declared name and identical member names and values MUST reuse one canonical enum throughout the project. Enums from independently named semantic domains MAY have identical member sets; matching values alone do not prove shared identity.", () => {
+void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project, even when their declared names or semantic purposes differ.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum, independentSameShape, sameFileDuplicateEnums, numericEnumCopy],
-    invalid: [{ ...duplicateEnum, errors: [{ message: /Enum PaymentStatus is identical to PaymentStatus/ }] }],
+    valid: [valueEnum, subset, partial, numericEnum],
+    invalid: [
+      { ...duplicateEnum, errors: [{ message: /Enum PaymentStatus is identical to PaymentStatus/ }] },
+      { ...independentSameShape, errors: [{ message: /Enum TotallyDifferentName is identical to PaymentStatus/ }] },
+      { ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] },
+      { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
+    ],
   });
 });
 
