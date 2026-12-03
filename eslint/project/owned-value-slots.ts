@@ -1,8 +1,9 @@
 /**
  * Detect project-owned primitive parameters backed by a finite set of values.
  * A first-statement exhaustive switch proves an explicit runtime restriction;
- * alternatively, a complete direct-call graph with only static arguments
- * proves the observed values. Escaped functions and dynamic calls are skipped.
+ * alternatively, a complete trace of direct calls and local const aliases
+ * with only static arguments proves the observed values. Unknown uses and
+ * dynamic calls invalidate the proof.
  * Never report third-party or platform declarations.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
@@ -150,9 +151,10 @@ function build(program: ts.Program, root: string): Map<string, OwnedValueSlotFin
 }
 
 /**
- * A local function has a complete call graph only if every reference to its
- * symbol is a direct call. Exports, callbacks, aliases, and dynamic arguments
- * invalidate the proof. Only a documented primitive parameter is eligible.
+ * A local function's parameter can be narrowed when all reachable calls,
+ * including calls through stable local const aliases, use static arguments.
+ * Exports, unresolved callbacks and dynamic arguments invalidate the proof.
+ * Only explicitly typed primitive parameters are eligible.
  */
 function observedCallValueSlots(program: ts.Program, root: string): Map<string, OwnedValueSlotFinding[]> {
   const checker = program.getTypeChecker();
@@ -179,6 +181,8 @@ function observedCallValueSlots(program: ts.Program, root: string): Map<string, 
         ts.isVariableDeclaration(node) &&
         ts.isIdentifier(node.name) &&
         node.initializer &&
+        ts.isVariableDeclarationList(node.parent) &&
+        node.parent.flags === ts.NodeFlags.Const &&
         (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) &&
         !node.initializer.asteriskToken &&
         (!ts.isFunctionExpression(node.initializer) || !node.initializer.name)
@@ -242,38 +246,97 @@ function observedCallValueSlots(program: ts.Program, root: string): Map<string, 
     collect(source);
   }
 
-  const candidateNames = new Set([...candidates.values()].map((slots) => slots[0]?.declarationName.text));
+  // A const alias preserves a function's identity. Follow chains of local
+  // aliases, but only when their declarations cannot expose or reassign it.
+  // Any other reference to the function or one of its aliases invalidates
+  // the complete-call proof.
+  const possibleAliases: {
+    symbol: ts.Symbol;
+    name: ts.Identifier;
+    target: ts.Symbol;
+    initializer: ts.Identifier;
+  }[] = [];
+  for (const source of program.getSourceFiles()) {
+    if (!isProjectSourceFile(source, root)) continue;
+    function collectAliases(node: ts.Node): void {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        ts.isVariableDeclarationList(node.parent) &&
+        node.parent.flags === ts.NodeFlags.Const
+      ) {
+        const initializer = unwrap(node.initializer);
+        const owner = node.parent.parent;
+        const directlyExported =
+          ts.canHaveModifiers(owner) &&
+          (ts.getModifiers(owner)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false);
+        if (ts.isIdentifier(initializer) && !directlyExported) {
+          const symbol = originalSymbol(checker, node.name);
+          const target = originalSymbol(checker, initializer);
+          if (symbol && target && symbol !== target && symbol.declarations?.length === 1) {
+            possibleAliases.push({ symbol, name: node.name, target, initializer });
+          }
+        }
+      }
+      ts.forEachChild(node, collectAliases);
+    }
+    collectAliases(source);
+  }
+
+  const tracedSymbols = new Map<ts.Symbol, Candidate[]>(candidates);
+  const knownAliasDeclarations = new Set<ts.Identifier>();
+  const knownAliasInitializers = new Set<ts.Identifier>();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const alias of possibleAliases) {
+      const slots = tracedSymbols.get(alias.target);
+      if (!slots || tracedSymbols.has(alias.symbol)) continue;
+      tracedSymbols.set(alias.symbol, slots);
+      knownAliasDeclarations.add(alias.name);
+      knownAliasInitializers.add(alias.initializer);
+      changed = true;
+    }
+  }
+
+  const tracedNames = new Set([...candidates.values()].map((slots) => slots[0]?.declarationName.text));
+  for (const declaration of knownAliasDeclarations) tracedNames.add(declaration.text);
+
   for (const source of program.getSourceFiles()) {
     if (!isProjectSourceFile(source, root)) continue;
 
     function visit(node: ts.Node): void {
-      if (ts.isIdentifier(node) && candidateNames.has(node.text)) {
+      if (ts.isIdentifier(node) && tracedNames.has(node.text)) {
         const symbol = originalSymbol(checker, node);
-        const slots = symbol ? candidates.get(symbol) : undefined;
-        if (slots) {
-          if (slots[0]?.declarationName !== node) {
-            const parent = node.parent;
-            if (ts.isCallExpression(parent) && parent.expression === node) {
-              for (const slot of slots) {
-                slot.callCount++;
-                const argument = parent.arguments[slot.index];
-                if (!argument || ts.isSpreadElement(argument)) {
-                  slot.escaped = true;
-                  continue;
-                }
-                const value = staticValue(argument, checker);
-                const type = slot.declaration.type?.kind === ts.SyntaxKind.StringKeyword ? "string" : "number";
-                if (typeof value !== type) {
-                  slot.escaped = true;
-                } else {
-                  slot.values.add(JSON.stringify([type, value]));
-                }
+        const slots = symbol ? tracedSymbols.get(symbol) : undefined;
+        if (
+          slots &&
+          slots[0]?.declarationName !== node &&
+          !knownAliasDeclarations.has(node) &&
+          !knownAliasInitializers.has(node)
+        ) {
+          const parent = node.parent;
+          if (ts.isCallExpression(parent) && parent.expression === node) {
+            for (const slot of slots) {
+              slot.callCount++;
+              const argument = parent.arguments[slot.index];
+              if (!argument || ts.isSpreadElement(argument)) {
+                slot.escaped = true;
+                continue;
               }
-            } else {
-              // This also catches calls through .call/.apply, assignment to
-              // another name, passing callbacks, and re-export specifiers.
-              for (const slot of slots) slot.escaped = true;
+              const value = staticValue(argument, checker);
+              const type = slot.declaration.type?.kind === ts.SyntaxKind.StringKeyword ? "string" : "number";
+              if (typeof value !== type) {
+                slot.escaped = true;
+              } else {
+                slot.values.add(JSON.stringify([type, value]));
+              }
             }
+          } else {
+            // Callback passing, returning, exporting and dynamic invocation
+            // prevent us from claiming that every possible call is known.
+            for (const slot of slots) slot.escaped = true;
           }
         }
       }

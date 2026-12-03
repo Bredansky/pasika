@@ -36,6 +36,12 @@ const other = "Bob";
 const greetFriend = (name: string) => name;
 greetFriend(friend);
 greetFriend(other);
+
+function aliased(name: string) { return name; }
+const handler = aliased;
+const finalHandler = handler;
+finalHandler("Alice");
+handler("Bob");
 `,
 );
 
@@ -59,6 +65,8 @@ function aliasUse(name: string) { return name; }
 aliasUse("Alice");
 aliasUse("Bob");
 const secondReference = aliasUse;
+const returnedCallback = () => secondReference;
+returnedCallback();
 
 function singleValue(name: string) { return name; }
 singleValue("Alice");
@@ -93,6 +101,17 @@ spreadCall("Bob");
 const parameters = ["Charlie"] as [string];
 spreadCall(...parameters);
 
+function aliasedDynamic(name: string) { return name; }
+const dynamicHandler = aliasedDynamic;
+dynamicHandler("Alice");
+dynamicHandler("Bob");
+dynamicHandler(dynamic);
+
+let mutable = (name: string) => name;
+mutable("Alice");
+mutable("Bob");
+mutable = (name: string) => name;
+
 function singleMemberEnumAlreadyTyped(value: "a" | "b") { return value; }
 singleMemberEnumAlreadyTyped("a");
 singleMemberEnumAlreadyTyped("b");
@@ -114,6 +133,12 @@ function reexportedFunction(name: string) { return name; }
 reexportedFunction("Alice");
 reexportedFunction("Bob");
 export { reexportedFunction };
+
+function indirectlyExported(name: string) { return name; }
+const publicAlias = indirectlyExported;
+publicAlias("Alice");
+publicAlias("Bob");
+export { publicAlias };
 `,
 );
 
@@ -140,13 +165,14 @@ afterAll(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
-void describe("A project-owned value slot with at least two fixed alternatives MUST use a TypeScript `enum` when the values are established by a static contract or by all known direct calls to a non-escaping local function.", () => {
+void describe("A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.", () => {
   it("reports all static primitive alternatives, including numeric parameters and local const aliases", () => {
     const findings = ownedClosedValueSlots(program, sourceRoot).get(path.resolve(acceptedFile)) ?? [];
-    expect(findings).toHaveLength(3);
+    expect(findings).toHaveLength(4);
     expect(findings.map((item) => item.message)).toEqual([
       expect.stringContaining("name receives multiple distinct fixed values"),
       expect.stringContaining("value receives multiple distinct fixed values"),
+      expect.stringContaining("name receives multiple distinct fixed values"),
       expect.stringContaining("name receives multiple distinct fixed values"),
     ]);
     expect(findings.every((item) => item.line > 0 && item.column >= 0)).toBe(true);
@@ -191,6 +217,7 @@ void describe("A project-owned value slot with at least two fixed alternatives M
     expect(findings.map((finding) => finding.message)).toEqual([
       expect.stringContaining("parameter name receives multiple distinct fixed values"),
       expect.stringContaining("parameter value receives multiple distinct fixed values"),
+      expect.stringContaining("parameter name receives multiple distinct fixed values"),
       expect.stringContaining("parameter name receives multiple distinct fixed values"),
     ]);
   });

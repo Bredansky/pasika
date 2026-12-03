@@ -2,7 +2,7 @@
  * ESLint rule: pasika/prefer-enum
  *
  * Require enums for explicit fixed-value contracts and for local function
- * parameters whose complete direct-call graph uses only known static values.
+ * parameters whose exhaustively traced local calls use only static values.
  * Never infer a domain from similar names alone.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md

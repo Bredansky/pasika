@@ -107,7 +107,7 @@ const tester = new CwdAwareRuleTester({
   },
 });
 
-void describe("A project-owned value slot with a mechanically proven closed set of at least two alternatives MUST use a TypeScript `enum`; observed call values or naming patterns alone are insufficient.", () => {
+void describe("A static contract with at least two fixed values requires an enum; externally callable functions and incomplete switch contracts do not prove a closed domain.", () => {
   tester.run("prefer-enum: owned exhaustive slots", preferEnumRule, {
     valid: [unclosedCalls, uncheckedSwitch, dynamicSwitch, nonExhaustiveControlFlow],
     invalid: [
