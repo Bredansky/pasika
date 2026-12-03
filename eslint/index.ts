@@ -22,6 +22,7 @@ import { componentPlacementRule } from "./rules/component-placement";
 import { configEntryOwnershipRule } from "./rules/config-entry-ownership";
 import { configExtractionRule } from "./rules/config-extraction";
 import { constantCasingRule } from "./rules/constant-casing";
+import { constantEnumReuseRule } from "./rules/constant-enum-reuse";
 import { crossFeatureImportRule } from "./rules/cross-feature-import";
 import { cvaAppearancePropsRule } from "./rules/cva-appearance-props";
 import { cvaBooleanVariantsRule } from "./rules/cva-boolean-variants";
@@ -69,7 +70,6 @@ import { preferNamedImportsRule } from "./rules/prefer-named-imports";
 import { preferObjectDestructuringRule } from "./rules/prefer-object-destructuring";
 import { pureFunctionExtractRule } from "./rules/pure-function-extract";
 import { repeatedNumericValueRule } from "./rules/repeated-numeric-value";
-import { repeatedSemanticLiteralRule } from "./rules/repeated-semantic-literal";
 import { repeatedStructureRule } from "./rules/repeated-structure";
 import { requireBarrelStarExportsRule } from "./rules/require-barrel-star-exports";
 import { rootSupportPlacementRule } from "./rules/root-support-placement";
@@ -129,7 +129,7 @@ const pasikaNextjsAppRules = {
   "value-extraction": valueExtractionRule,
   "constant-casing": constantCasingRule,
   "prefer-enum": preferEnumRule,
-  "repeated-semantic-literal": repeatedSemanticLiteralRule,
+  "constant-enum-reuse": constantEnumReuseRule,
   "prefer-object-destructuring": preferObjectDestructuringRule,
   "enum-placement": enumPlacementRule,
   "type-extraction": typeExtractionRule,

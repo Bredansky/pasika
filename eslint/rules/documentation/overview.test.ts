@@ -56,29 +56,6 @@ void describe("The overview of each How To section MUST contain one or two short
   });
 });
 
-void describe("A Rule overview MUST contain one or two short sentences naming the problem the rule solves, and MUST NOT contain instructions or links to other documentation.", () => {
-  documentationRuleTester.run("overview", overviewRule, {
-    valid: [{ filename: "foo-rule.md", code: "# Foo Rule\n\nTwo sentences here. They are short." }],
-    invalid: [
-      {
-        filename: "foo-rule.md",
-        code: "# Foo Rule\n\nSee the [Policy](policy.md) for the requirement.",
-        errors: [{ message: "overview links another document" }],
-      },
-      {
-        filename: "foo-rule.md",
-        code: "# Foo Rule\n\nThree sentences here. The first is short. The second is short.",
-        errors: [{ message: "overview uses 3 sentences, at most two are allowed" }],
-      },
-      {
-        filename: "foo-rule.md",
-        code: "# Foo Rule\n\n## Section\n\nContent lives here.",
-        errors: [{ message: "no overview follows the title" }],
-      },
-    ],
-  });
-});
-
 void describe("A Policy overview MUST contain one or two short sentences naming the scope the requirements apply to, and MUST NOT contain instructions or links to other documentation.", () => {
   documentationRuleTester.run("overview", overviewRule, {
     valid: [

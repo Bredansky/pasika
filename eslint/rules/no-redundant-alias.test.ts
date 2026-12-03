@@ -121,6 +121,11 @@ void describe("A `const` variable MUST NOT introduce a new name for another vari
         ],
       },
       {
+        code: "function multiply(value: number) { return value * 2; } const runMultiply = multiply; runMultiply(3);",
+        filename: srcFile("utils/example.ts"),
+        errors: [{ message: aliasMessage("runMultiply", "multiply") }],
+      },
+      {
         code: "function run(value: string) { const localValue = value; return localValue; }",
         filename: srcFile("utils/example.ts"),
         errors: [

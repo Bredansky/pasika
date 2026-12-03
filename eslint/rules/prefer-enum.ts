@@ -1,15 +1,14 @@
 /**
  * ESLint rule: pasika/prefer-enum
  *
- * Closed property domains use TypeScript enums even when the project names
- * only one of their possible values. Other inferred domains must demonstrate
- * at least two alternatives before requiring an enum.
+ * Require enums for explicit fixed-value contracts and for local function
+ * parameters whose exhaustively traced local calls use only static values.
+ * Never infer a domain from similar names alone.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
  */
 import path from "node:path";
-import { definitionSyntax, lexer, parse } from "@eslint/css-tree";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import ts from "typescript";
@@ -22,10 +21,8 @@ import type {
   TsTypeNode,
   VariableDeclaratorNode,
 } from "../ast-types";
-import { mixedEnumConstantMembers } from "../project/mixed-enum-constants";
-import { isProjectSourceFile } from "../project/source-file-scope";
+import { ownedClosedValueSlots } from "../project/owned-value-slots";
 import { typedParserServices } from "./contract-ownership";
-import { reportMixedEnumRoles } from "./mixed-enum-roles";
 import { semanticZodEnumMembers } from "./prefer-enum-zod";
 import { sourceRootOf } from "./project-root";
 
@@ -160,310 +157,13 @@ function isTsLiteralTupleDeclaration(declaration: ts.Declaration): boolean {
   return values.every((value) => value !== undefined) && new Set(values).size >= 2;
 }
 
-/** Identify members of an explicitly named closed domain, not merely a shared topic. */
-const enumDomainPattern =
-  /^(?<domain>[a-z][A-Za-z0-9]*?(?:Status|State|Mode|Kind|Type|Variant|Category|Phase|Level|Direction|Format|Outcome|Reason))(?<member>[A-Z][A-Za-z0-9]*)$/;
-
-/** Valid HTML tags are provided by the TypeScript program, including lib.dom declarations. */
-const htmlTagPattern = /^(?<member>[a-z][A-Za-z0-9]*?)(?:TagName|Tag)$/;
-const programDomainsCache = new WeakMap<ts.Program, Set<string>>();
-const htmlTagCache = new WeakMap<ts.Program, ReadonlySet<string>>();
-const cssKeywordCache = new Map<string, ReadonlySet<string>>();
-
-function htmlTagNamesFor(program: ts.Program): ReadonlySet<string> {
-  const cached = htmlTagCache.get(program);
-  if (cached) return cached;
-  const source = program.getSourceFiles().find((file) => !file.isDeclarationFile);
-  const checker = program.getTypeChecker();
-  const symbol = source
-    ? checker.getSymbolsInScope(source, ts.SymbolFlags.Interface).find((item) => item.name === "HTMLElementTagNameMap")
-    : undefined;
-  const tags = new Set(
-    symbol
-      ? checker
-          .getDeclaredTypeOfSymbol(symbol)
-          .getProperties()
-          .map((property) => property.name)
-      : [],
-  );
-  htmlTagCache.set(program, tags);
-  return tags;
-}
-
-/** Collect grammar-declared CSS keywords, even when a property also accepts functions or arbitrary values. */
-function cssKeywordsFor(property: string): ReadonlySet<string> {
-  const cached = cssKeywordCache.get(property);
-  if (cached) return cached;
-  const keywords = new Set<string>();
-  const visitedTypes = new Set<string>();
-  const visitedProperties = new Set<string>([property]);
-  const syntax = lexer.getProperty(property)?.syntax;
-  function collect(node: Parameters<typeof definitionSyntax.walk>[0]): void {
-    definitionSyntax.walk(node, (part) => {
-      if (part.type === "Keyword") {
-        keywords.add(part.name.toLowerCase());
-      } else if (part.type === "Type") {
-        if (visitedTypes.has(part.name)) return;
-        visitedTypes.add(part.name);
-        const nested = lexer.getType(part.name)?.syntax;
-        if (nested) collect(nested);
-      } else if (part.type === "Property") {
-        if (visitedProperties.has(part.name)) return;
-        visitedProperties.add(part.name);
-        const nested = lexer.getProperty(part.name)?.syntax;
-        if (nested) collect(nested);
-      }
-    });
-  }
-  if (syntax) collect(syntax);
-  const result = keywords;
-  cssKeywordCache.set(property, result);
-  return result;
-}
-
-function normalized(value: string): string {
-  return value.replace(/[^a-z0-9]/gi, "").toLowerCase();
-}
-
-/**
- * A one-member enum is valid only when its members belong to verified named
- * platform keyword choices, even if the property also permits arbitrary values.
- * CSS keywords come from css-tree; HTML tags come from the TS DOM declaration.
- */
-export function isPlatformPropertyEnum(
-  enumName: string,
-  members: readonly { name: string; value: string | number }[],
-  program?: ts.Program,
-): boolean {
-  if (members.length === 0 || members.some((member) => typeof member.value !== "string")) return false;
-  if (enumName === "HtmlTagEnum") {
-    if (!program) return false;
-    const htmlTags = htmlTagNamesFor(program);
-    return (
-      htmlTags.size > 1 &&
-      members.every(
-        (member) => htmlTags.has(String(member.value)) && normalized(member.name) === normalized(String(member.value)),
-      )
-    );
-  }
-
-  const cssPropertyName = /^Css(?<property>[A-Z][A-Za-z0-9]*)Enum$/.exec(enumName)?.groups?.property;
-  if (!cssPropertyName) return false;
-  const property = cssPropertyName.replace(
-    /[A-Z]/g,
-    (part, index: number) => `${index ? "-" : ""}${part.toLowerCase()}`,
-  );
-  const keywords = cssKeywordsFor(property);
-  if (keywords.size < 2) return false;
-  return members.every(
-    (member) =>
-      keywords.has(String(member.value).toLowerCase()) &&
-      normalized(member.name) === normalized(String(member.value)) &&
-      Boolean(lexer.matchProperty(property, parse(String(member.value), { context: "value" })).matched),
-  );
-}
-
-function isPlatformDomain(domain: string): boolean {
-  return domain === "HtmlTag" || /^Css[A-Z]/.test(domain);
-}
-
-function cssDomain(name: string, value: string): string | undefined {
-  // The property may precede or follow the keyword: positionRelative / absolutePosition.
-  for (const match of name.matchAll(/[A-Z]/g)) {
-    const boundary = match.index;
-    const left = name.slice(0, boundary);
-    const right = name.slice(boundary);
-    const candidates: [string, string][] = [
-      [left, right],
-      [right, left],
-    ];
-    for (const [cssPropertyName, memberName] of candidates) {
-      if (normalized(memberName) !== normalized(value)) continue;
-      const property = cssPropertyName.replace(/[A-Z]/g, (part) => `-${part.toLowerCase()}`).replace(/^-/, "");
-      if (!lexer.getProperty(property) || !cssKeywordsFor(property).has(value.toLowerCase())) continue;
-      if (!lexer.matchProperty(property, parse(value, { context: "value" })).matched) continue;
-      return `Css${cssPropertyName.charAt(0).toUpperCase()}${cssPropertyName.slice(1)}`;
-    }
-  }
-  return undefined;
-}
-
-function inferredDomain(name: string, value: string | number, htmlTags: ReadonlySet<string>): string | undefined {
-  if (typeof value === "string") {
-    const tag = htmlTagPattern.exec(name)?.groups?.member;
-    if (tag && normalized(tag) === normalized(value) && htmlTags.has(value)) return "HtmlTag";
-    const css = cssDomain(name, value);
-    if (css) return css;
-    // A bare named CSS color is a member of the shared <color> keyword domain.
-    if (
-      normalized(name) === normalized(value) &&
-      cssKeywordsFor("color").has(value.toLowerCase()) &&
-      lexer.matchType("color", parse(value, { context: "value" })).matched
-    ) {
-      return "CssColor";
-    }
-    // Default names still identify a property when the value is a proven keyword.
-    const defaultProperty = /^default(?<property>[A-Z][A-Za-z0-9]*)$/.exec(name)?.groups?.property;
-    if (defaultProperty) {
-      const propertyDomain = cssPropertyDomain(
-        defaultProperty.charAt(0).toLowerCase() + defaultProperty.slice(1),
-        value,
-      );
-      if (propertyDomain) return propertyDomain;
-    }
-  }
-
-  const match = enumDomainPattern.exec(name);
-  if (!match) return undefined;
-  const member = match.groups?.member;
-  const domain = match.groups?.domain;
-  if (!member || !domain) return undefined;
-  // A string alternative should describe its member; numeric codes need a single-word member.
-  if (typeof value === "string") {
-    if (normalized(value) !== normalized(member)) return undefined;
-  } else if (!/^[A-Z][a-z0-9]*$/.test(member)) {
-    return undefined;
-  }
-  return domain;
-}
-
-function cssPropertyDomain(property: string, value: string): string | undefined {
-  const cssProperty = property.replace(/[A-Z]/g, (part) => `-${part.toLowerCase()}`).replace(/^-/, "");
-  const keywords = cssKeywordsFor(cssProperty);
-  if (keywords.size < 2 || !keywords.has(value.toLowerCase())) return undefined;
-  if (!lexer.matchProperty(cssProperty, parse(value, { context: "value" })).matched) return undefined;
-  return `Css${property.charAt(0).toUpperCase()}${property.slice(1)}`;
-}
-
-function tsPropertyName(name: ts.PropertyName): string | undefined {
-  return ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : undefined;
-}
-
-function identifierExpression(expression: ts.Expression): ts.Identifier | undefined {
-  let current = expression;
-  while (ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isParenthesizedExpression(current)) {
-    current = current.expression;
-  }
-  return ts.isIdentifier(current) ? current : undefined;
-}
-
-/** Require an actual CSS style context before interpreting generic constant names as keywords. */
-function isCssStyleObject(object: ts.ObjectLiteralExpression): boolean {
-  const parent = object.parent;
-  if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)) {
-    return ts.isIdentifier(parent.parent.name) && parent.parent.name.text === "style";
-  }
-  if (ts.isPropertyAssignment(parent)) return tsPropertyName(parent.name) === "style";
-  if (ts.isVariableDeclaration(parent) && parent.type) {
-    return /(?:^|\.)CSSProperties\b|CSSStyleDeclaration\b/.test(parent.type.getText());
-  }
-  if (ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)) {
-    return /(?:^|\.)CSSProperties\b|CSSStyleDeclaration\b/.test(parent.type.getText());
-  }
-  return false;
-}
-
-export function namedProgramDomains(program: ts.Program, sourceRoot: string): Set<string> {
-  const cached = programDomainsCache.get(program);
-  if (cached) return cached;
-  const groups = new Map<string, { file: string; name: string; value: string | number }[]>();
-  const checker = program.getTypeChecker();
-  const declarations = new Map<ts.Symbol, { file: string; name: string; value: string | number; scope: string }>();
-  function addGroup(
-    scope: string,
-    domain: string,
-    member: { file: string; name: string; value: string | number },
-  ): void {
-    const key = `${scope}:${domain}`;
-    const members = groups.get(key) ?? [];
-    if (!members.some((existing) => existing.file === member.file && existing.name === member.name)) {
-      members.push(member);
-      groups.set(key, members);
-    }
-  }
-  const htmlTags = htmlTagNamesFor(program);
-  const root = sourceRoot + path.sep;
-  for (const source of program.getSourceFiles()) {
-    const file = path.resolve(source.fileName);
-    if (!isProjectSourceFile(source, sourceRoot)) continue;
-    const pieces = file.slice(root.length).split(path.sep);
-    const scope = pieces[0] === "features" && pieces[1] ? pieces.slice(0, 2).join("/") : (pieces[0] ?? "src");
-    for (const statement of source.statements) {
-      if (!ts.isVariableStatement(statement) || statement.declarationList.flags !== ts.NodeFlags.Const) continue;
-      for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
-        const name = declaration.name.text;
-        let init: ts.Expression = declaration.initializer;
-        while (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isSatisfiesExpression(init)) {
-          init = init.expression;
-        }
-        let value: string | number | undefined;
-        if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) value = init.text;
-        else if (ts.isNumericLiteral(init)) value = Number(init.text);
-        if (value === undefined) continue;
-        const symbol = checker.getSymbolAtLocation(declaration.name);
-        if (symbol) declarations.set(symbol, { file, name, value, scope });
-        const domain = inferredDomain(name, value, htmlTags);
-        if (domain) addGroup(scope, domain, { file, name, value });
-      }
-    }
-  }
-  function recordCssUse(identifier: ts.Identifier, property: string): void {
-    const symbol = checker.getSymbolAtLocation(identifier);
-    if (!symbol) return;
-    const original = symbol.flags === ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-    const declaration = declarations.get(original);
-    if (!declaration || typeof declaration.value !== "string") return;
-    const domain = cssPropertyDomain(property, declaration.value);
-    if (domain) addGroup(declaration.scope, domain, declaration);
-  }
-
-  for (const source of program.getSourceFiles()) {
-    if (!isProjectSourceFile(source, sourceRoot)) continue;
-    function visit(node: ts.Node): void {
-      if (ts.isPropertyAssignment(node) && ts.isObjectLiteralExpression(node.parent) && isCssStyleObject(node.parent)) {
-        const name = tsPropertyName(node.name);
-        const identifier = identifierExpression(node.initializer);
-        if (name && identifier) recordCssUse(identifier, name);
-      }
-      if (
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        ts.isPropertyAccessExpression(node.left) &&
-        ts.isPropertyAccessExpression(node.left.expression) &&
-        node.left.expression.name.text === "style"
-      ) {
-        const identifier = identifierExpression(node.right);
-        if (identifier) recordCssUse(identifier, node.left.name.text);
-      }
-      ts.forEachChild(node, visit);
-    }
-    visit(source);
-  }
-
-  const result = new Set<string>();
-  for (const [key, members] of groups) {
-    const platformDomain = isPlatformDomain(key.slice(key.indexOf(":") + 1));
-    if (
-      !platformDomain &&
-      (new Set(members.map((m) => m.name)).size < 2 || new Set(members.map((m) => m.value)).size < 2)
-    ) {
-      continue;
-    }
-    for (const m of members) result.add(`${m.file}:${m.name}`);
-  }
-  for (const member of semanticZodEnumMembers(program, sourceRoot)) result.add(member);
-  programDomainsCache.set(program, result);
-  return result;
-}
-
 export const preferEnumRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
     docs: {
       description:
-        "Require fixed sets of named string/number values to be TypeScript enums, including named Zod enum tuples and discriminated-union discriminator values.",
+        "Require TypeScript enums for explicit fixed-value contracts and complete static call-site alternatives, including named Zod enum tuples and discriminators.",
     },
   },
   create(context) {
@@ -476,10 +176,8 @@ export const preferEnumRule: Rule.RuleModule = {
     const enumTupleUses: { name: ESTree.Identifier; node: Rule.Node }[] = [];
     const discriminatedUnions: CallExpressionNode[] = [];
     const reportedDiscriminants = new Set<ESTree.Literal>();
+    const literalConstants = new Map<string, VariableDeclaratorNode>();
     const services = typedParserServices(context.sourceCode.parserServices);
-    const htmlTags = services ? htmlTagNamesFor(services.program) : new Set<string>();
-    const namedLocals = new Map<string, { node: VariableDeclaratorNode; name: string; value: string | number }[]>();
-    const genericNamedLocals = new Map<string, VariableDeclaratorNode>();
 
     function isTupleDomain(name: ESTree.Identifier): boolean {
       // The typed resolver follows imports and lexical shadowing. The local
@@ -499,25 +197,9 @@ export const preferEnumRule: Rule.RuleModule = {
       VariableDeclarator(node: VariableDeclaratorNode) {
         const { id, init } = node;
         if (id?.type !== "Identifier" || !init) return;
-        const value =
-          init.type === "Literal" && (typeof init.value === "string" || typeof init.value === "number")
-            ? init.value
-            : undefined;
-        const domain = value === undefined ? undefined : inferredDomain(id.name, value, htmlTags);
-        const declaration = node.parent;
-        const owner = declaration?.parent;
-        const moduleConst =
-          declaration?.type === "VariableDeclaration" &&
-          declaration.kind === "const" &&
-          (owner?.type === "Program" || (owner?.type === "ExportNamedDeclaration" && owner.parent.type === "Program"));
-        if (domain && value !== undefined && moduleConst) {
-          const members = namedLocals.get(domain) ?? [];
-          members.push({ node, name: id.name, value });
-          namedLocals.set(domain, members);
-        } else if (value !== undefined && moduleConst) {
-          genericNamedLocals.set(id.name, node);
+        if (init.type === "Literal" && (typeof init.value === "string" || typeof init.value === "number")) {
+          literalConstants.set(id.name, node);
         }
-
         if (init.type === "CallExpression" && isZodCall(init, "object")) {
           objectSchemas.set(id.name, init);
         }
@@ -581,47 +263,27 @@ export const preferEnumRule: Rule.RuleModule = {
         }
       },
       "Program:exit"() {
-        reportMixedEnumRoles(context, sourceRoot);
-        const projectDomains = services ? namedProgramDomains(services.program, sourceRoot) : undefined;
-        const mixedEnumMembers = services ? mixedEnumConstantMembers(services.program, sourceRoot) : undefined;
-        const semanticMembers = services ? semanticZodEnumMembers(services.program, sourceRoot) : undefined;
-        for (const [domain, members] of namedLocals) {
-          const localClosedSet =
-            (isPlatformDomain(domain) && members.length > 0) ||
-            (members.length >= 2 && new Set(members.map((m) => m.value)).size >= 2);
-          for (const member of members) {
-            if (
-              !localClosedSet &&
-              !projectDomains?.has(`${filename}:${member.name}`) &&
-              !mixedEnumMembers?.has(`${filename}:${member.name}`)
-            ) {
-              continue;
-            }
+        // A static contract or an exhaustively known, non-escaping local
+        // call graph can justify enum extraction. Names are not evidence.
+        if (services) {
+          for (const finding of ownedClosedValueSlots(services.program, sourceRoot).get(filename) ?? []) {
             context.report({
-              node: member.node,
-              message: mixedEnumMembers?.has(`${filename}:${member.name}`)
-                ? "A standalone constant used alongside an existing TypeScript enum in one proven domain must become an enum member. See docs/next-codebase-guide/rules/constants-rule.md"
-                : `Related named constants in the ${
-                    domain
-                  } domain must be members of one TypeScript enum. See docs/next-codebase-guide/rules/constants-rule.md`,
+              node: context.sourceCode.ast,
+              loc: { line: finding.line, column: finding.column },
+              message: finding.message,
             });
           }
         }
-
-        for (const [name, node] of genericNamedLocals) {
-          const key = `${filename}:${name}`;
-          if (!projectDomains?.has(key) && !mixedEnumMembers?.has(key)) continue;
-          let message =
-            "A named CSS keyword must use its property-specific enum; different CSS properties must not share one generic constant. See docs/next-codebase-guide/rules/constants-rule.md";
-          if (semanticMembers?.has(key)) {
-            message =
-              "Constants used as alternatives in a Zod enum must be members of one TypeScript enum. See docs/next-codebase-guide/rules/constants-rule.md";
+        if (services) {
+          const members = semanticZodEnumMembers(services.program, sourceRoot);
+          for (const [name, declaration] of literalConstants) {
+            if (!members.has(`${filename}:${name}`)) continue;
+            context.report({
+              node: declaration,
+              message:
+                "Constants used as alternatives in a Zod enum must be members of one TypeScript enum. See docs/next-codebase-guide/rules/constants-rule.md",
+            });
           }
-          if (mixedEnumMembers?.has(key)) {
-            message =
-              "A standalone constant used alongside an existing TypeScript enum in one proven domain must become an enum member. See docs/next-codebase-guide/rules/constants-rule.md";
-          }
-          context.report({ node, message });
         }
 
         const reportedTuples = new Set<string>();

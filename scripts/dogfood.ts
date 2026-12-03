@@ -13,16 +13,17 @@
  * Options:
  *   --preset <name>     pasikaNextjsApp (default) or pasikaApp
  *   --pasika-only       tally only pasika/* rules, skip the framework rules
- *   --rule <name>       tally a single rule (bare name or pasika/<name>)
+ *   --rule <name>       run only one rule (bare name or pasika/<name>)
  *   --findings          print every finding with its file and line
  *   --json              print the full report as JSON
  *
  * The exit code is 0 when the run itself succeeds — the target's problem
  * count is informational (printed as "Exit code would be").
  */
-import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ESLint } from "eslint";
 import { log, logError } from "./utils/logger";
 
@@ -119,7 +120,7 @@ async function main(): Promise<void> {
 
   // Import pasika's built preset from this repo, exactly like a standalone
   // consumer would. A stale build silently lints old rules, so require one.
-  const pasikaRoot = path.resolve(new URL("..", import.meta.url).pathname);
+  const pasikaRoot = fileURLToPath(new URL("..", import.meta.url));
   const distEntry = path.join(pasikaRoot, "dist", "eslint", "pasika", "index.js");
   if (!existsSync(distEntry)) {
     logError(`No built preset at ${distEntry}. Run npm run build first.`);
@@ -134,18 +135,33 @@ async function main(): Promise<void> {
   // eslint config, importing pasika's built preset from this repo.
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), "pasika-dogfood-"));
   const configFile = path.join(tmpDir, "eslint.config.mjs");
-  const configSource = `import { ${flags.preset} } from ${JSON.stringify(`file://${distEntry}`)};
-export default ${flags.preset};\n`;
-  writeFileSync(configFile, configSource);
-
-  const eslint = new ESLint({
-    cwd: targetRoot,
-    overrideConfigFile: configFile,
-    // Never touch the target repo.
-    fix: false,
-    cache: false,
-  });
-  const results = await eslint.lintFiles(["."]);
+  const selectedRule = flags.rule ? `pasika/${flags.rule.replace(/^pasika\//, "")}` : null;
+  const configSource = `import { ${flags.preset} } from ${JSON.stringify(pathToFileURL(distEntry).href)};
+const selectedRule = ${JSON.stringify(selectedRule)};
+export default selectedRule
+  ? ${flags.preset}.map((block) => ({
+      ...block,
+      rules: Object.fromEntries(
+        Object.entries(block.rules ?? {}).map(([id, level]) => [id, id === selectedRule ? level : "off"]),
+      ),
+    }))
+  : ${flags.preset};
+`;
+  const results = await (async () => {
+    try {
+      writeFileSync(configFile, configSource);
+      const eslint = new ESLint({
+        cwd: targetRoot,
+        overrideConfigFile: configFile,
+        // Never touch the target repo.
+        fix: false,
+        cache: false,
+      });
+      return await eslint.lintFiles(["."]);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  })();
 
   const tally = new Map<string, number>();
   const findings: Finding[] = [];

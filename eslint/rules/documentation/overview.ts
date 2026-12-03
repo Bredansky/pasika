@@ -1,6 +1,6 @@
 /**
- * @fileoverview Required documentation overviews must exist, contain at most
- * two sentences, and not link to other documents.
+ * @fileoverview Validate shared Guide, Policy, and Reference overviews.
+ * Rule overviews are owned by rule-document-structure.
  */
 import type { MarkdownRuleDefinition } from "@eslint/markdown";
 import type { Heading, Nodes, Root } from "mdast";
@@ -22,8 +22,7 @@ export const overviewRule: MarkdownRuleDefinition = {
   meta: {
     type: "problem",
     docs: {
-      description:
-        "Required documentation overviews must exist, contain at most two sentences, and not link to other documents.",
+      description: "Validate Guide, Policy, and Reference overviews; Rule overviews have one structural owner.",
       recommended: true,
     },
   },
@@ -31,7 +30,7 @@ export const overviewRule: MarkdownRuleDefinition = {
     return {
       root(node: Root) {
         const filename = getFilename(context);
-        if (!filename.endsWith(".md")) return;
+        if (!filename.endsWith(".md") || filename.endsWith("-rule.md")) return;
 
         let titleLine = 0;
         for (const child of node.children) {
