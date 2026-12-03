@@ -560,8 +560,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum.",
-      "hash": "b16ab43bbc",
+      "text": "Two complete TypeScript enums with identical member names and values declared in the same lexical scope MUST reuse one canonical enum; independent scopes or modules do not require reuse.",
+      "hash": "f4d8dfe224",
       "ref": "pasika/constant-enum-reuse"
     },
     {
@@ -572,8 +572,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition.",
-      "hash": "0c0485e5f7",
+      "text": "Identical string values declared within one `const` declaration list MUST reuse one canonical definition; separate declarations may represent independent values.",
+      "hash": "66dfa53941",
       "ref": "pasika/constant-enum-reuse"
     },
     {

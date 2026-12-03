@@ -37,6 +37,26 @@ const repeatedMember = file("features/beta/raw-const.ts", 'const rawPending = "p
 const repeatedMemberConst = file("features/gamma/raw-const.ts", 'const rawPendingAgain = "pending";');
 const color = file("features/alpha/color.ts", 'const baseColor = "#0f0915";');
 const duplicateColor = file("features/beta/color.ts", 'const redundantColor = "hsl(270 40% 6%)";');
+const sameScope = file(
+  "features/alpha/same-scope.ts",
+  'const firstToken = "local-value", secondToken = "local-value";',
+);
+const sameScopeColor = file(
+  "features/alpha/same-scope-color.ts",
+  'const ink = "#0f0915", matchingInk = "hsl(270 40% 6%)";',
+);
+const separateStatements = file(
+  "features/alpha/separate-statements.ts",
+  'const localLabel = "36 inches"; const independentLabel = "36 inches";',
+);
+const sameFileDuplicateEnums = file(
+  "features/alpha/same-file-enums.ts",
+  'enum FirstEnum { Alpha = "alpha-same", Beta = "beta-same" } enum SecondEnum { Beta = "beta-same", Alpha = "alpha-same" }',
+);
+const separateScopes = file(
+  "features/alpha/separate-scopes.ts",
+  'function first() { const localOne = "scope-value"; return localOne; } function second() { const localTwo = "scope-value"; return localTwo; }',
+);
 const numerics = file("features/alpha/numeric.ts", "const left = 2; const right = 2;");
 const numericEnum = file("features/alpha/steps.ts", "enum Steps { Start, Middle, End = 5 }");
 const numericEnumCopy = file("features/beta/steps-copy.ts", "enum Different { End = 5, Start = 0, Middle = 1 }");
@@ -44,24 +64,33 @@ const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
 
-void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition.", () => {
+void describe("Identical string values declared within one `const` declaration list MUST reuse one canonical definition; separate declarations may represent independent values.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
-    valid: [original, repeatedMember, color, numerics, frameworkA, frameworkB, unrelated],
+    valid: [
+      original,
+      duplicate,
+      repeatedMember,
+      repeatedMemberConst,
+      color,
+      duplicateColor,
+      separateStatements,
+      separateScopes,
+      numerics,
+      frameworkA,
+      frameworkB,
+      unrelated,
+    ],
     invalid: [
-      { ...duplicate, errors: [{ message: /Constant differentName duplicates original/ }] },
-      { ...repeatedMemberConst, errors: [{ message: /Constant rawPendingAgain duplicates rawPending/ }] },
-      { ...duplicateColor, errors: [{ message: /Constant redundantColor duplicates baseColor/ }] },
+      { ...sameScope, errors: [{ message: /Constant secondToken duplicates firstToken/ }] },
+      { ...sameScopeColor, errors: [{ message: /Constant matchingInk duplicates ink/ }] },
     ],
   });
 });
 
-void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum.", () => {
+void describe("Two complete TypeScript enums with identical member names and values declared in the same lexical scope MUST reuse one canonical enum; independent scopes or modules do not require reuse.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum],
-    invalid: [
-      { ...duplicateEnum, errors: [{ message: /Enum TotallyDifferentName is identical to PaymentStatus/ }] },
-      { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
-    ],
+    valid: [valueEnum, subset, partial, numericEnum, duplicateEnum, numericEnumCopy],
+    invalid: [{ ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] }],
   });
 });
 
