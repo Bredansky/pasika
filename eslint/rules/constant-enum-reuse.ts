@@ -1,10 +1,10 @@
 /**
  * ESLint rule: pasika/constant-enum-reuse
  *
- * Value identity is mechanical: names, file ownership, and inferred semantic
- * domains never change whether two string constants are duplicates. Distinct
- * enums may share individual member values, but identical complete enums
- * cannot be declared twice.
+ * Equal values alone do not prove reusable identity across declarations.
+ * String constants in the same const declaration list may share a value;
+ * independent statements remain separate. Identical enum shapes are only
+ * duplicates when declared in the same lexical scope.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -27,6 +27,7 @@ interface Definition {
   kind: "const" | "member";
   enumName?: string;
   frameworkOwned: boolean;
+  declarationStart?: number;
 }
 
 interface EnumDefinition {
@@ -35,6 +36,7 @@ interface EnumDefinition {
   column: number;
   name: string;
   members: readonly { name: string; value: string }[];
+  scopeStart: number;
 }
 
 interface Finding {
@@ -119,6 +121,15 @@ function sourceLocation(source: ts.SourceFile, node: ts.Node): Pick<Definition, 
   return { line: loc.line + 1, column: loc.character };
 }
 
+/** The nearest lexical block is where a declaration can share a local constant. */
+function lexicalScopeStart(node: ts.Node, source: ts.SourceFile): number {
+  let current = node.parent;
+  while (!ts.isSourceFile(current) && !ts.isBlock(current) && !ts.isModuleBlock(current) && !ts.isCaseBlock(current)) {
+    current = current.parent;
+  }
+  return current.getStart(source);
+}
+
 /** Compiler-owned metadata exports must be redeclared by Next.js in each route. */
 function isFrameworkOwnedMetadata(file: string, name: string): boolean {
   return (
@@ -170,7 +181,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
       }
       if (complete) {
         const { line, column } = sourceLocation(source, node.name);
-        enums.push({ file, line, column, name: node.name.text, members });
+        enums.push({ file, line, column, name: node.name.text, members, scopeStart: lexicalScopeStart(node, source) });
       }
       // Never traverse enum initializers as constant definitions.
       return;
@@ -192,6 +203,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
           value: normalizedString(raw),
           kind: "const",
           frameworkOwned: isFrameworkOwnedMetadata(file, node.name.text),
+          declarationStart: node.parent.getStart(source),
         });
       }
     }
@@ -199,14 +211,6 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
   }
   visit(source);
   return { definitions, enums };
-}
-
-function preferCanonical(left: Definition, right: Definition): number {
-  const score = (value: Definition): number =>
-    (value.frameworkOwned ? 100 : 0) +
-    (/[\\/]constants[\\/]/u.test(value.file) ? -10 : 0) +
-    (/\.(?:test|spec)\.[jt]sx?$/u.test(value.file) ? 10 : 0);
-  return score(left) - score(right) || left.file.localeCompare(right.file) || left.line - right.line;
 }
 
 function add(findings: Map<string, Finding[]>, item: Finding & { file: string }): void {
@@ -252,10 +256,15 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     }
   }
 
-  // Different enums are independent unless their COMPLETE member-name/value sets match.
+  // Independently declared enums may describe unrelated concepts even when
+  // their complete shapes match. Compare enums only inside one lexical scope.
   const byShape = new Map<string, EnumDefinition[]>();
   for (const item of enums) {
-    const shape = JSON.stringify([...item.members].sort((a, b) => a.name.localeCompare(b.name)));
+    const shape = JSON.stringify([
+      item.file,
+      item.scopeStart,
+      [...item.members].sort((a, b) => a.name.localeCompare(b.name)),
+    ]);
     const peers = byShape.get(shape) ?? [];
     peers.push(item);
     byShape.set(shape, peers);
@@ -274,26 +283,28 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     }
   }
 
-  // A plain const is not required to reuse an enum member with the same
-  // runtime string: enum membership expresses a separate typed domain.
+  // A const declaration list is a single local group. Equal strings in
+  // separate const statements are independent, even within one block.
+  // A plain const also never has to reuse an enum member.
   const stringConstants = new Map<string, Definition[]>();
   for (const item of definitions) {
     if (item.kind !== "const") continue;
-    const peers = stringConstants.get(item.value) ?? [];
+    const key = JSON.stringify([item.file, item.declarationStart, item.value]);
+    const peers = stringConstants.get(key) ?? [];
     peers.push(item);
-    stringConstants.set(item.value, peers);
+    stringConstants.set(key, peers);
   }
   for (const raw of stringConstants.values()) {
     const peers = raw.filter((item) => !item.frameworkOwned);
     if (peers.length < 2) continue;
-    peers.sort(preferCanonical);
+    peers.sort((a, b) => a.line - b.line || a.column - b.column);
     const canonical = peers[0];
     if (!canonical) continue;
     for (const duplicate of peers.slice(1)) {
       const relative = path.relative(root, canonical.file).replaceAll(path.sep, "/");
       add(findings, {
         ...duplicate,
-        message: `Constant ${duplicate.name} duplicates ${canonical.name} in src/${relative} (same string value). Reuse the existing constant. ${DOC}`,
+        message: `Constant ${duplicate.name} duplicates ${canonical.name} in src/${relative} (same string value in one const declaration). Reuse the existing constant. ${DOC}`,
       });
     }
   }
@@ -305,7 +316,7 @@ export const constantEnumReuseRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description: "Deduplicate string constants by value and reject identical enums without semantic-name guesses.",
+      description: "Deduplicate strings in one const declaration and identical enum shapes in one lexical scope.",
     },
   },
   create(context) {
