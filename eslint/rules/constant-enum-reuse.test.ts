@@ -34,6 +34,7 @@ const invalidMembers = file(
   'enum DuplicateMembers { First = "repeated-member-value", Second = "repeated-member-value" }',
 );
 const repeatedMember = file("features/beta/raw-const.ts", 'const rawPending = "pending";');
+const repeatedMemberConst = file("features/gamma/raw-const.ts", 'const rawPendingAgain = "pending";');
 const color = file("features/alpha/color.ts", 'const baseColor = "#0f0915";');
 const duplicateColor = file("features/beta/color.ts", 'const redundantColor = "hsl(270 40% 6%)";');
 const numerics = file("features/alpha/numeric.ts", "const left = 2; const right = 2;");
@@ -43,12 +44,12 @@ const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
 
-void describe("Identical string values declared as `const` MUST reuse one canonical definition project-wide, including matching enum members; numbers only require reuse when their typed contract proves identity.", () => {
+void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition project-wide; numbers only require reuse when their typed contract proves identity.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
-    valid: [original, color, numerics, frameworkA, frameworkB, unrelated],
+    valid: [original, repeatedMember, color, numerics, frameworkA, frameworkB, unrelated],
     invalid: [
       { ...duplicate, errors: [{ message: /Constant differentName duplicates original/ }] },
-      { ...repeatedMember, errors: [{ message: /Constant rawPending duplicates PaymentStatus.Pending/ }] },
+      { ...repeatedMemberConst, errors: [{ message: /Constant rawPendingAgain duplicates rawPending/ }] },
       { ...duplicateColor, errors: [{ message: /Constant redundantColor duplicates baseColor/ }] },
     ],
   });

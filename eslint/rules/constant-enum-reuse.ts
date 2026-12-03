@@ -274,31 +274,17 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     }
   }
 
-  const enumValues = new Map<string, Definition[]>();
+  // A plain const is not required to reuse an enum member with the same
+  // runtime string: enum membership expresses a separate typed domain.
   const stringConstants = new Map<string, Definition[]>();
   for (const item of definitions) {
-    const target = item.kind === "member" ? enumValues : stringConstants;
-    // Enum numeric identities are separate; globally deduplicate only strings.
-    if (item.kind === "member" && !item.value.startsWith("string:") && !item.value.startsWith("color:")) continue;
-    const peers = target.get(item.value) ?? [];
+    if (item.kind !== "const") continue;
+    const peers = stringConstants.get(item.value) ?? [];
     peers.push(item);
-    target.set(item.value, peers);
+    stringConstants.set(item.value, peers);
   }
-  for (const [value, raw] of stringConstants) {
+  for (const raw of stringConstants.values()) {
     const peers = raw.filter((item) => !item.frameworkOwned);
-    const candidates = enumValues.get(value) ?? [];
-    if (candidates.length) {
-      const candidate = candidates.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)[0];
-      if (!candidate) continue;
-      for (const item of peers) {
-        const relative = path.relative(root, candidate.file).replaceAll(path.sep, "/");
-        add(findings, {
-          ...item,
-          message: `Constant ${item.name} duplicates ${String(candidate.enumName)}.${candidate.name} in src/${relative}. Reuse the enum member. ${DOC}`,
-        });
-      }
-      continue;
-    }
     if (peers.length < 2) continue;
     peers.sort(preferCanonical);
     const canonical = peers[0];
