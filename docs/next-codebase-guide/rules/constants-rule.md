@@ -16,7 +16,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
 - A constant with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
-- A constants module with separable exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules without duplicating a canonical definition.
+- A constants module containing values from distinct semantic domains MUST be split into separate, domain-specific modules.
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 

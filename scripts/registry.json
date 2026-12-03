@@ -620,8 +620,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A constants module with separable exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules without duplicating a canonical definition.",
-      "hash": "4653626868",
+      "text": "A constants module containing values from distinct semantic domains MUST be split into separate, domain-specific modules.",
+      "hash": "1a7ff424fc",
       "ref": "pasika/no-catch-all-constants"
     },
     {

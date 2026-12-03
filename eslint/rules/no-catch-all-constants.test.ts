@@ -53,7 +53,7 @@ function lint(files: Record<string, string>, entry: string, rule = noCatchAllCon
   }
 }
 
-void describe("A constants module with separable exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules without duplicating a canonical definition.", () => {
+void describe("A constants module containing values from distinct semantic domains MUST be split into separate, domain-specific modules.", () => {
   it("detects separable mixed domains in an index, even with identical prefixes", () => {
     const messages = lint(
       {
