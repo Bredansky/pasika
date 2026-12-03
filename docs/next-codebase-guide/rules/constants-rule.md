@@ -6,7 +6,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A one-member TypeScript enum MUST be replaced with a named `const`.
 - A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.
-- Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.
+- Two complete TypeScript enums with the same declared name and identical member names and values MUST reuse one canonical enum throughout the project. Enums from independently named semantic domains MAY have identical member sets; matching values alone do not prove shared identity.
 - Different members of one TypeScript enum MAY share the same runtime value.
 - Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project, except for independently authored test fixtures or values whose consumers prove distinct semantic roles (such as separate CSS properties or table columns).
 - A string `const` whose name and value uniquely match an enum member (ignoring case in the name) MUST reuse that enum member throughout the project.

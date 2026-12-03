@@ -26,6 +26,10 @@ const subset = file(
 );
 const duplicateEnum = file(
   "features/beta/payment-copy.ts",
+  'export enum PaymentStatus { Failed = "failed", Pending = "pending", Completed = "completed" }',
+);
+const independentSameShape = file(
+  "features/beta/independent-enum.ts",
   'export enum TotallyDifferentName { Failed = "failed", Pending = "pending", Completed = "completed" }',
 );
 const partial = file("features/beta/partial.ts", 'enum Partial { Pending = "pending", Refunded = "refunded" }');
@@ -166,14 +170,10 @@ void describe("A string `const` whose name and value uniquely match an enum memb
   });
 });
 
-void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.", () => {
+void describe("Two complete TypeScript enums with the same declared name and identical member names and values MUST reuse one canonical enum throughout the project. Enums from independently named semantic domains MAY have identical member sets; matching values alone do not prove shared identity.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum],
-    invalid: [
-      { ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] },
-      { ...duplicateEnum, errors: [{ message: /Enum TotallyDifferentName is identical to PaymentStatus/ }] },
-      { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
-    ],
+    valid: [valueEnum, subset, partial, numericEnum, independentSameShape, sameFileDuplicateEnums, numericEnumCopy],
+    invalid: [{ ...duplicateEnum, errors: [{ message: /Enum PaymentStatus is identical to PaymentStatus/ }] }],
   });
 });
 
