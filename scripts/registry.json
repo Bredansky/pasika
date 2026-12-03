@@ -566,12 +566,6 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Different members of one TypeScript enum MAY share the same runtime value.",
-      "hash": "32696a94f9",
-      "ref": "pasika/constant-enum-reuse"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project, except for independently authored test fixtures or values whose consumers prove distinct semantic roles (such as separate CSS properties or table columns).",
       "hash": "aa0e3b466a",
       "ref": "pasika/constant-enum-reuse"

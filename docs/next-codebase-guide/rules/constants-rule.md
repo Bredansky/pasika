@@ -7,7 +7,6 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - A one-member TypeScript enum MUST be replaced with a named `const`.
 - A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.
 - Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.
-- Different members of one TypeScript enum MAY share the same runtime value.
 - Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project, except for independently authored test fixtures or values whose consumers prove distinct semantic roles (such as separate CSS properties or table columns).
 - A string `const` whose name and value uniquely match an enum member (ignoring case in the name) MUST reuse that enum member throughout the project.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.

@@ -182,7 +182,7 @@ void describe("Two complete TypeScript enums with identical member names and val
   });
 });
 
-void describe("Different members of one TypeScript enum MAY share the same runtime value.", () => {
+void describe("enum member aliases", () => {
   ruleTester.run("constant-enum-reuse: member aliases", constantEnumReuseRule, {
     valid: [valueEnum, equalValueMembers],
     invalid: [],
