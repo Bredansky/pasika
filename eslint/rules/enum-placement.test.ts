@@ -15,7 +15,6 @@ const file = (name: string, code: string): { filename: string; code: string } =>
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 const SHARED = `An enum imported independently of its component must live in constants/ at its CCF; keep component-owned enums beside their component. ${DOC}`;
-const SINGLE = `A single named string or number value must be a const, not a one-member enum. ${DOC}`;
 
 file(
   "features/billing/invoice.ts",
@@ -49,6 +48,13 @@ void describe("A constant or enum MUST remain in its declaring file while it is 
         "features/billing/constants/order-status.ts",
         'export enum OrderStatus { Draft = "draft", Ready = "ready" }',
       ),
+      file("features/billing/one-const.ts", 'const publishRoute = "/api/publish"; export const send = publishRoute;'),
+      file("features/billing/numeric-const.ts", "const width = 360; export const dimension = width;"),
+      file("features/billing/utils/one-value.ts", 'enum SingleRoute { Publish = "/api/publish" }'),
+      file("features/billing/constants/one-value.ts", "export enum SingleNumber { Width = 360 }"),
+      file("features/billing/constants/unrelated-css.ts", 'export enum CssPositionEnum { Arbitrary = "whatever" }'),
+      file("features/billing/constants/non-keyword-color.ts", 'export enum CssColorEnum { Custom = "#aabbcc" }'),
+      file("features/billing/constants/misnamed-css-color.ts", 'export enum CssColorEnum { Opaque = "transparent" }'),
     ],
     invalid: [
       {
@@ -61,43 +67,6 @@ void describe("A constant or enum MUST remain in its declaring file while it is 
       {
         ...file("features/billing/view-mode.ts", 'export const enum ViewMode { Grid = "grid", List = "list" }'),
         errors: [{ message: SHARED }],
-      },
-    ],
-  });
-});
-
-void describe("A one-member TypeScript enum MUST be replaced with a named `const`.", () => {
-  ruleTester.run("enum-placement", enumPlacementRule, {
-    valid: [
-      file("features/billing/one-const.ts", 'const publishRoute = "/api/publish"; export const send = publishRoute;'),
-      file("features/billing/numeric-const.ts", "const width = 360; export const dimension = width;"),
-    ],
-    invalid: [
-      {
-        ...file("features/billing/utils/one-value.ts", 'enum SingleRoute { Publish = "/api/publish" }'),
-        errors: [{ message: SINGLE }],
-      },
-      {
-        ...file("features/billing/constants/one-value.ts", "export enum SingleNumber { Width = 360 }"),
-        errors: [{ message: SINGLE }],
-      },
-      {
-        ...file(
-          "features/billing/constants/unrelated-css.ts",
-          'export enum CssPositionEnum { Arbitrary = "whatever" }',
-        ),
-        errors: [{ message: SINGLE }],
-      },
-      {
-        ...file("features/billing/constants/non-keyword-color.ts", 'export enum CssColorEnum { Custom = "#aabbcc" }'),
-        errors: [{ message: SINGLE }],
-      },
-      {
-        ...file(
-          "features/billing/constants/misnamed-css-color.ts",
-          'export enum CssColorEnum { Opaque = "transparent" }',
-        ),
-        errors: [{ message: SINGLE }],
       },
     ],
   });

@@ -47,6 +47,20 @@ const equalValueMembers = file(
 );
 const repeatedMember = file("features/beta/raw-const.ts", 'const rawPending = "pending";');
 const repeatedMemberConst = file("features/gamma/raw-const.ts", 'const rawPendingAgain = "pending";');
+const singleMemberEnum = file("features/alpha/single-enum.ts", 'enum SingleStatus { Only = "one-enum-value" }');
+const distinctSingleMemberEnum = file(
+  "features/beta/single-distinct.ts",
+  'enum OtherStatus { Other = "one-enum-value" }',
+);
+const duplicateSingleMemberEnum = file(
+  "features/beta/single-enum-copy.ts",
+  'enum RenamedStatus { Only = "one-enum-value" }',
+);
+const singleMemberConst = file("features/gamma/single-enum-const.ts", 'const totallyDifferentName = "one-enum-value";');
+const testFixtureUsingEnumValue = file(
+  "features/tests/single-enum-value.test.ts",
+  'const testOnlyValue = "one-enum-value";',
+);
 const color = file("features/alpha/color.ts", 'const baseColor = "#0f0915";');
 const duplicateColor = file("features/beta/color.ts", 'const redundantColor = "hsl(270 40% 6%)";');
 const sameScope = file(
@@ -135,10 +149,8 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
     valid: [
       original,
-      repeatedMember,
       color,
       separateEnumDomains,
-      equalEnumValueUnrelatedConst,
       globalEnum,
       importedCssConsumer,
       fixtureInFirstTest,
@@ -156,10 +168,15 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
       { ...unrelatedRuntimeFixture, errors: [{ message: /Constant runtimeValue duplicates firstFixture/ }] },
       { ...duplicateWithinTest, errors: [{ message: /Constant secondFixture duplicates firstFixture/ }] },
       { ...duplicate, errors: [{ message: /Constant differentName duplicates original/ }] },
-      { ...repeatedMemberConst, errors: [{ message: /Constant rawPendingAgain duplicates rawPending/ }] },
       { ...duplicateColor, errors: [{ message: /Constant redundantColor duplicates baseColor/ }] },
       { ...separateScopes, errors: [{ message: /Constant localTwo duplicates localOne/ }] },
-      { ...separateStatements, errors: [{ message: /Reuse siteHomePath/ }] },
+      {
+        ...separateStatements,
+        errors: [
+          { message: /Constant siteHomePath duplicates enum member value/ },
+          { message: /Constant anotherPath duplicates enum member value/ },
+        ],
+      },
       { ...sameCssRole, errors: [{ message: /Reuse overflowClipFirst/ }] },
       { ...sameTableColumn, errors: [{ message: /Reuse firstColumnValue/ }] },
       { ...sameScopeColor, errors: [{ message: /Constant matchingInk duplicates ink/ }] },
@@ -167,26 +184,32 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
   });
 });
 
-void describe("A string `const` whose name and value uniquely match an enum member (ignoring case in the name) MUST reuse that enum member throughout the project.", () => {
+void describe("A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.", () => {
   ruleTester.run("constant-enum-reuse: enum member reuse", constantEnumReuseRule, {
-    valid: [separateEnumDomains, equalEnumValueUnrelatedConst],
+    valid: [separateEnumDomains, distinctSingleMemberEnum],
     invalid: [
-      { ...globalEnumMemberConst, errors: [{ message: /Reuse SharedRoute.Landing/ }] },
-      { ...sameScopeEnumMember, errors: [{ message: /Reuse Path.home/ }] },
-      { ...enumMemberDifferentCase, errors: [{ message: /Reuse Path.Home/ }] },
+      { ...globalEnumMemberConst, errors: [{ message: /Constant landing duplicates enum member value/ }] },
+      { ...sameScopeEnumMember, errors: [{ message: /Constant home duplicates enum member value/ }] },
+      { ...enumMemberDifferentCase, errors: [{ message: /Constant home duplicates enum member value/ }] },
+      { ...equalEnumValueUnrelatedConst, errors: [{ message: /Constant separator duplicates enum member value/ }] },
+      { ...repeatedMember, errors: [{ message: /Constant rawPending duplicates enum member value/ }] },
+      { ...repeatedMemberConst, errors: [{ message: /Constant rawPendingAgain duplicates enum member value/ }] },
+      { ...singleMemberConst, errors: [{ message: /Constant totallyDifferentName duplicates enum member value/ }] },
+      { ...testFixtureUsingEnumValue, errors: [{ message: /Constant testOnlyValue duplicates enum member value/ }] },
     ],
   });
 });
 
 void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum],
+    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum, singleMemberEnum, distinctSingleMemberEnum],
     invalid: [
       { ...duplicateEnum, errors: [{ message: /Enum PaymentStatus is identical to PaymentStatus/ }] },
       { ...independentSameShape, errors: [{ message: /Enum TotallyDifferentName is identical to PaymentStatus/ }] },
       { ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] },
       { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
       { ...testEnum, errors: [{ message: /Enum TestDirection is identical to OtherTestDirection/ }] },
+      { ...duplicateSingleMemberEnum, errors: [{ message: /Enum RenamedStatus is identical to SingleStatus/ }] },
     ],
   });
 });

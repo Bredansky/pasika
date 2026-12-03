@@ -3,7 +3,7 @@
  *
  * String constants reuse canonical declarations across project-owned files
  * and scopes without semantic-domain or test-fixture exemptions.
- * Matching enum members also supersede duplicate const declarations.
+ * Enum member values supersede string const declarations regardless of names.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -139,7 +139,7 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
   function visit(node: ts.Node): void {
     if (ts.isEnumDeclaration(node)) {
       const members: { name: string; value: string }[] = [];
-      let complete = node.members.length >= 2;
+      let complete = node.members.length >= 1;
       let nextNumericValue: number | undefined = 0;
       for (const member of node.members) {
         const name = member.name.getText(source);
@@ -258,25 +258,23 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
     if (peers.length === 0) continue;
     const unanchored: Definition[] = [];
     for (const item of peers) {
-      // A matching member name and value can establish identity across files.
-      // Prefer a member in the declaring file; ambiguous cross-file matches
-      // never force reuse between unrelated enum domains.
-      const members = enumMembers.filter(
-        (member) => member.value === item.value && member.name.toLowerCase() === item.name.toLowerCase(),
-      );
-      const localMembers = members.filter((member) => member.file === item.file);
-      let member: Definition | undefined;
-      if (localMembers.length === 1) member = localMembers[0];
-      else if (members.length === 1) member = members[0];
-      if (!member) {
+      const members = enumMembers.filter((member) => member.value === item.value);
+      if (members.length === 0) {
         unanchored.push(item);
         continue;
       }
+      // A single string value can belong to multiple enums. Prefer a local
+      // example for the diagnostic, without treating any enum as authoritative.
+      const choices = members.filter((member) => member.file === item.file);
+      const candidates = choices.length > 0 ? choices : members;
+      candidates.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
+      const member = candidates[0];
+      if (!member) continue;
       const reference = `${String(member.enumName)}.${member.name}`;
       const relative = path.relative(root, member.file).replaceAll(path.sep, "/");
       add(findings, {
         ...item,
-        message: `Constant ${item.name} duplicates ${reference} in src/${relative}. Reuse ${reference}. ${DOC}`,
+        message: `Constant ${item.name} duplicates enum member value (e.g. ${reference} in src/${relative}). Reuse an enum member instead. ${DOC}`,
       });
     }
     if (unanchored.length < 2) continue;
@@ -299,7 +297,7 @@ export const constantEnumReuseRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description: "Reuse identical string constants and matching enum members across project-owned files.",
+      description: "Reuse identical string constants and reject any string const that duplicates an enum member value.",
     },
   },
   create(context) {

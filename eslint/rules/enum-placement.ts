@@ -3,8 +3,7 @@
  *
  * An enum stays in its component file while every external consumer also
  * imports that component. Independently imported enums belong in constants/,
- * except configuration-owned enums, which stay in config/<name>/;
- * one-member enums are constants, not independently inferred domains.
+ * except configuration-owned enums, which stay in config/<name>/.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -19,8 +18,7 @@ export const enumPlacementRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description:
-        "Keep file-local enums local, place shared enums in constants/ except under config/<name>/, and reject one-member enums without guessing domains from names.",
+      description: "Keep file-local enums local and place shared enums in constants/ except under config/<name>/.",
     },
   },
   create(context) {
@@ -36,20 +34,9 @@ export const enumPlacementRule: Rule.RuleModule = {
 
     return {
       TSEnumDeclaration(node: Rule.Node) {
-        const enumBody = "body" in node ? node.body : undefined;
-        const members =
-          enumBody && typeof enumBody === "object" && "members" in enumBody ? enumBody.members : undefined;
         const enumId = "id" in node ? node.id : undefined;
         const enumName = enumId && typeof enumId === "object" && "name" in enumId ? enumId.name : undefined;
-        if (!Array.isArray(members) || typeof enumName !== "string") return;
-        if (members.length === 1) {
-          context.report({
-            node,
-            message:
-              "A single named string or number value must be a const, not a one-member enum. See docs/next-codebase-guide/rules/constants-rule.md",
-          });
-          return;
-        }
+        if (typeof enumName !== "string") return;
         const consumers = index?.symbolConsumers.get(symbolKey(filename, enumName));
         if (inConstantsFolder || inConfigModule || !consumers || consumers.size === 0) return;
         if (component && [...consumers].every((consumer) => componentConsumers?.has(consumer))) return;
