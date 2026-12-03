@@ -49,7 +49,7 @@ afterAll(() => {
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.", () => {
   ruleTester.run("repeated-numeric-value", repeatedNumericValueRule, {
     valid: Object.keys(FIXTURE).map((relative) => ({ code: read(relative), filename: file(relative) })),
     invalid: [],

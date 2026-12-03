@@ -572,9 +572,15 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition; numbers only require reuse when their typed contract proves identity.",
-      "hash": "3ad2043a7f",
-      "ref": "pasika/constant-enum-reuse, pasika/repeated-numeric-value"
+      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition.",
+      "hash": "0c0485e5f7",
+      "ref": "pasika/constant-enum-reuse"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.",
+      "hash": "7a0ae49130",
+      "ref": "pasika/repeated-numeric-value"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",

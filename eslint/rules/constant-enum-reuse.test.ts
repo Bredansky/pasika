@@ -44,7 +44,7 @@ const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
 
-void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition; numbers only require reuse when their typed contract proves identity.", () => {
+void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
     valid: [original, repeatedMember, color, numerics, frameworkA, frameworkB, unrelated],
     invalid: [
