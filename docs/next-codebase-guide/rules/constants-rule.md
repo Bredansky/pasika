@@ -399,11 +399,10 @@ function multiply(value: number) {
 }
 
 multiply(2);
-const runMultiply = multiply;
-runMultiply(3);
+multiply(3);
 ```
 
-Why: every call can be traced, including calls through the local alias, and uses one of two fixed numeric values. The broad number parameter is unnecessarily permissive.
+Why: every call is known and uses one of two fixed numeric values, so the broad number parameter is unnecessarily permissive.
 
 ## Correct — Known Static Call Values With an Enum
 
@@ -418,8 +417,7 @@ function multiply(value: Multiplier) {
 }
 
 multiply(Multiplier.Two);
-const runMultiply = multiply;
-runMultiply(Multiplier.Three);
+multiply(Multiplier.Three);
 ```
 
-Why: the parameter uses one enum for the two statically proven alternatives, including calls through a local alias.
+Why: the parameter uses one enum for the two statically proven alternatives, without introducing a redundant function alias.
