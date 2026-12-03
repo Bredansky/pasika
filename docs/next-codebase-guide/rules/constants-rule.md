@@ -47,25 +47,54 @@ const dimensions = { width: previewWidth };
 
 Why: each runtime value has one named definition that consumers reuse directly.
 
-## Incorrect — Repeating a String Constant
+## Incorrect — Defining the Same Storage Key Twice
 
 ```ts
-const siteHomePath = "/";
-const anotherPath = "/";
+// src/features/drafts/load-draft.ts
+const draftStorageKey = "draft-autosave";
+
+export function loadDraft() {
+  return localStorage.getItem(draftStorageKey);
+}
 ```
-
-Why: the same runtime value should reuse one canonical definition even across separate modules. Reuse `siteHomePath` at each consumer rather than declaring `anotherPath`; a redundant alias such as `const anotherPath = siteHomePath` is also forbidden.
-
-## Correct — Reuse One Constant Directly
 
 ```ts
-const siteHomePath = "/";
+// src/features/drafts/clear-draft.ts
+const autosaveKey = "draft-autosave";
 
-const openGraph = { url: siteHomePath };
-const navigation = { href: siteHomePath };
+export function clearDraft() {
+  localStorage.removeItem(autosaveKey);
+}
 ```
 
-Why: both consumers use the original definition directly, without introducing a redundant alias.
+Why: loading and clearing the same saved draft rely on two duplicate definitions; changing one key without the other breaks the workflow.
+
+## Correct — Share One Storage Key Across Files
+
+```ts
+// src/features/drafts/constants/index.ts
+export const draftAutosaveKey = "draft-autosave";
+```
+
+```ts
+// src/features/drafts/load-draft.ts
+import { draftAutosaveKey } from "./constants";
+
+export function loadDraft() {
+  return localStorage.getItem(draftAutosaveKey);
+}
+```
+
+```ts
+// src/features/drafts/clear-draft.ts
+import { draftAutosaveKey } from "./constants";
+
+export function clearDraft() {
+  localStorage.removeItem(draftAutosaveKey);
+}
+```
+
+Why: both operations import the same key, so changing its definition updates loading and clearing together.
 
 ## Incorrect — Duplicating a Single-Member Enum Value
 
