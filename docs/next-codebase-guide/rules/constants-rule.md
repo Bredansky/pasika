@@ -6,10 +6,10 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A one-member TypeScript enum MUST be replaced with a named `const`.
 - A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.
-- Two complete TypeScript enums with identical member names and values declared in the same lexical scope MUST reuse one canonical enum; independent scopes or modules do not require reuse.
-- Different members of one TypeScript enum MAY share the same runtime value; equality alone does not establish identity between independent enums.
-- Identical string values declared as `const` in the same lexical scope MUST reuse one canonical `const` definition, including across separate declarations, unless their consumers prove distinct semantic roles (such as separate CSS properties or table columns); unrelated scopes and files do not require reuse.
-- A string `const` whose name matches an enum member ignoring case and whose value matches within the same lexical scope MUST reuse that enum member; another enum with an equal value alone does not establish reusable identity.
+- Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.
+- Different members of one TypeScript enum MAY share the same runtime value.
+- Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project, except for independently authored test fixtures or values whose consumers prove distinct semantic roles (such as separate CSS properties or table columns).
+- A string `const` whose name and value uniquely match an enum member (ignoring case in the name) MUST reuse that enum member throughout the project.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
@@ -78,14 +78,14 @@ const dimensions = { width: previewWidth, height: previewHeight };
 
 Why: runtime data has named definitions, while the styling literals remain directly in JSX, `cn()`, and CVA.
 
-## Incorrect — Repeating a String Constant in One Scope
+## Incorrect — Repeating a String Constant
 
 ```ts
 const siteHomePath = "/";
 const anotherPath = "/";
 ```
 
-Why: these declarations in the same lexical scope duplicate the same value. Reuse `siteHomePath` at each consumer rather than declaring `anotherPath`; a redundant alias such as `const anotherPath = siteHomePath` is also forbidden.
+Why: the same runtime value should reuse one canonical definition even across separate modules. Reuse `siteHomePath` at each consumer rather than declaring `anotherPath`; a redundant alias such as `const anotherPath = siteHomePath` is also forbidden.
 
 ## Correct — Reuse One Constant Directly
 
@@ -109,7 +109,7 @@ enum Path {
 const home = "/";
 ```
 
-Why: `home` has the same identifier and value as `Path.home` in the same scope. Consumers should use `Path.home` directly.
+Why: `home` has the same identifier and value as `Path.home`, regardless of where either is declared. Consumers should use `Path.home` directly.
 
 ## Correct — Independent Enum Domains May Share a Value
 

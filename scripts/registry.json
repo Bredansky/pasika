@@ -560,26 +560,26 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Two complete TypeScript enums with identical member names and values declared in the same lexical scope MUST reuse one canonical enum; independent scopes or modules do not require reuse.",
-      "hash": "f4d8dfe224",
+      "text": "Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.",
+      "hash": "408b8a2cf9",
       "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Different members of one TypeScript enum MAY share the same runtime value; equality alone does not establish identity between independent enums.",
-      "hash": "14113510bf",
+      "text": "Different members of one TypeScript enum MAY share the same runtime value.",
+      "hash": "32696a94f9",
       "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Identical string values declared as `const` in the same lexical scope MUST reuse one canonical `const` definition, including across separate declarations, unless their consumers prove distinct semantic roles (such as separate CSS properties or table columns); unrelated scopes and files do not require reuse.",
-      "hash": "71ec7606dc",
+      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project, except for independently authored test fixtures or values whose consumers prove distinct semantic roles (such as separate CSS properties or table columns).",
+      "hash": "aa0e3b466a",
       "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A string `const` whose name matches an enum member ignoring case and whose value matches within the same lexical scope MUST reuse that enum member; another enum with an equal value alone does not establish reusable identity.",
-      "hash": "b8924d8fc6",
+      "text": "A string `const` whose name and value uniquely match an enum member (ignoring case in the name) MUST reuse that enum member throughout the project.",
+      "hash": "c8e0c48c5c",
       "ref": "pasika/constant-enum-reuse"
     },
     {
