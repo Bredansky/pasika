@@ -170,7 +170,7 @@ void describe("A string `const` whose name and value uniquely match an enum memb
   });
 });
 
-void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project, even when their declared names or semantic purposes differ.", () => {
+void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
     valid: [valueEnum, subset, partial, numericEnum],
     invalid: [
