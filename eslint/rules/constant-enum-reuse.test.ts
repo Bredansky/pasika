@@ -54,7 +54,7 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
   });
 });
 
-void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum; strict subsets and partial overlaps MAY remain independent.", () => {
+void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
     valid: [valueEnum, subset, partial, numericEnum],
     invalid: [

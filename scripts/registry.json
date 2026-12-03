@@ -560,8 +560,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum; strict subsets and partial overlaps MAY remain independent.",
-      "hash": "4e213f43dd",
+      "text": "Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum.",
+      "hash": "b16ab43bbc",
       "ref": "pasika/constant-enum-reuse"
     },
     {
