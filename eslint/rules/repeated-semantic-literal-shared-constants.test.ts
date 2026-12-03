@@ -80,7 +80,7 @@ const unrelatedConfig = file("config/billing/settings.ts", "const connectTimeout
 const sharedNameSource = file("features/editor/utils/title.ts", 'const draftTitle = "Draft"; consume(draftTitle);');
 const sharedNameTest = file("features/editor/utils/title.test.ts", 'const draftTitle = "Draft"; consume(draftTitle);');
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   ruleTester.run("repeated-semantic-literal: shared constants", repeatedSemanticLiteralRule, {
     valid: [
       productionCanonical,

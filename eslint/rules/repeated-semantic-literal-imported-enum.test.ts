@@ -66,7 +66,7 @@ function diagnostic(member: string, raw: string, slot: string): string {
   return `Reuse ${member} from src/${slot} instead of raw ${JSON.stringify(raw)}. ${doc}`;
 }
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   typedTester.run("repeated-semantic-literal: imported enums", repeatedSemanticLiteralRule, {
     valid: [
       file(

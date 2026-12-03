@@ -7,11 +7,15 @@ import { constantEnumReuseRule } from "./constant-enum-reuse";
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-constant-enum-reuse-")));
 process.chdir(root);
 
-function file(relative: string, code: string): { filename: string; code: string } {
-  const filename = path.join(root, "src", relative);
+function projectFile(relative: string, code: string): { filename: string; code: string } {
+  const filename = path.join(root, relative);
   mkdirSync(path.dirname(filename), { recursive: true });
   writeFileSync(filename, code);
   return { filename, code };
+}
+
+function file(relative: string, code: string): { filename: string; code: string } {
+  return projectFile(path.join("src", relative), code);
 }
 
 const original = file("features/alpha/constant.ts", 'export const original = "fixed-value";');
@@ -144,6 +148,22 @@ const numericEnumCopy = file("features/beta/steps-copy.ts", "enum Different { En
 const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";');
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
+const rootConstant = projectFile("project-settings.ts", 'export const rootToken = "root-only-token";');
+const rootDuplicate = file("features/alpha/root-copy.ts", 'const rootCopy = "root-only-token";');
+const nestedOutsideSrc = projectFile("scripts/reusable.ts", 'export const scriptToken = "outside-src-token";');
+const nestedOutsideSrcCopy = file("features/alpha/script-copy.ts", 'const scriptCopy = "outside-src-token";');
+const rootEnum = projectFile("root-modes.ts", 'enum RootMode { On = "root-enum-on", Off = "root-enum-off" }');
+const rootEnumConst = file("features/alpha/root-enum-const.ts", 'const unrelatedName = "root-enum-on";');
+const rootEnumCopy = file(
+  "features/alpha/root-enum-copy.ts",
+  'enum RenamedRootMode { Off = "root-enum-off", On = "root-enum-on" }',
+);
+const rootDuplicateFirst = projectFile("a-root.ts", 'const firstRoot = "root-to-root-repeat";');
+const rootDuplicateSecond = projectFile("z-root.ts", 'const secondRoot = "root-to-root-repeat";');
+projectFile("dist/generated.ts", 'enum GeneratedOnly { Hidden = "generated-output-string" }');
+const generatedValue = file("features/alpha/generated-value.ts", 'const generatedValue = "generated-output-string";');
+projectFile("node_modules/vendor/index.ts", 'enum VendorOnly { Hidden = "dependency-owned-string" }');
+const vendorValue = file("features/alpha/vendor-value.ts", 'const vendorValue = "dependency-owned-string";');
 
 void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
@@ -158,8 +178,20 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
       frameworkA,
       frameworkB,
       unrelated,
+      rootConstant,
+      nestedOutsideSrc,
+      rootEnum,
+      rootDuplicateFirst,
+      generatedValue,
+      vendorValue,
     ],
     invalid: [
+      { ...rootDuplicate, errors: [{ message: /Constant rootCopy duplicates rootToken in project-settings.ts/ }] },
+      {
+        ...nestedOutsideSrcCopy,
+        errors: [{ message: /Constant scriptCopy duplicates scriptToken in scripts\/reusable.ts/ }],
+      },
+      { ...rootDuplicateSecond, errors: [{ message: /Constant secondRoot duplicates firstRoot in a-root.ts/ }] },
       { ...sameScope, errors: [{ message: /Constant secondToken duplicates firstToken/ }] },
       { ...separateCssRoles, errors: [{ message: /Constant visibilityHidden duplicates overflowHidden/ }] },
       { ...separateTableColumns, errors: [{ message: /Constant sleeveXl duplicates chestS/ }] },
@@ -189,6 +221,7 @@ void describe("A string `const` MUST NOT duplicate the value of any TypeScript e
     valid: [separateEnumDomains, distinctSingleMemberEnum],
     invalid: [
       { ...globalEnumMemberConst, errors: [{ message: /Constant landing duplicates enum member value/ }] },
+      { ...rootEnumConst, errors: [{ message: /Constant unrelatedName duplicates enum member value/ }] },
       { ...sameScopeEnumMember, errors: [{ message: /Constant home duplicates enum member value/ }] },
       { ...enumMemberDifferentCase, errors: [{ message: /Constant home duplicates enum member value/ }] },
       { ...equalEnumValueUnrelatedConst, errors: [{ message: /Constant separator duplicates enum member value/ }] },
@@ -210,6 +243,7 @@ void describe("Two complete TypeScript enums with identical member names and val
       { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
       { ...testEnum, errors: [{ message: /Enum TestDirection is identical to OtherTestDirection/ }] },
       { ...duplicateSingleMemberEnum, errors: [{ message: /Enum RenamedStatus is identical to SingleStatus/ }] },
+      { ...rootEnumCopy, errors: [{ message: /Enum RenamedRootMode is identical to RootMode/ }] },
     ],
   });
 });

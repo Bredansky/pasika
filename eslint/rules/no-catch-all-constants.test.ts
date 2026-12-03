@@ -53,22 +53,35 @@ function lint(files: Record<string, string>, entry: string, rule = noCatchAllCon
   }
 }
 
-void describe("A constants module with exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules.", () => {
-  it("detects mixing and cross-domain reuse in an index, even with identical prefixes", () => {
+void describe("A constants module with separable exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules without duplicating a canonical definition.", () => {
+  it("detects separable mixed domains in an index, even with identical prefixes", () => {
     const messages = lint(
       {
         "features/editor/constants/index.ts":
           'export const editorA = "group";\nexport const editorB = "file";\nexport const editorC = "numeric";\nexport const editorD = "captions";',
         "features/editor/barrel.ts": 'export * from "./constants";',
         "features/editor/consumer.tsx":
-          'import { editorA as a, editorB as b, editorC as c, editorD as d } from "./barrel";\nexport function view(item: DataTransferItem) { const options: Intl.DateTimeFormatOptions = { year: c }; return <div role={a} data-sidebar={a}><input type={b} /><track kind={d} />{item.kind === b}{options.year}</div>; }',
+          'import { editorA as a, editorB as b, editorC as c, editorD as d } from "./barrel";\nexport function view() { const options: Intl.DateTimeFormatOptions = { year: c }; return <div role={a}><input type={b} /><track kind={d} />{options.year}</div>; }',
       },
       "features/editor/constants/index.ts",
     );
-    expect(messages).toHaveLength(3);
-    expect(messages.join("\n")).toContain("aria:role, component-marker:data-sidebar");
-    expect(messages.join("\n")).toContain("clipboard:item-kind, html:input-type");
-    expect(messages.join("\n")).toContain("DateTimeFormatOptions");
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("Mixed semantic domains");
+    expect(messages[0]).toContain("aria");
+    expect(messages[0]).toContain("html");
+  });
+
+  it("does not split a shared canonical value just because it serves multiple domains", () => {
+    expect(
+      lint(
+        {
+          "constants/index.ts": 'export const sharedValue = "group"; export const inputType = "file";',
+          "view.tsx":
+            'import { sharedValue, inputType } from "./constants"; export const view = <div role={sharedValue} data-sidebar={sharedValue}><input type={inputType} /></div>;',
+        },
+        "constants/index.ts",
+      ),
+    ).toEqual([]);
   });
 
   it("accepts one proven domain regardless of divergent declaration names", () => {
@@ -157,14 +170,14 @@ void describe("A constants module with exported values proven to belong to disti
   });
 });
 
-void describe("Known distinct semantic domains must not be deduplicated by string equality.", () => {
+void describe("Distinct semantic domains MAY share one canonical string constant.", () => {
   const files = {
     "constants/aria.ts": 'export const role = "group";',
     "features/sidebar/marker.ts": 'export const marker = "group";',
     "view.tsx":
       'import { role } from "./constants/aria"; import { marker } from "./features/sidebar/marker"; export const view = <div role={role} data-sidebar={marker} />;',
   };
-  it("allows equal literal values with proven distinct consumer domains", () => {
+  it("does not enforce semantic-only reuse when the general const rule owns equality", () => {
     expect(lint(files, "features/sidebar/marker.ts", repeatedSemanticLiteralRule)).toEqual([]);
   });
   it("retains canonical reuse inside the same known domain", () => {
@@ -194,7 +207,7 @@ void describe("Typed domains are inferred from contracts without a manual API re
     expect(messages[0]).toContain("ConnectionState");
   });
 
-  it("detects one value reused across unrelated named domains", () => {
+  it("allows one canonical value to serve unrelated named domains", () => {
     const messages = lint(
       {
         "constants/index.ts": 'export const value = "ready";',
@@ -203,8 +216,7 @@ void describe("Typed domains are inferred from contracts without a manual API re
       },
       "constants/index.ts",
     );
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain("consumed in distinct semantic domains");
+    expect(messages).toEqual([]);
   });
 
   it("follows alias chains and recognizes interface properties and parameters as one named domain", () => {
@@ -369,7 +381,7 @@ void describe("Typed contract identity preserves enum projections and does not c
   });
 });
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Typed numeric reuse requires a shared contract, independently of unconditional string const reuse.", () => {
   const contract = "export type Level = 0 | 1 | 2; export function setLevel(_level: Level) {}";
   it("reuses a numeric value from the same declared vocabulary", () => {
     const files = {
@@ -429,7 +441,7 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
   });
 });
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Typed reuse of raw strings complements unconditional string const reuse.", () => {
   it("detects same-domain named strings without a pre-existing shared module", () => {
     const files = {
       "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',

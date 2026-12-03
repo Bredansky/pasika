@@ -55,7 +55,7 @@ const tester = new CwdAwareRuleTester({
 const instagram = { message: /Reuse PlatformEnum.Instagram/ };
 const post = { message: /Reuse FormatEnum.Post/ };
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   tester.run("repeated-semantic-literal: test enum reuse", repeatedSemanticLiteralRule, {
     valid: [
       file(

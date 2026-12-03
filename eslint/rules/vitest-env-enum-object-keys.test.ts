@@ -75,7 +75,7 @@ const malformedFixture = [
 
 const message = /Environment fixture key .* duplicates EnvKey\./;
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   tester.run("repeated-semantic-literal: Vitest env object key reuse", repeatedSemanticLiteralRule, {
     valid: [
       file(

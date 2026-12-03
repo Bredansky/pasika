@@ -25,7 +25,10 @@ export const repeatedSemanticLiteralRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Reuse literals only in a proven shared semantic domain." },
+    docs: {
+      description:
+        "Detect repeated raw and typed literals within proven domains; declared string const reuse is handled separately.",
+    },
   },
   create(context) {
     const root = sourceRootOf(context);

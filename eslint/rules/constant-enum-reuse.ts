@@ -11,7 +11,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
-import { getProjectIndex, type ProjectIndex } from "../project/index";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 
@@ -42,7 +41,77 @@ interface Finding {
   message: string;
 }
 
-const cache = new WeakMap<ProjectIndex, Map<string, Finding[]>>();
+const SOURCE_EXTENSIONS = /\.[cm]?[jt]sx?$/u;
+const IGNORED_DIRECTORIES = new Set([
+  ".git",
+  ".next",
+  ".turbo",
+  ".cache",
+  ".tmp",
+  ".vercel",
+  ".vulyk",
+  "node_modules",
+  "coverage",
+  "dist",
+  "build",
+  "out",
+]);
+const REVALIDATE_AFTER_MS = 2_000;
+
+interface CachedFindings {
+  checkedAt: number;
+  fingerprint: string;
+  findings: Map<string, Finding[]>;
+}
+
+const cache = new Map<string, CachedFindings>();
+
+/** Runtime source files throughout this repository, excluding generated/dependency trees. */
+function projectSources(root: string): { files: string[]; fingerprint: string } {
+  const files: string[] = [];
+  function visit(directory: string): void {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (!IGNORED_DIRECTORIES.has(entry.name)) visit(path.join(directory, entry.name));
+      } else if (entry.isFile() && SOURCE_EXTENSIONS.test(entry.name) && !/\.d\.[cm]?ts$/u.test(entry.name)) {
+        files.push(path.join(directory, entry.name));
+      }
+    }
+  }
+  visit(root);
+  files.sort((a, b) => a.localeCompare(b));
+  const fingerprint = files
+    .map((file) => {
+      try {
+        const stat = fs.statSync(file);
+        return `${path.relative(root, file)}:${String(stat.mtimeMs)}:${String(stat.size)}`;
+      } catch {
+        return `${path.relative(root, file)}:missing`;
+      }
+    })
+    .join("|");
+  return { files, fingerprint };
+}
+
+function findingsFor(root: string): Map<string, Finding[]> {
+  const now = Date.now();
+  const cached = cache.get(root);
+  if (cached && now - cached.checkedAt < REVALIDATE_AFTER_MS) return cached.findings;
+  const { files, fingerprint } = projectSources(root);
+  if (cached?.fingerprint === fingerprint) {
+    cached.checkedAt = now;
+    return cached.findings;
+  }
+  const findings = build(files, root);
+  cache.set(root, { checkedAt: Date.now(), fingerprint, findings });
+  return findings;
+}
 
 function rgb(r: number, g: number, b: number): string {
   return `color:${[r, g, b].map((part) => Math.round(part).toString(16).padStart(2, "0")).join("")}`;
@@ -206,11 +275,11 @@ function add(findings: Map<string, Finding[]>, item: Finding & { file: string })
   findings.set(item.file, entries);
 }
 
-function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
+function build(files: readonly string[], root: string): Map<string, Finding[]> {
   const findings = new Map<string, Finding[]>();
   const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
-  for (const file of project.modules.keys()) {
+  for (const file of files) {
     try {
       const result = scan(file);
       definitions.push(...result.definitions);
@@ -238,7 +307,7 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
       const relative = path.relative(root, canonical.file).replaceAll(path.sep, "/");
       add(findings, {
         ...duplicate,
-        message: `Enum ${duplicate.name} is identical to ${canonical.name} in src/${relative}. Reuse the existing enum. ${DOC}`,
+        message: `Enum ${duplicate.name} is identical to ${canonical.name} in ${relative}. Reuse the existing enum. ${DOC}`,
       });
     }
   }
@@ -274,7 +343,7 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
       const relative = path.relative(root, member.file).replaceAll(path.sep, "/");
       add(findings, {
         ...item,
-        message: `Constant ${item.name} duplicates enum member value (e.g. ${reference} in src/${relative}). Reuse an enum member instead. ${DOC}`,
+        message: `Constant ${item.name} duplicates enum member value (e.g. ${reference} in ${relative}). Reuse an enum member instead. ${DOC}`,
       });
     }
     if (unanchored.length < 2) continue;
@@ -285,7 +354,7 @@ function build(project: ProjectIndex, root: string): Map<string, Finding[]> {
       const relative = path.relative(root, reuse.file).replaceAll(path.sep, "/");
       add(findings, {
         ...duplicate,
-        message: `Constant ${duplicate.name} duplicates ${reuse.name} in src/${relative} (same string value across project-owned sources). Reuse ${reuse.name}. ${DOC}`,
+        message: `Constant ${duplicate.name} duplicates ${reuse.name} in ${relative} (same string value across project-owned sources). Reuse ${reuse.name}. ${DOC}`,
       });
     }
   }
@@ -301,20 +370,14 @@ export const constantEnumReuseRule: Rule.RuleModule = {
     },
   },
   create(context) {
-    const root = sourceRootOf(context);
+    const sourceRoot = sourceRootOf(context);
+    const root = path.dirname(sourceRoot);
     const file = path.resolve(context.filename);
     if (!file.startsWith(root + path.sep)) return {};
-    const project = getProjectIndex(root);
-    if (!project?.modules.has(file)) return {};
-    let findings = cache.get(project);
-    if (!findings) {
-      findings = build(project, root);
-      cache.set(project, findings);
-    }
-    const current = findings.get(file) ?? [];
+    const current = findingsFor(root).get(file) ?? [];
     return {
       Program(node) {
-        reportRepeatedCssTransforms(context, root);
+        if (file.startsWith(sourceRoot + path.sep)) reportRepeatedCssTransforms(context, sourceRoot);
         for (const finding of current) {
           context.report({
             node,

@@ -48,7 +48,10 @@ export const noCatchAllConstantsRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Detect constants used in unrelated, identifiable semantic domains." },
+    docs: {
+      description:
+        "Group and split constants modules by separable proven domains without duplicating canonical values.",
+    },
   },
   create(context) {
     const file = path.resolve(context.filename);
@@ -65,19 +68,12 @@ export const noCatchAllConstantsRule: Rule.RuleModule = {
         const domains = getConstantDomains(services.program, root);
         const evidence = domains.byFile.get(file) ?? [];
         const families = new Map<string, Set<string>>();
-        for (const item of evidence) {
-          if (!exportedConstantOwner(item.owner)) continue;
+        const exported = evidence.filter((item) => exportedConstantOwner(item.owner));
+        // A shared canonical value may legitimately serve multiple domains.
+        // Splitting that value would contradict mandatory project-wide reuse.
+        for (const item of exported) {
+          if (hasConflictingDomains(item.domains)) continue;
           const name = item.owner.name.getText();
-          if (hasConflictingDomains(item.domains)) {
-            context.report({
-              node,
-              message: `Constant ${item.declaration.name.getText()} is consumed in distinct semantic domains (${[
-                ...item.domains,
-              ]
-                .sort()
-                .join(", ")}). Use separate definitions. See docs/next-codebase-guide/rules/constants-rule.md`,
-            });
-          }
           for (const domain of item.domains) {
             const family = constantDomainFamily(domain);
             const names = families.get(family) ?? new Set<string>();

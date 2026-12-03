@@ -30,7 +30,7 @@ const reused = file(
 );
 const outside = file("tests/outside.test.ts", 'const emptyText = ""; use(emptyText);');
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   ruleTester.run("repeated-semantic-literal: independent source files", repeatedSemanticLiteralRule, {
     valid: [canonical, reused, outside],
     invalid: duplicates.map((entry) => ({

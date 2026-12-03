@@ -31,7 +31,7 @@ file(
   'import { OrderStatus } from "./constants/order-status"; export const orderStatus = OrderStatus.Draft;',
 );
 
-void describe("A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component; only independent consumers require extraction.", () => {
+void describe("A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component, unless canonical reuse requires extraction; otherwise only independent consumers require extraction.", () => {
   ruleTester.run("enum-placement", enumPlacementRule, {
     valid: [
       file(

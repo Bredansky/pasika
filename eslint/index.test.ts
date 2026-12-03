@@ -26,6 +26,16 @@ function fileLengthSeverity(config: unknown): unknown {
   return severity;
 }
 
+function constantEnumReuseSeverity(config: unknown): unknown {
+  if (typeof config !== "object" || config === null || !("rules" in config)) return undefined;
+  const { rules } = config;
+  if (typeof rules !== "object" || rules === null || !("pasika/constant-enum-reuse" in rules)) {
+    return undefined;
+  }
+  const setting: unknown = rules["pasika/constant-enum-reuse"];
+  return Array.isArray(setting) ? setting[0] : setting;
+}
+
 function singleUseInlineSeverity(config: unknown): unknown {
   if (typeof config !== "object" || config === null || !("rules" in config)) return undefined;
   const { rules } = config;
@@ -88,6 +98,32 @@ void describe("pasika presets", () => {
       !pasikaApp.some((block) => block.rules?.["pasika/no-inline-runtime-literal"] === "error"),
       "the generic TypeScript repository preset must stay framework-independent",
     );
+  });
+
+  it("enforces project-wide const/enum reuse in root files and scripts without enabling other source rules", async () => {
+    const next = new ESLint({ overrideConfigFile: true, overrideConfig: pasikaNextjsApp });
+    const plain = new ESLint({ overrideConfigFile: true, overrideConfig: pasikaApp });
+    for (const location of [
+      "src/features/editor/render.ts",
+      "eslint.config.ts",
+      "scripts/reusable.ts",
+      "scripts/reusable.js",
+      "tests/unit/constants.test.ts",
+      "config/build.mts",
+    ]) {
+      assert.equal(
+        constantEnumReuseSeverity(await next.calculateConfigForFile(location)),
+        2,
+        `${location} must enforce project-wide reuse`,
+      );
+    }
+    for (const location of ["eslint.config.ts", "scripts/reusable.ts"]) {
+      assert.equal(
+        constantEnumReuseSeverity(await plain.calculateConfigForFile(location)),
+        undefined,
+        `${location} must not inherit application rules in the plain TypeScript preset`,
+      );
+    }
   });
 
   it("applies theme utility mapping to CSS partials, not only globals.css", () => {
@@ -160,7 +196,7 @@ void describe("pasika presets", () => {
     assert.equal(oversized?.messages.filter((msg) => msg.ruleId === "pasika/file-length").length, 1);
   });
 
-  it("keeps JavaScript source enforcement and excludes JavaScript outside src", async () => {
+  it("keeps framework-specific JavaScript source enforcement inside src", async () => {
     const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: pasikaNextjsApp });
     const app: unknown = await eslint.calculateConfigForFile("src/features/example/example.js");
     const script: unknown = await eslint.calculateConfigForFile("scripts/example.js");

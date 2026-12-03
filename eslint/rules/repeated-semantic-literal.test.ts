@@ -110,7 +110,7 @@ file(
 file("app/browser-theme.tsx", 'const browserChromeThemeColor = "#0f0915";');
 file("features/payments/unrelated-origin.ts", 'const receiptServiceUrl = "https://www.instagram.com";');
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   void describe("Known, fixed sets of two or more related string or numeric values MUST use a shared TypeScript `enum`, even if each value appears only once.", () => {
     ruleTester.run("repeated-semantic-literal", repeatedSemanticLiteralRule, {
       valid: [

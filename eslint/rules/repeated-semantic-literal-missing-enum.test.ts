@@ -25,7 +25,7 @@ file("features/news/unique-routes.ts", 'const contracts = [{ path: "/api/unique-
 file("features/news/ui.ts", 'const options = { variant: "default", label: "publish" };');
 file("features/news/ui-other.ts", 'const options = { variant: "default", label: "publish" };');
 
-void describe("Equal string or numeric values MUST reuse one canonical definition when their shared semantic domain is proven; equality alone does not establish reuse.", () => {
+void describe("Raw literal and numeric contract reuse are checked independently of unconditional string const reuse.", () => {
   ruleTester.run("repeated-semantic-literal: missing enum", repeatedSemanticLiteralRule, {
     valid: [file("features/news/ui.ts", 'const options = { variant: "default", label: "publish" };')],
     invalid: [

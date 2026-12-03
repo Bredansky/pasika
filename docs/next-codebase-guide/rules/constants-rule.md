@@ -12,11 +12,11 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
 - Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.
-- A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component; only independent consumers require extraction.
+- A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component, unless canonical reuse requires extraction; otherwise only independent consumers require extraction.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
 - A constant with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
-- A constants module with exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules.
+- A constants module with separable exported values proven to belong to distinct semantic domains MUST be split into cohesive, domain-named modules without duplicating a canonical definition.
 - Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
@@ -74,7 +74,7 @@ setTimeout(refresh, refreshDelayMs);
 const dimensions = { width: previewWidth, height: previewHeight };
 ```
 
-Why: runtime data has named definitions, while the styling literals remain directly in JSX, `cn()`, and CVA.
+Why: runtime values are named while styling literals stay directly in JSX, `cn()`, and CVA; compiler-required inline literals and framework-owned exports take precedence over general reuse. For other project-owned TypeScript and JavaScript declarations (including root configuration, scripts, and tests but excluding generated output and dependencies), canonical reuse takes priority over locality, CCF placement, and domain grouping; extract one shared owner at the consumers' CCF rather than duplicate it.
 
 ## Incorrect — Repeating a String Constant
 
@@ -107,7 +107,7 @@ enum Path {
 const home = "/";
 ```
 
-Why: `home` has the same identifier and value as `Path.home`, regardless of where either is declared. Consumers should use `Path.home` directly.
+Why: the string value already exists in `Path`. The constant is redundant regardless of its name or location; consumers should reuse the appropriate enum member directly.
 
 ## Correct — Independent Enum Domains May Share a Value
 
@@ -126,7 +126,7 @@ navigate(Path.home);
 renderCharacter(Chars.thatsJustASlashNotAPath);
 ```
 
-Why: `Path` and `Chars` represent distinct declared domains. Their equal runtime strings do not require one enum to reuse the other.
+Why: equal individual member values are permitted inside enums with different complete member sets. Two enums with an identical complete set of member names and values must instead reuse one enum.
 
 ## Incorrect — Extracting Next.js Font Loader Options
 
