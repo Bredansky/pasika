@@ -8,7 +8,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.
 - Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum.
 - Each member of a TypeScript enum MUST have a unique value; duplicate values within one enum are forbidden.
-- Identical string values declared as `const` MUST reuse one canonical `const` definition project-wide; numbers only require reuse when their typed contract proves identity.
+- Identical string values declared as `const` MUST reuse one canonical `const` definition; numbers only require reuse when their typed contract proves identity.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
 - Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.

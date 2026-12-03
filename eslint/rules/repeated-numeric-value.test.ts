@@ -1,6 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import tsParser from "@typescript-eslint/parser";
+import { Linter } from "eslint";
+import { afterAll, expect, it } from "vitest";
 import { describe, ruleTester } from "../rule-tester";
 import { repeatedNumericValueRule } from "./repeated-numeric-value";
 
@@ -30,6 +33,7 @@ const FIXTURE: Record<string, string> = {
   "features/remotion/custom.tsx": "export const custom = <Composition durationInFrames={300} />;\n",
 };
 
+const originalWorkingDirectory = process.cwd();
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-repeated-numeric-value-")));
 for (const [relativePath, contents] of Object.entries(FIXTURE)) {
   const filePath = path.join(root, "src", relativePath);
@@ -37,6 +41,10 @@ for (const [relativePath, contents] of Object.entries(FIXTURE)) {
   writeFileSync(filePath, contents);
 }
 process.chdir(root);
+afterAll(() => {
+  process.chdir(originalWorkingDirectory);
+  rmSync(root, { recursive: true, force: true });
+});
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -45,5 +53,58 @@ void describe("Equal string or numeric values MUST reuse one canonical definitio
   ruleTester.run("repeated-numeric-value", repeatedNumericValueRule, {
     valid: Object.keys(FIXTURE).map((relative) => ({ code: read(relative), filename: file(relative) })),
     invalid: [],
+  });
+
+  it("reports repeated numbers within one explicit typed contract, but not unrelated domains", () => {
+    const numericFile = path.join(root, "src", "constants", "timeout.ts");
+    mkdirSync(path.dirname(numericFile), { recursive: true });
+    const code = [
+      "type TimeoutMs = 100 | 200;",
+      "export const timeoutMs = 100;",
+      "const repeatedTimeoutMs = 100;",
+      "declare function schedule(value: TimeoutMs): void;",
+      "schedule(timeoutMs);",
+      "schedule(repeatedTimeoutMs);",
+    ].join("\n");
+    writeFileSync(numericFile, code);
+
+    const unrelatedFile = path.join(root, "src", "features", "other", "retry.ts");
+    mkdirSync(path.dirname(unrelatedFile), { recursive: true });
+    const unrelatedCode = [
+      "type RetryCount = 100 | 200;",
+      "const retryCount = 100;",
+      "declare function retry(count: RetryCount): void;",
+      "retry(retryCount);",
+    ].join("\n");
+    writeFileSync(unrelatedFile, unrelatedCode);
+
+    const tsconfig = path.join(root, "tsconfig.json");
+    writeFileSync(
+      tsconfig,
+      JSON.stringify({
+        compilerOptions: { strict: true, module: "ESNext", target: "ESNext", noEmit: true },
+        include: ["src/**/*.ts", "src/**/*.tsx"],
+      }),
+    );
+
+    const linter = new Linter({ configType: "flat", cwd: root });
+    const config = [
+      {
+        files: ["**/*.ts"],
+        languageOptions: {
+          parser: tsParser,
+          parserOptions: { project: tsconfig, tsconfigRootDir: root },
+        },
+        plugins: { pasika: { rules: { "repeated-numeric-value": repeatedNumericValueRule } } },
+        rules: { "pasika/repeated-numeric-value": "error" as const },
+      },
+    ];
+
+    const findings = linter.verify(readFileSync(numericFile, "utf8"), config, { filename: numericFile });
+    expect(findings.map((item) => item.message)).toEqual([expect.stringContaining("Reuse timeoutMs")]);
+    const unrelatedFindings = linter.verify(readFileSync(unrelatedFile, "utf8"), config, {
+      filename: unrelatedFile,
+    });
+    expect(unrelatedFindings).toHaveLength(0);
   });
 });
