@@ -126,7 +126,7 @@ void describe("dogfood CLI", () => {
     await run([target, "--findings"]);
     const printed = mocks.log.mock.calls.map(([value]) => String(value));
     expect(printed).toContain("\n--- findings ---");
-    expect(printed).toContain("src\\a.ts:2: First");
+    expect(printed).toContain(`${path.join("src", "a.ts")}:2: First`);
     expect(printed).toContain("\nExit code would be: 1");
   });
 
