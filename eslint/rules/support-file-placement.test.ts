@@ -367,7 +367,7 @@ void describe("When a utility's CCF is src/features/, it MUST move to src/utils/
   });
 });
 
-void describe("A constant or enum MUST remain in its declaring file while it is only used locally or imported together with its owning component, unless canonical reuse requires extraction; otherwise only independent consumers require extraction.", () => {
+void describe("Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [ok("features/home/constants/shared-surface.ts"), ok("features/archive/constants/index.ts")],
     invalid: [
