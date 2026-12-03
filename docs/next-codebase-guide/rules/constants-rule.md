@@ -22,59 +22,30 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 
 ## Incorrect — Inline Runtime Values
 
-```tsx
-function Card() {
-  return <section title="Draft">Draft</section>;
-}
-
+```ts
 fetch("/api/drafts");
 localStorage.setItem("theme", value);
 setTimeout(refresh, 5000);
-const dimensions = { width: 360, height: 640 };
+const dimensions = { width: 360 };
 ```
 
-Why: UI copy, API URLs, storage keys and numeric values are runtime values, even when they are used only once. This includes `-1`, `0`, and `1`.
+Why: URLs, storage keys and numeric values are runtime values, even when used only once.
 
-## Correct — Named Runtime Values and Direct Class Strings
+## Correct — Named Runtime Values
 
-```tsx
-const draftTitle = "Draft";
+```ts
+const draftsUrl = "/api/drafts";
 const themeStorageKey = "theme";
 const refreshDelayMs = 5000;
 const previewWidth = 360;
-const previewHeight = 640;
 
-enum ApiRoute {
-  Drafts = "/api/drafts",
-  Post = "/api/post",
-}
-
-const cardVariants = cva("border p-4", {
-  variants: {
-    selected: {
-      true: "border-primary",
-      false: "border-divider",
-    },
-  },
-});
-
-type CardProps = VariantProps<typeof cardVariants> & { loading: boolean };
-
-function Card({ selected, loading }: CardProps) {
-  return (
-    <section className={cn(cardVariants({ selected }), loading && "opacity-50")} title={draftTitle}>
-      <span className="font-medium">{draftTitle}</span>
-    </section>
-  );
-}
-
-fetch(ApiRoute.Drafts);
+fetch(draftsUrl);
 localStorage.setItem(themeStorageKey, value);
 setTimeout(refresh, refreshDelayMs);
-const dimensions = { width: previewWidth, height: previewHeight };
+const dimensions = { width: previewWidth };
 ```
 
-Why: runtime values are named while styling literals stay directly in JSX, `cn()`, and CVA; compiler-required inline literals and framework-owned exports take precedence over general reuse. For other project-owned TypeScript and JavaScript declarations (including root configuration, scripts, and tests but excluding generated output and dependencies), canonical reuse takes priority over locality, CCF placement, and domain grouping; extract one shared owner at the consumers' CCF rather than duplicate it.
+Why: each runtime value has one named definition that consumers reuse directly.
 
 ## Incorrect — Repeating a String Constant
 
@@ -96,37 +67,65 @@ const navigation = { href: siteHomePath };
 
 Why: both consumers use the original definition directly, without introducing a redundant alias.
 
-## Incorrect — Redefining an Enum Member as a Constant
+## Incorrect — Duplicating a Single-Member Enum Value
 
 ```ts
-enum Path {
-  home = "/",
-  about = "/",
+enum SyncState {
+  Idle = "idle",
 }
 
-const home = "/";
+const initialState = "idle";
 ```
 
-Why: the string value already exists in `Path`. The constant is redundant regardless of its name or location; consumers should reuse the appropriate enum member directly.
+Why: `initialState` duplicates `SyncState.Idle` by value, regardless of its name. A single-member enum is valid and must be reused.
 
-## Correct — Independent Enum Domains May Share a Value
+## Correct — Reuse a Single-Member Enum Directly
 
 ```ts
-enum Path {
-  home = "/",
-  about = "/",
+enum SyncState {
+  Idle = "idle",
 }
 
-enum Chars {
-  thatsJustASlashNotAPath = "/",
-  dash = "-",
-}
-
-navigate(Path.home);
-renderCharacter(Chars.thatsJustASlashNotAPath);
+beginSync(SyncState.Idle);
 ```
 
-Why: equal individual member values are permitted inside enums with different complete member sets. Two enums with an identical complete set of member names and values must instead reuse one enum.
+Why: consumers use the enum member directly rather than recreating its string value.
+
+## Incorrect — Identical Enums With Different Names
+
+```ts
+enum TaskStatus {
+  Pending = "pending",
+  Complete = "complete",
+}
+
+enum JobStatus {
+  Pending = "pending",
+  Complete = "complete",
+}
+```
+
+Why: the complete member names and values are identical, so these two enums must reuse one definition regardless of their names.
+
+## Correct — Reuse an Enum and Allow Partial Value Overlap
+
+```ts
+enum TaskStatus {
+  Pending = "pending",
+  Complete = "complete",
+}
+
+enum DeliveryStatus {
+  Pending = "pending",
+  Delivered = "delivered",
+}
+
+updateTask(TaskStatus.Pending);
+finishTask(TaskStatus.Complete);
+updateDelivery(DeliveryStatus.Pending);
+```
+
+Why: the same enum is reused wherever its complete definition is needed; distinct enums may still share individual member values.
 
 ## Incorrect — Extracting Next.js Font Loader Options
 
@@ -151,6 +150,32 @@ const brand = localFont({ src: [{ path: "./fonts/brand.woff2", weight: "400" }] 
 ```
 
 Why: Next.js's font loader requires these values in the static call-site AST, so referencing named constants breaks the build. The exception is limited to static configuration of directly imported Next.js font-loader functions; other runtime literals still require names.
+
+## Incorrect — Duplicating Ordinary MIME Constants
+
+```ts
+// src/constants/icon-content-type.ts
+export const iconMimeType = "image/png";
+
+// src/constants/apple-icon-content-type.ts
+export const appleIconMimeType = "image/png";
+```
+
+Why: ordinary constants with identical strings must reuse one definition, even when their consumers are different image routes.
+
+## Correct — Separate Framework-Owned Metadata Exports
+
+```ts
+// src/app/icon.tsx
+export const contentType = "image/png";
+```
+
+```ts
+// src/app/apple-icon.tsx
+export const contentType = "image/png";
+```
+
+Why: Next.js image routes may each declare their required `contentType` export; these framework-owned constants are exempt from cross-file reuse.
 
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
@@ -214,23 +239,31 @@ Why: retry limits and attachment limits represent independent requirements.
 
 ```ts
 // src/constants/index.ts
-const languageLabels = { ua: "UA", pl: "PL", en: "EN" } as const;
+const publicationState = {
+  Draft: "draft",
+  Scheduled: "scheduled",
+  Published: "published",
+} as const;
+
+setPublicationState(publicationState.Scheduled);
 ```
 
-Why: `languageLabels` maps fixed keys to literal string values, which is exactly what an `enum` expresses; an `as const` object hides that intent behind a generic literal type.
+Why: `publicationState` is a closed set of alternative runtime states, not a lookup table with independent keys and labels.
 
 ## Correct — `enum` for a Fixed Set of Values
 
 ```ts
 // src/constants/index.ts
-enum LanguageLabel {
-  Ukrainian = "UA",
-  Polish = "PL",
-  English = "EN",
+enum PublicationState {
+  Draft = "draft",
+  Scheduled = "scheduled",
+  Published = "published",
 }
+
+setPublicationState(PublicationState.Scheduled);
 ```
 
-Why: `LanguageLabel` states its closed set of values as an `enum`, matching the constant's actual shape.
+Why: the enum preserves the original member-to-value mapping while giving the closed set a named runtime type.
 
 ## Incorrect — Literal Union for a Fixed Named Set
 
@@ -381,6 +414,42 @@ import { maxRetries } from "../constants";
 ```
 
 Why: the constants are available through the feature's `constants/index.ts`.
+
+## Incorrect — Mixing Unrelated Constant Domains
+
+```ts
+// src/features/editor/constants/index.ts
+export const alertRole = "alert";
+export const emailInputType = "email";
+```
+
+```tsx
+// src/features/editor/alert.tsx
+import { alertRole } from "./constants";
+export const alert = <div role={alertRole} />;
+
+// src/features/editor/email.tsx
+import { emailInputType } from "./constants";
+export const email = <input type={emailInputType} />;
+```
+
+Why: ARIA roles and HTML input types are distinct domains, so their independently consumed values should not be grouped in one constants module.
+
+## Correct — Separate Domain Modules Behind One Index
+
+```ts
+// src/features/editor/constants/aria-roles.ts
+export const alertRole = "alert";
+
+// src/features/editor/constants/input-types.ts
+export const emailInputType = "email";
+
+// src/features/editor/constants/index.ts
+export { alertRole } from "./aria-roles";
+export { emailInputType } from "./input-types";
+```
+
+Why: each domain has a cohesive module, while `constants/index.ts` remains the public import surface.
 
 ## Incorrect — Feature and Composition Constant Kept in a Feature
 
