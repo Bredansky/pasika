@@ -29,7 +29,7 @@ setTimeout(refresh, 5000);
 const dimensions = { width: 360 };
 ```
 
-Why: URLs, storage keys and numeric values are runtime values, even when used only once.
+Why: Hardcoded URLs, storage keys, and numeric values hide their purpose. Named constants make their intent explicit, even when used only once.
 
 ## Correct — Named Runtime Values
 
