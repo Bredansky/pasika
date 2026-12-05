@@ -81,14 +81,15 @@ export const ruleDocumentStructureRule: MarkdownRuleDefinition = {
           return;
         }
 
-        // Two-space indented prose after a final bullet parses as part of the
-        // final bullet. A full sentence is not a continuation of its requirement.
-        const lastItem = requirements.children.at(-1);
-        const firstParagraph = lastItem?.children[0];
-        if (firstParagraph?.type === "paragraph") {
+        // Indented prose following a complete sentence parses as part of a
+        // bullet, even when another requirement bullet follows it. Inspect
+        // every item rather than only the last one.
+        const lines = context.sourceCode.lines;
+        for (const item of requirements.children) {
+          const firstParagraph = item.children[0];
+          if (firstParagraph?.type !== "paragraph") continue;
           const startLine = getLine(firstParagraph);
           const endLine = firstParagraph.position?.end.line ?? startLine;
-          const lines = context.sourceCode.lines;
           for (let line = startLine + 1; line <= endLine; line++) {
             const previous = lines[line - 2]?.trimEnd() ?? "";
             const continued = lines[line - 1] ?? "";

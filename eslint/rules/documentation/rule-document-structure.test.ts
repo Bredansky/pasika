@@ -73,11 +73,20 @@ void describe("A Rule MUST follow the structural order of title, overview, one u
         filename: "foo-rule.md",
         code: `# Foo Rule\n\nThis rule keeps helpers named.\n\n- A helper MUST have a name that\n  stays stable across modules.\n${examples}`,
       },
+      {
+        filename: "foo-rule.md",
+        code: `# Foo Rule\n\nThis rule keeps helpers named.\n\n- A helper MUST have a name that\n  stays stable across modules.\n- A second helper MUST have a name.\n${examples}`,
+      },
     ],
     invalid: [
       {
         filename: "foo-rule.md",
         code: `${heading}  The rule also detects exported class-name maps reused through custom components.\n${examples}`,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        filename: "foo-rule.md",
+        code: `${heading}  Tests importing only the supporting value are independent consumers.\n- A second helper MUST have a name.\n${examples}`,
         errors: [{ message: MESSAGE }],
       },
       {
