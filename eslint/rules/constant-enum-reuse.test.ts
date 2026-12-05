@@ -95,6 +95,9 @@ const equalEnumValueUnrelatedConst = file(
   "features/alpha/unrelated-const-enum.ts",
   'enum Path { home = "/different-domain-route", about = "/another-domain-route" } const separator = "/different-domain-route";',
 );
+const cursorGlyphEnum = file("features/site-effects/cursor-glyph.ts", 'enum CursorGlyph { Star = "*", Tilde = "~" }');
+const robotsWildcard = file("features/seo/robots.ts", 'const robotsAllUserAgents = "*";');
+const cursorTilde = file("features/site-effects/tilde.ts", 'const cursorTilde = "~";');
 const separateCssRoles = file(
   "features/alpha/different-css-properties.ts",
   'const overflowHidden = "hidden"; const visibilityHidden = "hidden"; const style: CSSProperties = { overflow: overflowHidden }; element.style.visibility = visibilityHidden;',
@@ -218,8 +221,9 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
 
 void describe("A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.", () => {
   ruleTester.run("constant-enum-reuse: enum member reuse", constantEnumReuseRule, {
-    valid: [separateEnumDomains, distinctSingleMemberEnum],
+    valid: [separateEnumDomains, distinctSingleMemberEnum, cursorGlyphEnum, robotsWildcard],
     invalid: [
+      { ...cursorTilde, errors: [{ message: /Constant cursorTilde duplicates enum member value/ }] },
       { ...globalEnumMemberConst, errors: [{ message: /Constant landing duplicates enum member value/ }] },
       { ...rootEnumConst, errors: [{ message: /Constant unrelatedName duplicates enum member value/ }] },
       { ...sameScopeEnumMember, errors: [{ message: /Constant home duplicates enum member value/ }] },

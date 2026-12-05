@@ -119,7 +119,7 @@ enum SyncState {
 beginSync(SyncState.Idle);
 ```
 
-Why: consumers use the enum member directly rather than recreating its string value.
+Why: consumers use the enum member directly rather than recreating its string value. Distinct protocol meanings for one-character punctuation, such as a robots user-agent wildcard and a cursor-star glyph, may retain separate constants.
 
 ## Incorrect — Identical Enums With Different Names
 

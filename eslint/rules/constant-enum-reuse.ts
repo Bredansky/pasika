@@ -2,7 +2,7 @@
  * ESLint rule: pasika/constant-enum-reuse
  *
  * String constants reuse canonical declarations across project-owned files
- * and scopes without semantic-domain or test-fixture exemptions.
+ * and scopes, with a narrow exception for ambiguous punctuation tokens across distinct domains.
  * Enum member values supersede string const declarations regardless of names.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
@@ -269,6 +269,24 @@ function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[
   return { definitions, enums };
 }
 
+/** Single-character punctuation is often shared by unrelated protocols and UI domains. */
+function isAmbiguousSymbol(value: string): boolean {
+  return /^string:[^\p{L}\p{N}\s]$/u.test(value);
+}
+
+function nameTokens(name: string): string[] {
+  return name
+    .replace(/(?<lower>[a-z\d])(?<upper>[A-Z])/gu, "$<lower> $<upper>")
+    .toLowerCase()
+    .split(/[^a-z\d]+/u)
+    .filter((token) => token.length > 1);
+}
+
+function sameSymbolDomain(constant: Definition, member: Definition): boolean {
+  if (constant.file === member.file) return true;
+  const domainNames = [...nameTokens(member.enumName ?? ""), ...nameTokens(member.name)];
+  return nameTokens(constant.name).some((token) => domainNames.includes(token));
+}
 function add(findings: Map<string, Finding[]>, item: Finding & { file: string }): void {
   const entries = findings.get(item.file) ?? [];
   entries.push({ line: item.line, column: item.column, message: item.message });
@@ -327,7 +345,9 @@ function build(files: readonly string[], root: string): Map<string, Finding[]> {
     if (peers.length === 0) continue;
     const unanchored: Definition[] = [];
     for (const item of peers) {
-      const members = enumMembers.filter((member) => member.value === item.value);
+      const members = enumMembers.filter(
+        (member) => member.value === item.value && (!isAmbiguousSymbol(item.value) || sameSymbolDomain(item, member)),
+      );
       if (members.length === 0) {
         unanchored.push(item);
         continue;
