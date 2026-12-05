@@ -6,6 +6,7 @@ One component per file keeps components easy to find and change independently. T
 - A component `.tsx` file MUST NOT re-export another component.
 - A supporting non-component export from a component MUST stay in its `.tsx` file when every consumer also imports the component.
 - A constant, enum, type, or schema imported only by a component and consumers that also import the component MUST be defined in its `.tsx` file, not in a separate support module. Independently consumed values MUST remain in their matching `constants/`, `types/`, or `schemas/` folder.
+  Tests count as consumers for this purpose: importing a component and its supporting value together does not make that value independent, while importing the supporting value without the component does.
 - A dynamic Next.js `page.tsx` or `layout.tsx` MAY export `generateStaticParams`; a static route MUST NOT export it.
 
 ## Incorrect — Two Components in One File

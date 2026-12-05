@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
-import { getProjectIndex, isTestConsumer, resolveSpecifier, symbolKey, type ProjectIndex } from "../project/index";
+import { getProjectIndex, resolveSpecifier, symbolKey, type ProjectIndex } from "../project/index";
 import type { ExportKind } from "../project/parse-module";
 import { parseComponentInfo } from "./component-conventions";
 import { sourceRootOf } from "./project-root";
@@ -123,11 +123,7 @@ export const noMixedConcernsRule: Rule.RuleModule = {
               ]);
               if (!consumers.has(file)) continue;
               const independentlyUsed = [...consumers].some((consumer) => {
-                if (
-                  consumer === file ||
-                  (support.kind !== "constant" && isTestConsumer(consumer)) ||
-                  componentConsumers.has(consumer)
-                ) {
+                if (consumer === file || componentConsumers.has(consumer)) {
                   return false;
                 }
                 // Re-export barrels forward the symbol but do not independently use it.
@@ -167,12 +163,7 @@ export const noMixedConcernsRule: Rule.RuleModule = {
           const consumers = index?.symbolConsumers.get(symbolKey(file, name));
           if (!consumers) return;
 
-          const isConstant = index?.modules
-            .get(file)
-            ?.exports.some((entry) => entry.name === name && entry.kind === "constant");
-          const independent = [...consumers].filter(
-            (consumer) => (isConstant === true || !isTestConsumer(consumer)) && !componentConsumers.has(consumer),
-          );
+          const independent = [...consumers].filter((consumer) => !componentConsumers.has(consumer));
           if (independent.length > 0) {
             context.report({
               loc,
@@ -186,8 +177,15 @@ export const noMixedConcernsRule: Rule.RuleModule = {
 
         for (const statement of context.sourceCode.ast.body) {
           if (statement.type === "ExportNamedDeclaration") {
-            if (/^export\s+(?:type|interface)\b/.test(context.sourceCode.getText(statement))) continue;
             const declaration = statement.declaration;
+            const declarationKind: string | undefined = declaration?.type;
+            if (declarationKind === "TSTypeAliasDeclaration" || declarationKind === "TSInterfaceDeclaration") {
+              const identifier = declaration && "id" in declaration ? declaration.id : undefined;
+              if (identifier && "name" in identifier && typeof identifier.name === "string") {
+                checkSupportingExport(identifier.name, statement.loc?.start ?? { line: 1, column: 0 });
+              }
+              continue;
+            }
             if (declaration?.type === "FunctionDeclaration" || declaration?.type === "ClassDeclaration") {
               checkSupportingExport(declaration.id.name, statement.loc?.start ?? { line: 1, column: 0 });
               continue;

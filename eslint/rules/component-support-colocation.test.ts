@@ -78,6 +78,35 @@ const FIXTURE: Record<string, string> = {
     "export type OwnedProps = { active: boolean }; export function OwnedType({ active }: OwnedProps) { return <span>{active}</span>; }",
   "app/owned-type/page.tsx":
     'import { OwnedType, type OwnedProps } from "@/shared/owned-type"; export default function Page() { return <OwnedType active={true} />; }',
+
+  "shared/independent-test-support.tsx":
+    'import { testSupportId } from "@/constants/independent-test-support"; import type { TestSupportProps } from "@/types/independent-test-support"; import { testSupportSchema } from "@/schemas/independent-test-support"; export function IndependentTestSupport({ value }: TestSupportProps) { return <span data-id={testSupportId}>{value}{testSupportSchema.value}</span>; }',
+  "constants/independent-test-support.ts": 'export const testSupportId = "id";',
+  "types/independent-test-support.ts": "export type TestSupportProps = { value: string };",
+  "schemas/independent-test-support.ts": 'export const testSupportSchema = { value: "field" };',
+  "shared/independent-test-support.test.ts":
+    'import { testSupportId } from "@/constants/independent-test-support"; import type { TestSupportProps } from "@/types/independent-test-support"; import { testSupportSchema } from "@/schemas/independent-test-support"; export const values: [string, TestSupportProps] = [testSupportId, { value: testSupportSchema.value }];',
+
+  "shared/paired-test-support.tsx":
+    'import { pairedTestId } from "@/constants/paired-test-support"; import type { PairedTestProps } from "@/types/paired-test-support"; import { pairedTestSchema } from "@/schemas/paired-test-support"; export function PairedTestSupport({ value }: PairedTestProps) { return <span data-id={pairedTestId}>{value}{pairedTestSchema.value}</span>; }',
+  "constants/paired-test-support.ts": 'export const pairedTestId = "id";',
+  "types/paired-test-support.ts": "export type PairedTestProps = { value: string };",
+  "schemas/paired-test-support.ts": 'export const pairedTestSchema = { value: "field" };',
+  "shared/paired-test-support.test.ts":
+    'import { PairedTestSupport } from "./paired-test-support"; import { pairedTestId } from "@/constants/paired-test-support"; import type { PairedTestProps } from "@/types/paired-test-support"; import { pairedTestSchema } from "@/schemas/paired-test-support"; export const values: [typeof PairedTestSupport, string, PairedTestProps] = [PairedTestSupport, pairedTestId, { value: pairedTestSchema.value }];',
+
+  "shared/independent-test-type-export.tsx":
+    "export type IndependentTypeProps = { value: string }; export function IndependentTestTypeExport({ value }: IndependentTypeProps) { return <span>{value}</span>; }",
+  "shared/independent-test-type-export.test.ts":
+    'import type { IndependentTypeProps } from "./independent-test-type-export"; export const example: IndependentTypeProps = { value: "test" };',
+  "shared/paired-test-type-export.tsx":
+    "export type PairedTypeProps = { value: string }; export function PairedTestTypeExport({ value }: PairedTypeProps) { return <span>{value}</span>; }",
+  "shared/paired-test-type-export.test.ts":
+    'import { PairedTestTypeExport, type PairedTypeProps } from "./paired-test-type-export"; export const example: [typeof PairedTestTypeExport, PairedTypeProps] = [PairedTestTypeExport, { value: "test" }];',
+  "shared/independent-test-interface-export.tsx":
+    "export interface IndependentInterfaceProps { value: string }; export function IndependentTestInterfaceExport({ value }: IndependentInterfaceProps) { return <span>{value}</span>; }",
+  "shared/independent-test-interface-export.test.ts":
+    'import type { IndependentInterfaceProps } from "./independent-test-interface-export"; export const example: IndependentInterfaceProps = { value: "test" };',
 };
 
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-component-owned-support-")));
@@ -104,6 +133,8 @@ void describe("A constant, enum, type, or schema imported only by a component an
       fixture("shared/test-harness.test.tsx"),
       fixture("shared/independent-value.tsx"),
       fixture("shared/owned-type.tsx"),
+      fixture("shared/independent-test-support.tsx"),
+      fixture("shared/paired-test-type-export.tsx"),
       fixture("features/merch/merch-product-card.tsx"),
       fixture("features/merch/merch-filter-button.tsx"),
       fixture("app/merch/page.tsx"),
@@ -118,6 +149,30 @@ void describe("A constant, enum, type, or schema imported only by a component an
         errors: [
           { message: message("schema", "formSchema", "Form") },
           { message: message("type", "FormState", "Form") },
+        ],
+      },
+      {
+        ...fixture("shared/paired-test-support.tsx"),
+        errors: [
+          { message: message("constant", "pairedTestId", "PairedTestSupport") },
+          { message: message("type", "PairedTestProps", "PairedTestSupport") },
+          { message: message("schema", "pairedTestSchema", "PairedTestSupport") },
+        ],
+      },
+      {
+        ...fixture("shared/independent-test-type-export.tsx"),
+        errors: [
+          {
+            message: `Supporting export "IndependentTypeProps" is imported without its component "IndependentTestTypeExport". Import them together or extract the supporting value to its appropriate module. ${doc}`,
+          },
+        ],
+      },
+      {
+        ...fixture("shared/independent-test-interface-export.tsx"),
+        errors: [
+          {
+            message: `Supporting export "IndependentInterfaceProps" is imported without its component "IndependentTestInterfaceExport". Import them together or extract the supporting value to its appropriate module. ${doc}`,
+          },
         ],
       },
     ],
