@@ -55,11 +55,33 @@ const FIXTURE: Record<string, string> = {
   "features/billing/root-consumer.tsx":
     'import { featureOnlyConstant } from "@/constants";\nexport function RootConsumer() { return <span>{featureOnlyConstant}</span>; }\n',
 
-  // A route or page is an entry point, not a reuse site, so it never places a
-  // support file: only the feature consumer below counts for `use-stale`.
+  // App entrypoints count as root consumers for support files, unlike components.
   "app/products/page.tsx":
     'import { useSearch } from "@/hooks/use-search";\nimport { useStale } from "@/features/stale/hooks/use-stale";\nexport default function Page() { return <span />; }\n',
   "hooks/use-search.ts": "export function useSearch() {}\n",
+
+  // An app-only constant must resolve to the root support folder.
+  "features/editor/constants/max-render-jobs.ts": "export const maxRenderJobs = 10;",
+  "app/api/render-instagram-content/route.ts":
+    'import { maxRenderJobs } from "@/features/editor/constants/max-render-jobs"; export async function POST() { return maxRenderJobs; }',
+  "features/editor/types/app-render-input.ts": "export type AppRenderInput = { count: number };",
+  "app/api/render-input/route.ts":
+    'import type { AppRenderInput } from "@/features/editor/types/app-render-input"; export function GET(input: AppRenderInput) { return input.count; }',
+  "features/editor/schemas/app-render-schema.ts":
+    'import { z } from "zod"; export const appRenderSchema = z.object({ id: z.string() });',
+  "app/api/render-schema/route.ts":
+    'import { appRenderSchema } from "@/features/editor/schemas/app-render-schema"; export function GET() { return appRenderSchema; }',
+  "features/editor/utils/normalize-render-url.ts":
+    "export function normalizeRenderUrl(value: string) { return value; }",
+  "app/api/normalize-render-url/route.ts":
+    'import { normalizeRenderUrl } from "@/features/editor/utils/normalize-render-url"; export function GET() { return normalizeRenderUrl("test"); }',
+
+  // Regression: a shared HTML language constant is imported from app and a feature.
+  "features/error-boundary/constants/html-ukrainian-language.ts": 'export const htmlUkrainianLanguage = "uk";',
+  "features/error-boundary/global-error-screen.tsx":
+    'import { htmlUkrainianLanguage } from "./constants/html-ukrainian-language"; export function GlobalErrorScreen() { return <html lang={htmlUkrainianLanguage} />; }',
+  "app/layout.tsx":
+    'import { htmlUkrainianLanguage } from "@/features/error-boundary/constants/html-ukrainian-language"; export default function Layout() { return <html lang={htmlUkrainianLanguage} />; }',
   "features/stale/hooks/use-stale.ts": "export function useStale() {}\n",
 
   // One feature owns these, and the same feature's misplaced siblings live in another feature.
@@ -275,6 +297,16 @@ void describe("Outside configuration modules, shared constants and enums MUST li
     valid: [ok("features/billing/constants/index.ts"), ok("features/billing/constants/invoice-status.ts")],
     invalid: [
       {
+        ...ok("features/error-boundary/constants/html-ukrainian-language.ts"),
+        errors: [
+          move("src/constants/", REASONS.layers, ["app/layout.tsx", "features/error-boundary/global-error-screen.tsx"]),
+        ],
+      },
+      {
+        ...ok("features/editor/constants/max-render-jobs.ts"),
+        errors: [move("src/constants/", REASONS.layers, ["app/api/render-instagram-content/route.ts"])],
+      },
+      {
         ...ok("features/orders/constants/misplaced.ts"),
         errors: [
           move("src/features/billing/constants/", REASONS.ccf, [
@@ -314,6 +346,52 @@ void describe("Outside configuration modules, shared constants and enums MUST li
         errors: [
           move("src/constants/", REASONS.features, ["features/billing/invoice.tsx", "features/orders/order.tsx"]),
         ],
+      },
+    ],
+  });
+});
+
+void describe("A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.", () => {
+  ruleTester.run("support-file-placement", supportFilePlacementRule, {
+    valid: [],
+    invalid: [
+      {
+        ...ok("features/editor/constants/max-render-jobs.ts"),
+        errors: [move("src/constants/", REASONS.layers, ["app/api/render-instagram-content/route.ts"])],
+      },
+      {
+        ...ok("features/error-boundary/constants/html-ukrainian-language.ts"),
+        errors: [
+          move("src/constants/", REASONS.layers, ["app/layout.tsx", "features/error-boundary/global-error-screen.tsx"]),
+        ],
+      },
+    ],
+  });
+});
+
+void describe("A type or schema used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only type or schema, or one shared between app and another layer, belongs in its matching root `src/types/` or `src/schemas/` folder.", () => {
+  ruleTester.run("support-file-placement", supportFilePlacementRule, {
+    valid: [],
+    invalid: [
+      {
+        ...ok("features/editor/types/app-render-input.ts"),
+        errors: [move("src/types/", REASONS.layers, ["app/api/render-input/route.ts"])],
+      },
+      {
+        ...ok("features/editor/schemas/app-render-schema.ts"),
+        errors: [move("src/schemas/", REASONS.layers, ["app/api/render-schema/route.ts"])],
+      },
+    ],
+  });
+});
+
+void describe("An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.", () => {
+  ruleTester.run("support-file-placement", supportFilePlacementRule, {
+    valid: [],
+    invalid: [
+      {
+        ...ok("features/editor/utils/normalize-render-url.ts"),
+        errors: [move("src/utils/", REASONS.layers, ["app/api/normalize-render-url/route.ts"])],
       },
     ],
   });
@@ -428,16 +506,40 @@ void describe("A constant with only one runtime consumer must be declared in tha
 
 void describe("Each exported value in a multi-export constants/index.ts MUST be colocated with the component that owns its runtime use.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
-    valid: [ok("features/shared/constants/index.ts"), ok("features/merch-owned/constants/index.ts")],
+    valid: [],
     invalid: [
       {
+        ...ok("features/shared/constants/index.ts"),
+        errors: [
+          {
+            message:
+              "Split constants exports with different CCFs: sharedValue → src/features/shared/constants/, typeOnlyData → src/constants/.",
+          },
+        ],
+      },
+      {
+        ...ok("features/merch-owned/constants/index.ts"),
+        errors: [
+          {
+            message:
+              "Split constants exports with different CCFs: FilterType → src/features/merch-owned/constants/, filterCategories → src/constants/, products → src/constants/.",
+          },
+        ],
+      },
+      {
         ...ok("features/merch/constants/index.ts"),
-        errors: ["cardImageSizes"].map((name) => ({
-          message:
-            `${name} is consumed only alongside MerchProductCard (src/features/merch/merch-product-card.tsx); ` +
-            `declare it beside its owning component instead of extracting a constants/ folder. ` +
-            `See docs/next-codebase-guide/rules/constants-rule.md`,
-        })),
+        errors: [
+          {
+            message:
+              "Split constants exports with different CCFs: starOrdinals → src/features/merch/constants/, sharedFilter → src/features/merch/constants/, products → src/constants/, pageOnlyBanner → src/constants/.",
+          },
+          {
+            message:
+              "cardImageSizes is consumed only alongside MerchProductCard (src/features/merch/merch-product-card.tsx); " +
+              "declare it beside its owning component instead of extracting a constants/ folder. " +
+              "See docs/next-codebase-guide/rules/constants-rule.md",
+          },
+        ],
       },
     ],
   });
@@ -521,7 +623,7 @@ void describe("An extracted custom hook MUST live in a hooks/ folder at the CCF 
       },
       {
         ...ok("features/stale/hooks/use-stale.ts"),
-        errors: [move("src/features/billing/hooks/", REASONS.ccf, ["features/billing/invoice.tsx"])],
+        errors: [move("src/hooks/", REASONS.layers, ["app/products/page.tsx", "features/billing/invoice.tsx"])],
       },
     ],
   });

@@ -14,7 +14,7 @@ Types and schemas are easy to bury in component files or scatter across the proj
 - A type or schema used only to implement one configuration file MUST live in that file's `types/` or `schemas/` folder.
 - A type MAY stay in `src/config/<config-name>/` when its meaning is derived from the configuration that it parameterizes, even when consumers exist outside the configuration file.
 - A schema's name MUST be `camelCase`.
-- A type or schema with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.
+- A type or schema used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only type or schema, or one shared between app and another layer, belongs in its matching root `src/types/` or `src/schemas/` folder.
 
 ## Incorrect — Feature and Composition Type Kept in a Feature
 
@@ -127,25 +127,7 @@ export const invoiceSchema = z.object({
 
 Why: `invoiceSchema` is `camelCase`, matching the naming convention for constants.
 
-## Incorrect — Route-Only Schema in `src/schemas/`
-
-```ts
-// src/schemas/index.ts
-import { z } from "zod";
-
-export const githubErrorResponseSchema = z.object({
-  message: z.string().optional(),
-});
-```
-
-```ts
-// src/app/api/render-instagram-content/route.ts
-import { githubErrorResponseSchema } from "@/schemas";
-```
-
-Why: the schema's only consumer is a route under `src/app/`, which never counts toward a CCF, so `src/schemas/` has not been earned by any real reuse.
-
-## Correct — Route-Only Schema in the Feature It Represents
+## Incorrect — Route-Only Schema in the Feature It Represents
 
 ```ts
 // src/features/editor/schemas/index.ts
@@ -161,4 +143,22 @@ export const githubErrorResponseSchema = z.object({
 import { githubErrorResponseSchema } from "@/features/editor/schemas";
 ```
 
-Why: with no consumer outside `src/app/`, the schema belongs in the feature it represents, the same way a component with no outside consumer does.
+Why: support files count app imports, unlike components; a route-only schema belongs at the root rather than in a feature-local support folder.
+
+## Correct — Route-Only Schema in `src/schemas/`
+
+```ts
+// src/schemas/index.ts
+import { z } from "zod";
+
+export const githubErrorResponseSchema = z.object({
+  message: z.string().optional(),
+});
+```
+
+```ts
+// src/app/api/render-instagram-content/route.ts
+import { githubErrorResponseSchema } from "@/schemas";
+```
+
+Why: an app route is a valid consumer for support-file CCF, and app entrypoints cannot host support folders. Its location resolves to `src/schemas/`.
