@@ -3,6 +3,8 @@ import { ESLint, type Linter } from "eslint";
 import { describe, it } from "vitest";
 import { pasikaNextjsApp, pasikaApp } from "./index";
 
+const presetAutoFixTestTimeoutMs = 30_000;
+
 function fileGlobs(blocks: Linter.Config[]): string[] {
   const out: string[] = [];
   for (const block of blocks) {
@@ -70,6 +72,55 @@ void describe("pasika presets", () => {
       fileGlobs(pasikaApp).some((glob) => glob.startsWith("docs/")),
       "pasikaApp must lint the docs",
     );
+  });
+
+  it(
+    "separates comma-joined constants and removes blank lines between ordinary declarations",
+    async () => {
+      const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: pasikaNextjsApp, fix: true });
+      const input = [
+        "const chestS2 = '36\"';",
+        "",
+        "const lengthS = '27\"',",
+        "  sleeveS = '33\"',",
+        "  chestM = '40\"',",
+        "  lengthM = '28\"';",
+      ].join("\n");
+      const tsConfig: unknown = await eslint.calculateConfigForFile("src/features/merch/size-chart.ts");
+      assert.ok(tsConfig && typeof tsConfig === "object" && "rules" in tsConfig);
+      const rules: unknown = tsConfig.rules;
+      assert.ok(rules && typeof rules === "object" && "one-var" in rules);
+      assert.deepEqual(rules["one-var"], [2, "never"], "TypeScript source must enforce one declaration per variable");
+      const [result] = await eslint.lintText(input, { filePath: "src/features/merch/size-chart.js" });
+      assert.ok(result?.output, "autofix must rewrite multi-variable declarations");
+      const lines = result.output.trim().split("\n");
+      assert.equal(lines.length, 5, "simple constants must have no blank lines between them");
+      assert.ok(
+        lines.every((line) => /^const \w+ = '\d+"';$/.test(line.trimStart())),
+        `each variable must have its own const keyword: ${JSON.stringify(lines)}`,
+      );
+      assert.deepEqual(
+        lines.map((line) => line.trimStart().split(" ")[1] ?? "").sort((a, b) => a.localeCompare(b)),
+        ["chestM", "chestS2", "lengthM", "lengthS", "sleeveS"],
+        "the fix must preserve every binding",
+      );
+      assert.ok(
+        !result.messages.some((message) => message.ruleId === "one-var" || message.ruleId === "pasika/constant-casing"),
+      );
+    },
+    presetAutoFixTestTimeoutMs,
+  );
+
+  it("enforces single declarations in exported constants and blocks", async () => {
+    const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: pasikaNextjsApp, fix: true });
+    const input =
+      "export const first = 1, second = 2;\nfunction useValues() { const third = 3, fourth = 4; return third + fourth; }";
+    const [result] = await eslint.lintText(input, { filePath: "src/features/merch/size-config.js" });
+    assert.ok(result?.output);
+    assert.ok(result.output.includes("export const first = 1;"));
+    assert.ok(result.output.includes("export const second = 2;"));
+    assert.ok(result.output.includes("const third = 3;"));
+    assert.ok(result.output.includes("const fourth = 4;"));
   });
 
   it("does not force single-use local const data inline in application or test files", async () => {

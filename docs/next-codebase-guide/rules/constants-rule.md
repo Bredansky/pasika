@@ -181,6 +181,29 @@ const brand = localFont({ src: [{ path: "./fonts/brand.woff2", weight: "400" }] 
 
 Why: Next.js's font loader requires these values in the static call-site AST, so referencing named constants breaks the build. The exception is limited to static configuration of directly imported Next.js font-loader functions; other runtime literals still require names.
 
+## Incorrect — Comma-Joined Constants and Blank Lines
+
+```ts
+const chestS2 = '36"';
+
+const lengthS = '27"',
+  sleeveS = '33"',
+  chestM = '40"';
+```
+
+Why: a single `const` keyword declares multiple variables, and a blank line interrupts a sequence of ordinary constants.
+
+## Correct — One Keyword Per Constant
+
+```ts
+const chestS2 = '36"';
+const lengthS = '27"';
+const sleeveS = '33"';
+const chestM = '40"';
+```
+
+Why: each constant has its own declaration, and adjacent ordinary constants have no blank separator. The Next.js preset uses ESLint `one-var` in `never` mode to split comma-separated variable declarators (while preserving destructuring), and Pasika's constant-spacing rule removes unnecessary blank lines.
+
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
 ```ts

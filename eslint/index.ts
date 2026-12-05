@@ -275,7 +275,10 @@ const pasikaNextjsAppConfig: Linter.Config = {
   plugins: {
     pasika: pasikaPlugin,
   },
-  rules: Object.fromEntries(pasikaNextjsAppRuleIds.map((id) => [id, "error"])),
+  rules: {
+    ...Object.fromEntries(pasikaNextjsAppRuleIds.map((id) => [id, "error"])),
+    "one-var": ["error", "never"],
+  },
 };
 
 /**
