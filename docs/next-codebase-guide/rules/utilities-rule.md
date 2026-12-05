@@ -6,7 +6,7 @@ Pure functions should not be hidden in component files. This rule extracts them 
 - An extracted utility MUST live in the `utils/` folder at the CCF of its consumers.
 - When a utility's CCF is `src/features/`, it MUST move to `src/utils/`.
 - A utility used only to implement one configuration file MUST live in that file's `utils/` folder.
-- A pure function with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.
+- An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.
 - Utilities that are used together MAY be grouped in one file.
 - An exported utility's CCF MUST be calculated from that export's direct consumers, not from every export in the file that declares it.
 - Exports with different CCFs MUST be split into separately placed utility files.
@@ -88,23 +88,7 @@ import { formatRetryDelay } from "@/utils/format-retry-delay";
 
 Why: the utility's CCF is `src/`, so it lives in `src/utils/`.
 
-## Incorrect — Route-Only Utility in `src/utils/`
-
-```ts
-// src/utils/absolutize-media-urls.ts
-export function absolutizeMediaUrls(order: RenderOrder): RenderOrder {
-  // ...
-}
-```
-
-```ts
-// src/app/api/render-instagram-content/route.ts
-import { absolutizeMediaUrls } from "@/utils/absolutize-media-urls";
-```
-
-Why: the function's only consumer is a route under `src/app/`, which never counts toward a CCF, so `src/utils/` has not been earned by any real reuse.
-
-## Correct — Route-Only Utility in the Feature It Represents
+## Incorrect — Route-Only Utility in the Feature It Represents
 
 ```ts
 // src/features/editor/utils/absolutize-media-urls.ts
@@ -118,4 +102,20 @@ export function absolutizeMediaUrls(order: RenderOrder): RenderOrder {
 import { absolutizeMediaUrls } from "@/features/editor/utils/absolutize-media-urls";
 ```
 
-Why: with no consumer outside `src/app/`, the function belongs in the feature it represents, the same way a component with no outside consumer does.
+Why: support files count app imports, unlike components; a route-only utility belongs at the root rather than in a feature-local support folder.
+
+## Correct — Route-Only Utility in `src/utils/`
+
+```ts
+// src/utils/absolutize-media-urls.ts
+export function absolutizeMediaUrls(order: RenderOrder): RenderOrder {
+  // ...
+}
+```
+
+```ts
+// src/app/api/render-instagram-content/route.ts
+import { absolutizeMediaUrls } from "@/utils/absolutize-media-urls";
+```
+
+Why: an app route is a valid consumer for support-file CCF, and app entrypoints cannot host support folders. Its location resolves to `src/utils/`.

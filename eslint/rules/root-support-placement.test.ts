@@ -108,9 +108,11 @@ const UTILITIES_DOC = "See docs/next-codebase-guide/rules/utilities-rule.md";
 const TYPES_AND_SCHEMAS_DOC = "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
 const CONSTANTS_DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 
-void describe("A pure function with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.", () => {
+void describe("A utility with no consumers MUST live under a feature; app-only utility imports count toward support CCF.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
+      { code: read("utils/absolutize-media-urls.ts"), filename: file("utils/absolutize-media-urls.ts") },
+      { code: read("shared/utils/format-currency.ts"), filename: file("shared/utils/format-currency.ts") },
       // Reused by two features: has earned root src/utils/.
       {
         code: read("utils/format-retry-delay.ts"),
@@ -150,38 +152,18 @@ void describe("A pure function with no consumer outside `src/app/` MUST live und
           },
         ],
       },
-      {
-        code: read("utils/absolutize-media-urls.ts"),
-        filename: file("utils/absolutize-media-urls.ts"),
-        errors: [
-          {
-            message:
-              `Function "absolutizeMediaUrls" is consumed only from src/app/, so it ` +
-              "has not earned root src/utils/; move it into the feature it represents (src/features/<feature>/utils/). " +
-              `If no existing feature applies, introduce a new feature folder. ${UTILITIES_DOC}`,
-          },
-        ],
-      },
-      // src/shared/ is not a valid destination either.
-      {
-        code: read("shared/utils/format-currency.ts"),
-        filename: file("shared/utils/format-currency.ts"),
-        errors: [
-          {
-            message:
-              `Function "formatCurrency" is consumed only from src/app/, so it ` +
-              "has not earned src/shared/utils/; move it into the feature it represents (src/features/<feature>/utils/). " +
-              `If no existing feature applies, introduce a new feature folder. ${UTILITIES_DOC}`,
-          },
-        ],
-      },
     ],
   });
 });
 
-void describe("A type or schema with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.", () => {
+void describe("An unused type or schema MUST live under a feature; app-only imports count toward support CCF.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
+      { code: read("types/render-order.ts"), filename: file("types/render-order.ts") },
+      {
+        code: read("shared/schemas/upload-response-schema.ts"),
+        filename: file("shared/schemas/upload-response-schema.ts"),
+      },
       // Reused by two features: has earned root src/types/.
       {
         code: read("types/invoice-status.ts"),
@@ -222,38 +204,16 @@ void describe("A type or schema with no consumer outside `src/app/` MUST live un
           },
         ],
       },
-      {
-        code: read("types/render-order.ts"),
-        filename: file("types/render-order.ts"),
-        errors: [
-          {
-            message:
-              `Type "RenderOrder" is consumed only from src/app/, so it ` +
-              "has not earned root src/types/; move it into the feature it represents (src/features/<feature>/types/). " +
-              `If no existing feature applies, introduce a new feature folder. ${TYPES_AND_SCHEMAS_DOC}`,
-          },
-        ],
-      },
-      // src/shared/ is not a valid destination either.
-      {
-        code: read("shared/schemas/upload-response-schema.ts"),
-        filename: file("shared/schemas/upload-response-schema.ts"),
-        errors: [
-          {
-            message:
-              `Schema "uploadResponseSchema" is consumed only from src/app/, so it ` +
-              "has not earned src/shared/schemas/; move it into the feature it represents " +
-              `(src/features/<feature>/schemas/). If no existing feature applies, introduce a new feature folder. ${TYPES_AND_SCHEMAS_DOC}`,
-          },
-        ],
-      },
     ],
   });
 });
 
-void describe("A constant with no consumer outside `src/app/` MUST live under `src/features/<feature>/`. If no existing feature applies, it MUST introduce a new feature folder.", () => {
+void describe("An unused constant MUST live in its owning feature, or be removed.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
-    valid: [],
+    valid: [
+      { code: read("constants/max-render-jobs.ts"), filename: file("constants/max-render-jobs.ts") },
+      { code: read("shared/constants/max-upload-size.ts"), filename: file("shared/constants/max-upload-size.ts") },
+    ],
     invalid: [
       {
         code: read("constants/unused-limit.ts"),
@@ -263,31 +223,6 @@ void describe("A constant with no consumer outside `src/app/` MUST live under `s
             message:
               `Constant "unusedLimit" has no consumers, so it has not earned root src/constants/; move it into the feature it ` +
               `represents (src/features/<feature>/constants/), or remove it if it is unused. ${CONSTANTS_DOC}`,
-          },
-        ],
-      },
-      {
-        code: read("constants/max-render-jobs.ts"),
-        filename: file("constants/max-render-jobs.ts"),
-        errors: [
-          {
-            message:
-              `Constant "maxRenderJobs" is consumed only from src/app/, so it ` +
-              "has not earned root src/constants/; move it into the feature it represents " +
-              `(src/features/<feature>/constants/). If no existing feature applies, introduce a new feature folder. ${CONSTANTS_DOC}`,
-          },
-        ],
-      },
-      // src/shared/ is not a valid destination either.
-      {
-        code: read("shared/constants/max-upload-size.ts"),
-        filename: file("shared/constants/max-upload-size.ts"),
-        errors: [
-          {
-            message:
-              `Constant "maxUploadSize" is consumed only from src/app/, so it ` +
-              "has not earned src/shared/constants/; move it into the feature it represents " +
-              `(src/features/<feature>/constants/). If no existing feature applies, introduce a new feature folder. ${CONSTANTS_DOC}`,
           },
         ],
       },

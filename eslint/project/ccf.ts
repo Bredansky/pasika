@@ -21,13 +21,13 @@ export const isConfigModule = (segments: string[]): boolean => segments[0] === "
 export const isUnderCompositions = (segments: string[]): boolean => segments[0] === "compositions";
 
 /**
- * Whether one consumer places a support file. A route or a page under `src/app/`
- * is an entry point rather than a reuse site, so it never does, and neither does
- * a file outside the source root.
+ * Whether a source file contributes to support-file placement. Framework entry
+ * points under `src/app/` count, unlike component placement, because shared
+ * support cannot live in the app routing tree.
  */
 export function isPlacingConsumer(consumer: string, sourceRoot: string): boolean {
   const segments = segmentsOf(consumer, sourceRoot);
-  return segments.length > 0 && !isUnderApp(segments);
+  return segments.length > 0;
 }
 
 /** The longest folder prefix every path shares. */
@@ -179,6 +179,9 @@ function isValidComponentFolder(folder: string[], sourceRoot: string): boolean {
 function owningFolderOf(consumer: string, sourceRoot: string): string[] {
   const result = outOfSupportFolders(folderSegmentsOf(consumer, sourceRoot));
   const [topLevel] = result;
+  // Next.js entrypoints can consume support, but cannot own support folders.
+  // Project them to src/ so app-only and app-plus-feature usage resolve to root.
+  if (topLevel === "app") return [];
   let minimumDepth = result.length;
   if (topLevel === "features") minimumDepth = 2;
   if (topLevel === "compositions" || topLevel === "shared") minimumDepth = 1;
@@ -201,9 +204,9 @@ export interface SupportPlacement {
  *
  * A consumer inside a support folder is owned by that folder's parent, so the
  * calculation lands on the scope that uses the file rather than on a sibling
- * support folder. Consumers under `src/app/` never place a file — a route or a
- * page is an entry point, not a reuse site — so an app-only support file belongs
- * to the feature it represents, which `root-support-placement` states instead.
+ * support folder. App entrypoints count as root consumers, because support files
+ * cannot live in the framework routing tree. Unlike components, support files
+ * shared between an app entrypoint and a feature belong in a root support folder.
  * A set of consumers inside one configuration module keeps the file in that
  * module, and consumers spanning features land in the root support folder.
  */
