@@ -333,3 +333,74 @@ void describe("A handler wrapped in `withResponse` MUST NOT contain a `map` oper
     ],
   });
 });
+
+void describe("A withResponse handler MUST return an explicit { data } or { body } object.", () => {
+  const EXPLICIT = (name: string): string =>
+    `Handler "${name}" must return an explicit { data } or { body } object from withResponse; ` +
+    "do not forward a utility result. See docs/next-codebase-guide/rules/route-handler-rule.md";
+
+  ruleTester.run("route-handler-shape", routeHandlerShapeRule, {
+    valid: [
+      {
+        code: `export const GET = withResponse(contract, async () => ({ data: await collectMedia() }));`,
+        filename: srcFile("app/api/media/route.ts"),
+      },
+      {
+        code: `export const GET = withResponse(contract, async () => {
+          const data = await runMediaCollection();
+          return { data, headers: { "Cache-Control": "no-store" } };
+        });`,
+        filename: srcFile("app/api/media/route.ts"),
+      },
+      {
+        code: `export const GET = withResponse(async () => {
+          const body = await getStream();
+          return { body, status: 200 };
+        });`,
+        filename: srcFile("app/api/media/route.ts"),
+      },
+      {
+        code: `export const GET = withResponse(contract, async () => {
+          const data = await collectMedia();
+          return ({ data } satisfies HandlerResult<typeof data>);
+        });`,
+        filename: srcFile("app/api/media/route.ts"),
+      },
+    ],
+    invalid: [
+      {
+        code: `export const GET = withResponse(contract, async () => {
+          return runMediaCollection();
+        });`,
+        filename: srcFile("app/api/media/route.ts"),
+        errors: [{ message: EXPLICIT("GET") }],
+      },
+      {
+        code: `export const GET = withResponse(contract, async () => await runMediaCollection());`,
+        filename: srcFile("app/api/media/route.ts"),
+        errors: [{ message: EXPLICIT("GET") }],
+      },
+      {
+        code: `export const GET = withResponse(contract, async () => {
+          const response = await runMediaCollection();
+          return response;
+        });`,
+        filename: srcFile("app/api/media/route.ts"),
+        errors: [{ message: EXPLICIT("GET") }],
+      },
+      {
+        code: `export const GET = withResponse(contract, async () => {
+          const response = await runMediaCollection();
+          return { ...response };
+        });`,
+        filename: srcFile("app/api/media/route.ts"),
+        errors: [{ message: EXPLICIT("GET") }],
+      },
+      {
+        code: `export const GET = withResponse(contract, async () => runMediaCollection());`,
+        filename: srcFile("app/api/media/route.ts"),
+        errors: [{ message: EXPLICIT("GET") }],
+      },
+    ],
+  });
+});

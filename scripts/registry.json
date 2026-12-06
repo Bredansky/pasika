@@ -1010,6 +1010,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/route-handler-rule.md",
+      "text": "A withResponse handler MUST return an explicit { data } or { body } object.",
+      "hash": "530a349531",
+      "ref": "pasika/route-handler-shape"
+    },
+    {
+      "doc": "next-codebase-guide/rules/route-handler-rule.md",
       "text": "A handler `route.ts` only re-exports MAY stay unwrapped.",
       "hash": "9bc792a175",
       "ref": "pasika/route-handler-shape"

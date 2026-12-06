@@ -4,6 +4,7 @@ Route handlers grow into application logic, and a failure swallowed inside one i
 
 - An HTTP method handler exported from `route.ts` MUST be wrapped in `withResponse`.
 - A handler wrapped in `withResponse` MUST be written as a function in `route.ts` — never passed to `withResponse` as a reference to a function declared elsewhere.
+- A withResponse handler MUST return an explicit { data } or { body } object.
 - A handler `route.ts` only re-exports MAY stay unwrapped.
 - A handler wrapped in `withResponse` MUST keep route-specific workflow steps visible instead of delegating its entire response to a utility used only by that handler.
 - Utilities reused by other production consumers MAY encapsulate multiple steps.

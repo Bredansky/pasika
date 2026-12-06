@@ -65,6 +65,26 @@ interface HandlerAnalysis {
   kinds: Set<ControlFlowKind>;
   /** Names of functions called directly by name (not as a property access). */
   calledNames: Set<string>;
+  returnsNonEnvelope: boolean;
+}
+
+/** A withResponse handler must construct its own { data } or { body } envelope. */
+function isExplicitEnvelope(expression: ts.Expression | undefined): boolean {
+  if (!expression) return false;
+  if (
+    ts.isParenthesizedExpression(expression) ||
+    ts.isAsExpression(expression) ||
+    ts.isSatisfiesExpression(expression)
+  ) {
+    return isExplicitEnvelope(expression.expression);
+  }
+  if (!ts.isObjectLiteralExpression(expression)) return false;
+  return expression.properties.some(
+    (property) =>
+      (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
+      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+      (property.name.text === "data" || property.name.text === "body"),
+  );
 }
 
 /**
@@ -88,7 +108,9 @@ function analyzeHandlerBody(body: ESTree.Node, sourceText: string): HandlerAnaly
 
   const kinds = new Set<ControlFlowKind>();
   const calledNames = new Set<string>();
+  let returnsNonEnvelope = false;
   const visit = (node: ts.Node): void => {
+    if (ts.isReturnStatement(node) && !isExplicitEnvelope(node.expression)) returnsNonEnvelope = true;
     if (ts.isTryStatement(node)) kinds.add("try");
     if (isLoop(node)) kinds.add("loop");
     if (ts.isIfStatement(node)) kinds.add("if");
@@ -104,7 +126,7 @@ function analyzeHandlerBody(body: ESTree.Node, sourceText: string): HandlerAnaly
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  return { kinds, calledNames };
+  return { kinds, calledNames, returnsNonEnvelope };
 }
 
 const CONTROL_FLOW_MESSAGES: Record<ControlFlowKind, string> = {
@@ -145,7 +167,7 @@ export const routeHandlerShapeRule: Rule.RuleModule = {
     type: "problem",
     docs: {
       description:
-        "Require a route.ts handler to be wrapped in withResponse, written there as a function, with no try, loop, or if of its own, and every function it calls imported rather than declared in route.ts.",
+        "Require withResponse route handlers to construct an explicit { data } or { body } return object, without inline control flow or local helper functions.",
     },
   },
   create(context) {
@@ -196,7 +218,15 @@ export const routeHandlerShapeRule: Rule.RuleModule = {
         });
       }
 
-      const { kinds, calledNames } = analyzeHandlerBody(handler.body, sourceText);
+      const { kinds, calledNames, returnsNonEnvelope } = analyzeHandlerBody(handler.body, sourceText);
+      if (returnsNonEnvelope || (handler.body.type !== "BlockStatement" && handler.body.type !== "ObjectExpression")) {
+        context.report({
+          node,
+          message:
+            `Handler "${name}" must return an explicit { data } or { body } object from withResponse; ` +
+            "do not forward a utility result. See docs/next-codebase-guide/rules/route-handler-rule.md",
+        });
+      }
       for (const kind of kinds) {
         context.report({
           node,
