@@ -590,12 +590,6 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Consecutive enum declarations MUST be separated by a blank line.",
-      "hash": "416f0fa858",
-      "ref": "pasika/constant-casing"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.",
       "hash": "019f6958a8",
       "ref": "pasika/constant-enum-reuse"
