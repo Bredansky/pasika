@@ -54,26 +54,11 @@ void describe("In source modules, consecutive ordinary const declarations with t
       },
       { code: "const first = 1, other = 2;\n\nconst second = 3;", filename },
       { code: "const { first } = config;\n\nconst second = 2;", filename },
-      { code: "enum First { A = 1 }\n\nenum Second { B = 2 }", filename },
-      { code: "export enum First { A = 1 }\n\nexport enum Second { B = 2 }", filename },
-      { code: "enum First { A = 1 }\n// Separate group\nenum Second { B = 2 }", filename },
       { code: "interface First {}\n\ninterface Second {}", filename },
       { code: "function first() {}\n\nfunction second() {}", filename },
       { code: "const first = 1;\n\nconst second = 2;", filename: "scripts/build.ts" },
     ],
     invalid: [
-      {
-        code: "enum First { A = 1 }\nenum Second { B = 2 }",
-        output: "enum First { A = 1 }\n\nenum Second { B = 2 }",
-        filename,
-        errors: [{ message: ENUM_MESSAGE }],
-      },
-      {
-        code: "export enum First { A = 1 }\r\nexport enum Second { B = 2 }",
-        output: "export enum First { A = 1 }\r\n\r\nexport enum Second { B = 2 }",
-        filename,
-        errors: [{ message: ENUM_MESSAGE }],
-      },
       {
         code: "type A = string;\nexport type B = A;",
         output: "type A = string;\n\nexport type B = A;",
@@ -184,6 +169,30 @@ void describe("In source modules, consecutive ordinary const declarations with t
         output: "const first = 1;\n const second = 2;",
         filename,
         errors: [{ message: MESSAGE }],
+      },
+    ],
+  });
+});
+
+void describe("Consecutive enum declarations MUST be separated by a blank line.", () => {
+  ruleTester.run("enum-spacing", spacingRule, {
+    valid: [
+      { code: "enum First { A = 1 }\n\nenum Second { B = 2 }", filename },
+      { code: "export enum First { A = 1 }\n\nexport enum Second { B = 2 }", filename },
+      { code: "enum First { A = 1 }\n// Separate group\nenum Second { B = 2 }", filename },
+    ],
+    invalid: [
+      {
+        code: "enum First { A = 1 }\nenum Second { B = 2 }",
+        output: "enum First { A = 1 }\n\nenum Second { B = 2 }",
+        filename,
+        errors: [{ message: ENUM_MESSAGE }],
+      },
+      {
+        code: "export enum First { A = 1 }\r\nexport enum Second { B = 2 }",
+        output: "export enum First { A = 1 }\r\n\r\nexport enum Second { B = 2 }",
+        filename,
+        errors: [{ message: ENUM_MESSAGE }],
       },
     ],
   });

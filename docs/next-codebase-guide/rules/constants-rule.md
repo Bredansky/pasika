@@ -11,6 +11,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
+- Consecutive enum declarations MUST be separated by a blank line.
 - Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.
 - Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
@@ -202,7 +203,7 @@ const sleeveS = '33"';
 const chestM = '40"';
 ```
 
-Why: each constant has its own declaration, and adjacent ordinary constants have no blank separator. The Next.js preset uses ESLint `one-var` in `never` mode to split comma-separated variable declarators (while preserving destructuring), and Pasika's constant-spacing rule removes unnecessary blank lines; consecutive enum declarations instead require a blank line, which the same rule inserts.
+Why: each constant has its own declaration, without unnecessary blank lines.
 
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
