@@ -52,6 +52,7 @@ import { noArbitraryTailwindRule } from "./rules/no-arbitrary-tailwind";
 import { noAsConstRule } from "./rules/no-as-const";
 import { noCatchAllConstantsRule } from "./rules/no-catch-all-constants";
 import { noDuplicateJsxClassesRule } from "./rules/no-duplicate-jsx-classes";
+import { noEslintDisableRule } from "./rules/no-eslint-disable";
 import { noExternalBarrelReexportsRule } from "./rules/no-external-barrel-reexports";
 import { noInlineAwaitedMemberAccessRule } from "./rules/no-inline-awaited-member-access";
 import { noInlineRuntimeLiteralRule } from "./rules/no-inline-runtime-literal";
@@ -153,6 +154,7 @@ const pasikaNextjsAppRules = {
   "ui-state": uiStateRule,
   "no-mixed-concerns": noMixedConcernsRule,
   "no-duplicate-jsx-classes": noDuplicateJsxClassesRule,
+  "no-eslint-disable": noEslintDisableRule,
   "no-styling-class-alias": noStylingClassAliasRule,
   "no-vitest-environment-directive": noVitestEnvironmentDirectiveRule,
   "no-arbitrary-tailwind": noArbitraryTailwindRule,
@@ -255,6 +257,18 @@ const pasikaAppLanguageOptions: Linter.Config["languageOptions"] = {
     sourceType: "module",
     ecmaFeatures: { jsx: true },
   },
+};
+
+/**
+ * Inline suppressions cannot opt out of this check, including when a
+ * directive attempts to disable pasika/no-eslint-disable itself.
+ */
+const pasikaNoInlineSuppressionsConfig: Linter.Config = {
+  files: ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+  linterOptions: { noInlineConfig: true },
+  languageOptions: pasikaAppLanguageOptions,
+  plugins: { pasika: pasikaPlugin },
+  rules: { "pasika/no-eslint-disable": "error" },
 };
 
 /**
@@ -458,6 +472,7 @@ const documentationConfig: Linter.Config = {
  * Use this for a plain TypeScript repository that does not adopt the framework.
  */
 export const pasikaApp: Linter.Config[] = [
+  pasikaNoInlineSuppressionsConfig,
   pasikaAppPackageJsonConfig,
   zirkaConfig,
   documentationConfig,

@@ -40,6 +40,8 @@ process.chdir(root);
 const ROUTE = file("app/api/main/route.ts");
 const SINGLE_USE =
   'Handler "GET" delegates its entire response to single-use utility "getOnly"; inline its workflow in route.ts. See docs/next-codebase-guide/rules/route-handler-rule.md';
+const EXPLICIT_RESPONSE =
+  'Handler "GET" must return an explicit { data } or { body } object from withResponse; do not forward a utility result. See docs/next-codebase-guide/rules/route-handler-rule.md';
 
 void describe("A handler wrapped in `withResponse` MUST keep route-specific workflow steps visible instead of delegating its entire response to a utility used only by that handler.", () => {
   afterAll(() => {
@@ -100,12 +102,12 @@ void describe("A handler wrapped in `withResponse` MUST keep route-specific work
       {
         filename: ROUTE,
         code: 'import { getOnly } from "../../../features/stream/utils/get-only"; export const GET = withResponse(contract, async () => { const result = await getOnly(); return result; });',
-        errors: [{ message: SINGLE_USE }],
+        errors: [{ message: SINGLE_USE }, { message: EXPLICIT_RESPONSE }],
       },
       {
         filename: ROUTE,
         code: 'import { getOnly } from "../../../features/stream/utils/get-only"; export const GET = withResponse(contract, async () => getOnly());',
-        errors: [{ message: SINGLE_USE }],
+        errors: [{ message: SINGLE_USE }, { message: EXPLICIT_RESPONSE }],
       },
     ],
   });

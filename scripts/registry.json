@@ -1010,6 +1010,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/route-handler-rule.md",
+      "text": "A withResponse handler MUST return an explicit { data } or { body } object.",
+      "hash": "530a349531",
+      "ref": "pasika/route-handler-shape"
+    },
+    {
+      "doc": "next-codebase-guide/rules/route-handler-rule.md",
       "text": "A handler `route.ts` only re-exports MAY stay unwrapped.",
       "hash": "9bc792a175",
       "ref": "pasika/route-handler-shape"
@@ -1727,6 +1733,12 @@
       "text": "A repository MUST declare a `format:staged` script in package.json that runs prettier with no repository-wide argument, and configure `lint-staged` to run it (`npm run format:staged --`) for staged CSS, Markdown, and JSON files.",
       "hash": "2abfb85898",
       "ref": "pasika/lint-setup"
+    },
+    {
+      "doc": "pasika-adoption-guide/rules/lint-setup-rule.md",
+      "text": "A repository MUST NOT use inline ESLint suppression directives; it MUST fix the underlying lint violation.",
+      "hash": "e6b7b35124",
+      "ref": "pasika/no-eslint-disable"
     },
     {
       "doc": "pasika-adoption-guide/rules/next-js-stack-rule.md",
