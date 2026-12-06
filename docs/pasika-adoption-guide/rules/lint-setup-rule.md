@@ -6,6 +6,7 @@ Repository-wide linting and staged-file linting serve different feedback loops. 
 - A repository MUST declare a `format` script in package.json that runs `prettier --check` across the repository.
 - A repository MUST declare a `lint:staged` script in package.json that runs ESLint with no repository-wide argument, and configure `lint-staged` to run it (`npm run lint:staged --`) for staged JavaScript, TypeScript, CSS, Markdown, and JSON files.
 - A repository MUST declare a `format:staged` script in package.json that runs prettier with no repository-wide argument, and configure `lint-staged` to run it (`npm run format:staged --`) for staged CSS, Markdown, and JSON files.
+- A repository MUST NOT use inline ESLint suppression directives; it MUST fix the underlying lint violation.
 
 ## Incorrect — Staged Checks Reuse the Repository-Wide Scripts
 

@@ -1729,6 +1729,12 @@
       "ref": "pasika/lint-setup"
     },
     {
+      "doc": "pasika-adoption-guide/rules/lint-setup-rule.md",
+      "text": "A repository MUST NOT use inline ESLint suppression directives; it MUST fix the underlying lint violation.",
+      "hash": "e6b7b35124",
+      "ref": "pasika/no-eslint-disable"
+    },
+    {
       "doc": "pasika-adoption-guide/rules/next-js-stack-rule.md",
       "text": "A repository adopting the framework MUST list `pasika`, `next`, `react`, `react-dom`, `zod`, `class-variance-authority`, `clsx`, and `tailwind-merge` as a dependency in package.json.",
       "hash": "b59507e51a",
