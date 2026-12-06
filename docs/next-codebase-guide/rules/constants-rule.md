@@ -202,7 +202,7 @@ const sleeveS = '33"';
 const chestM = '40"';
 ```
 
-Why: each constant has its own declaration, and adjacent ordinary constants have no blank separator. The Next.js preset uses ESLint `one-var` in `never` mode to split comma-separated variable declarators (while preserving destructuring), and Pasika's constant-spacing rule removes unnecessary blank lines.
+Why: each constant has its own declaration, without unnecessary blank lines.
 
 ## Incorrect — Screaming-Case Constant for an Ordinary Value
 
