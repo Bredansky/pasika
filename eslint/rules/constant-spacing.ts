@@ -15,6 +15,8 @@ const TYPE_MESSAGE =
   "Consecutive type aliases must not have blank lines between them. See docs/next-codebase-guide/rules/constants-rule.md";
 const BOUNDARY_MESSAGE =
   "Different declaration groups must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
+const ENUM_MESSAGE =
+  "Consecutive enum declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const CALLABLE_MESSAGE =
   "Callable const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const STRUCTURED_MESSAGE =
@@ -168,16 +170,19 @@ export function enforceConstantSpacing(context: Rule.RuleContext): void {
         first !== "exported-const" &&
         first !== "callable" &&
         first !== "structured" &&
+        first !== "enum" &&
         first !== "function" &&
         first !== "interface")
     ) {
       continue;
     }
+    const enumBoundary = first === "enum" && second === "enum";
     const callableBoundary = first === "callable" || second === "callable";
     const structuredBoundary = first === "structured" || second === "structured";
     const declarationBoundary =
       first === "function" || second === "function" || first === "interface" || second === "interface";
-    const needsBlankLine = first !== second || callableBoundary || structuredBoundary || declarationBoundary;
+    const needsBlankLine =
+      first !== second || enumBoundary || callableBoundary || structuredBoundary || declarationBoundary;
     const start = previous.range?.[1];
     const end = current.range?.[0];
     if (start === undefined || end === undefined) continue;
@@ -190,7 +195,9 @@ export function enforceConstantSpacing(context: Rule.RuleContext): void {
     const groupMessage = visibilityBoundary ? VISIBILITY_MESSAGE : ordinaryBoundaryMessage;
     const boundaryMessage = structuredBoundary ? STRUCTURED_MESSAGE : groupMessage;
     const compactMessage = first === "type" || first === "exported-type" ? TYPE_MESSAGE : MESSAGE;
-    const message = needsBlankLine ? boundaryMessage : compactMessage;
+    let message = compactMessage;
+    if (needsBlankLine) message = boundaryMessage;
+    if (enumBoundary) message = ENUM_MESSAGE;
     context.report({
       node: current,
       message: callableBoundary ? CALLABLE_MESSAGE : message,

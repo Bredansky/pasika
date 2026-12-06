@@ -274,6 +274,23 @@ export function inspectStyleValueFlows(context: Rule.RuleContext, report: (flow:
             if (ts.isEnumMember(declaration) && declaration.initializer) {
               walk(declaration.initializer, path, bindings, true, lookup);
             }
+            if (ts.isParameter(declaration) && ts.isArrowFunction(declaration.parent)) {
+              const callback = declaration.parent;
+              const call = callback.parent;
+              if (
+                callback.parameters[0] === declaration &&
+                ts.isCallExpression(call) &&
+                call.arguments[0] === callback &&
+                ts.isPropertyAccessExpression(call.expression) &&
+                call.expression.name.text === "map"
+              ) {
+                const collection = call.expression.expression;
+                const collectionType = checker.getTypeAtLocation(collection);
+                if (checker.isArrayType(collectionType) || checker.isTupleType(collectionType)) {
+                  walk(collection, path, bindings, true, true);
+                }
+              }
+            }
           }
           return;
         }
@@ -345,12 +362,13 @@ export function inspectStyleValueFlows(context: Rule.RuleContext, report: (flow:
         }
         if (ts.isArrayLiteralExpression(node)) {
           const [key, ...rest] = path;
+          const indexed = key !== undefined && /^\d+$/u.test(key);
           for (const [index, element] of node.elements.entries()) {
             if (ts.isOmittedExpression(element)) continue;
-            if (path.length && key !== undefined && key !== String(index)) continue;
+            if (indexed && key !== String(index)) continue;
             walk(
               ts.isSpreadElement(element) ? element.expression : element,
-              path.length ? rest : [],
+              indexed ? rest : path,
               bindings,
               indirect,
               lookup,
@@ -411,6 +429,15 @@ export function inspectStyleValueFlows(context: Rule.RuleContext, report: (flow:
           return;
         }
         const declaration = checker.getResolvedSignature(node)?.declaration;
+        if (
+          ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === "parse" &&
+          node.arguments[0] &&
+          declaration?.getSourceFile().fileName.replaceAll("\\", "/").includes("/node_modules/zod/")
+        ) {
+          walk(node.arguments[0], path, bindings, true, lookup);
+          return;
+        }
         if (
           !declaration ||
           !isProjectDeclaration(declaration) ||

@@ -18,11 +18,18 @@ function lint(code: string, extra = ""): Linter.LintMessage[] {
     const shared = path.join(root, "src", "styles.ts");
     writeFileSync(file, code);
     writeFileSync(shared, extra);
+    if (code.includes('from "zod"')) {
+      const zod = path.join(root, "node_modules", "zod");
+      mkdirSync(zod, { recursive: true });
+      writeFileSync(path.join(zod, "index.d.ts"), "export declare const homeFeedSchema: { parse<T>(value: T): T };");
+    }
     const program = ts.createProgram([file, shared], {
       jsx: ts.JsxEmit.Preserve,
       lib: ["lib.es2022.d.ts"],
       types: [],
       strict: true,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
     });
     const linter = new Linter({ configType: "flat", cwd: root });
     return linter.verify(
@@ -49,6 +56,21 @@ function lint(code: string, extra = ""): Linter.LintMessage[] {
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+test("rejects class-name enums selected through a Zod-parsed config and array mapping", () => {
+  const result = lint(`import { homeFeedSchema } from "zod";
+enum Platform { YouTube = "youtube", Telegram = "telegram" }
+enum Accent { YouTube = "text-social-youtube-ink", Telegram = "text-social-telegram-ink" }
+const feed = homeFeedSchema.parse({
+  socialLinks: [
+    { id: Platform.YouTube, accent: Accent.YouTube },
+    { id: Platform.Telegram, accent: Accent.Telegram },
+  ],
+});
+const nodes = feed.socialLinks.map((link) => <span className={link.accent}>{link.id}</span>);`);
+  expect(result.filter((item) => item.ruleId === "pasika/no-styling-class-alias")).toHaveLength(1);
+  expect(result.some((item) => item.message.includes("visual choices with CVA"))).toBe(true);
+});
 
 test("traces arbitrary classes through imported lookup helpers without confusing unrelated map entries", () => {
   const result = lint(
