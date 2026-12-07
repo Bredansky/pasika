@@ -7,7 +7,7 @@ import { noCommentsRule } from "./no-comments";
 
 const message = "Comments are not allowed in application code. Express intent through names and structure instead.";
 
-void describe("Comments MUST NOT appear anywhere in project source code, except executable hashbangs and Pasika-required CSS annotations (consumer groups, Tailwind defaults, and external providers) in their prescribed syntax and placement.", () => {
+void describe("Comments MUST NOT appear anywhere in project source code, except executable hashbangs and comments required by Pasika.", () => {
   ruleTester.run("no-comments:hashbang", noCommentsRule, {
     valid: ["#!/usr/bin/env node\\nconst value = true;"],
     invalid: [],
