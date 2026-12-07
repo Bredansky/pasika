@@ -8,27 +8,42 @@ import { supportFilePlacementRule } from "./support-file-placement";
 const FIXTURE: Record<string, string> = {
   "features/media-analytics/view.tsx": "export function Analytics() { return <div />; }",
   "app/api/media-analytics/route.ts":
-    'import { runMediaCollection } from "@/utils/run-media-collection"; export async function GET() { return runMediaCollection(); }',
-  "utils/run-media-collection.ts":
-    'import { collectMediaSnapshots } from "./collect-media-snapshots"; export async function runMediaCollection() { return collectMediaSnapshots(); }',
-  "utils/run-media-collection.test.ts":
-    'import { runMediaCollection } from "./run-media-collection"; export const observed = runMediaCollection;',
-  "utils/collect-media-snapshots.ts": [
-    'import { mediaProviderContract } from "@/constants/media-provider-contracts";',
-    'import type { MediaSnapshot } from "@/types/media-snapshot";',
+    'import { runMediaCollection } from "@/features/media-analytics/run-collection"; export async function GET() { return runMediaCollection(); }',
+  "features/media-analytics/run-collection.ts":
+    'import { collectMediaSnapshots } from "./utils/collect-media-snapshots"; export async function runMediaCollection() { return collectMediaSnapshots(); }',
+  "features/media-analytics/utils/collect-media-snapshots.ts": [
+    'import { mediaProviderContract } from "../constants/media-provider-contracts";',
+    'import type { MediaSnapshot } from "../types/media-snapshot";',
     "export async function collectMediaSnapshots(): Promise<MediaSnapshot> {",
     "  return { visitors: mediaProviderContract };",
     "}",
   ].join("\n"),
-  "constants/media-provider-contracts.ts":
+  "features/media-analytics/constants/media-provider-contracts.ts":
     'import { defineApiContract } from "pasika/api-contract"; export const mediaProviderContract = defineApiContract({});',
-  "types/media-snapshot.ts": "export type MediaSnapshot = { visitors: unknown };",
-  "features/media-analytics/utils/save-media-snapshots.ts": "export function saveMediaSnapshots() { return true; }",
-  "app/api/media-analytics/backup.ts":
-    'import { saveMediaSnapshots } from "@/features/media-analytics/utils/save-media-snapshots"; export const backup = saveMediaSnapshots();',
-  "utils/media-only-persist.ts": "export function mediaOnlyPersist() { return 1; }",
-  "app/api/media-analytics/persist.ts":
-    'import { mediaOnlyPersist } from "@/utils/media-only-persist"; export const persisted = mediaOnlyPersist();',
+  "features/media-analytics/types/media-snapshot.ts": "export type MediaSnapshot = { visitors: unknown };",
+  "utils/feature-only-helper.ts": "export function featureOnlyHelper() { return 1; }",
+  "features/media-analytics/feature-only.ts":
+    'import { featureOnlyHelper } from "@/utils/feature-only-helper"; export const used = featureOnlyHelper();',
+  "constants/feature-only-contract.ts":
+    'import { defineApiContract } from "pasika/api-contract"; export const featureOnlyContract = defineApiContract({});',
+  "features/media-analytics/feature-contract.ts":
+    'import { featureOnlyContract } from "@/constants/feature-only-contract"; export const contract = featureOnlyContract;',
+  "types/feature-only-type.ts": "export type FeatureOnlyType = { ok: boolean };",
+  "features/media-analytics/feature-type.ts":
+    'import type { FeatureOnlyType } from "@/types/feature-only-type"; export type FeatureResult = FeatureOnlyType;',
+  "features/media-analytics/utils/direct-app-helper.ts": "export function directAppHelper() { return 1; }",
+  "app/api/media-analytics/direct.ts":
+    'import { directAppHelper } from "@/features/media-analytics/utils/direct-app-helper"; export const direct = directAppHelper();',
+  "features/media-analytics/constants/direct-app-contract.ts":
+    'import { defineApiContract } from "pasika/api-contract"; export const directAppContract = defineApiContract({});',
+  "app/api/media-analytics/direct-contract.ts":
+    'import { directAppContract } from "@/features/media-analytics/constants/direct-app-contract"; export const direct = directAppContract;',
+  "features/media-analytics/types/direct-app-type.ts": "export type DirectAppType = { ok: true };",
+  "app/api/media-analytics/direct-type.ts":
+    'import type { DirectAppType } from "@/features/media-analytics/types/direct-app-type"; export type Direct = DirectAppType;',
+  "utils/direct-app-helper.ts": "export function directRootHelper() { return 1; }",
+  "app/api/media-analytics/direct-root.ts":
+    'import { directRootHelper } from "@/utils/direct-app-helper"; export const direct = directRootHelper();',
   "utils/shared-counter.ts": "export function sharedCounter() { return 1; }",
   "features/media-analytics/counter.ts":
     'import { sharedCounter } from "@/utils/shared-counter"; export const mediaCount = sharedCounter();',
@@ -63,19 +78,23 @@ const testFile = (name: string): { filename: string; code: string } => ({
   code: FIXTURE[name] ?? "",
 });
 
-void describe("Feature-owned app routes and their dedicated utility chains MUST NOT force support into root folders.", () => {
+void describe("Direct app imports count as root consumers; indirect app imports leave feature-owned support in its feature.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [
-      testFile("features/media-analytics/utils/save-media-snapshots.ts"),
+      testFile("features/media-analytics/utils/collect-media-snapshots.ts"),
+      testFile("features/media-analytics/constants/media-provider-contracts.ts"),
+      testFile("features/media-analytics/types/media-snapshot.ts"),
+      testFile("utils/direct-app-helper.ts"),
       testFile("utils/shared-counter.ts"),
       testFile("utils/unrelated-route-helper.ts"),
     ],
     invalid: [
-      { ...testFile("utils/run-media-collection.ts"), errors: 1 },
-      { ...testFile("utils/collect-media-snapshots.ts"), errors: 1 },
-      { ...testFile("constants/media-provider-contracts.ts"), errors: 1 },
-      { ...testFile("types/media-snapshot.ts"), errors: 1 },
-      { ...testFile("utils/media-only-persist.ts"), errors: 1 },
+      { ...testFile("utils/feature-only-helper.ts"), errors: 1 },
+      { ...testFile("constants/feature-only-contract.ts"), errors: 1 },
+      { ...testFile("types/feature-only-type.ts"), errors: 1 },
+      { ...testFile("features/media-analytics/utils/direct-app-helper.ts"), errors: 1 },
+      { ...testFile("features/media-analytics/constants/direct-app-contract.ts"), errors: 1 },
+      { ...testFile("features/media-analytics/types/direct-app-type.ts"), errors: 1 },
     ],
   });
 });

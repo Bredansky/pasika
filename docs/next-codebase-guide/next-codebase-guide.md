@@ -53,7 +53,6 @@ Use this before keeping or extracting any utility, constant, schema, type, or ho
 
 1. Read the [Shared Terms](references/glossary-reference.md#shared-terms) to identify the feature that owns a support value.
 2. Follow the [Support Ownership Rule](rules/support-ownership-rule.md) to remove unused exports and orphaned support modules even inside feature folders.
-3. Trace the real consumers through support modules to their owning feature or application entrypoint before deciding whether the support belongs at the root.
 
 ## How To Organize a Utility
 
