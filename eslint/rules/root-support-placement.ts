@@ -4,7 +4,10 @@
  * Unconsumed support exports and unowned files are invalid in every support
  * folder, including those underneath features.
  *
- * @see docs/next-codebase-guide/rules/support-ownership-rule.md
+ * @see docs/next-codebase-guide/rules/utilities-rule.md
+ * @see docs/next-codebase-guide/rules/constants-rule.md
+ * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
+ * @see docs/next-codebase-guide/rules/hook-extraction-rule.md
  */
 
 import path from "node:path";
@@ -19,8 +22,6 @@ type SupportFolder = "utils" | "types" | "schemas" | "constants" | "hooks";
 function isSupportFolder(value: string | undefined): value is SupportFolder {
   return value === "utils" || value === "types" || value === "schemas" || value === "constants" || value === "hooks";
 }
-
-const SUPPORT_OWNERSHIP_DOC = "docs/next-codebase-guide/rules/support-ownership-rule.md";
 
 // Each support folder's exported kind, label, and ownership requirement.
 const KIND_FOR_SUPPORT_FOLDER: Record<SupportFolder, ExportKind> = {
@@ -40,11 +41,11 @@ const LABEL_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
 };
 
 const DOC_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
-  utils: SUPPORT_OWNERSHIP_DOC,
-  types: SUPPORT_OWNERSHIP_DOC,
-  schemas: SUPPORT_OWNERSHIP_DOC,
-  constants: SUPPORT_OWNERSHIP_DOC,
-  hooks: SUPPORT_OWNERSHIP_DOC,
+  utils: "docs/next-codebase-guide/rules/utilities-rule.md",
+  types: "docs/next-codebase-guide/rules/types-and-schemas-rule.md",
+  schemas: "docs/next-codebase-guide/rules/types-and-schemas-rule.md",
+  constants: "docs/next-codebase-guide/rules/constants-rule.md",
+  hooks: "docs/next-codebase-guide/rules/hook-extraction-rule.md",
 };
 
 export const rootSupportPlacementRule: Rule.RuleModule = {

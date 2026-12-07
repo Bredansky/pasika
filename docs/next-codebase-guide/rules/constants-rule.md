@@ -15,6 +15,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
 - A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.
+- An exported support constant MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `constants/` file with no consumers or exports MUST be removed.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
 - Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.
 - Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.

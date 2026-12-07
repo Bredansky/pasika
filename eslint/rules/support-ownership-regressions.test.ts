@@ -104,12 +104,18 @@ void describe("Unconsumed support files and exports MUST NOT remain orphaned eve
     valid: [testFile("features/editor/utils/live.ts"), testFile("features/editor/constants/test-fixture.ts")],
     invalid: [
       { ...testFile("features/editor/utils/unused-helper.ts"), errors: 1 },
-      { ...testFile("features/editor/hooks/use-unused.ts"), errors: 1 },
       { ...testFile("features/editor/types/unused-result.ts"), errors: 1 },
       { ...testFile("features/editor/schemas/unused-result-schema.ts"), errors: 1 },
       { ...testFile("features/editor/constants/unused-result-value.ts"), errors: 1 },
       { ...testFile("features/editor/utils/unexported-abandoned.ts"), errors: 1 },
       { ...testFile("features/editor/constants/orphan-barrel.ts"), errors: 1 },
     ],
+  });
+});
+
+void describe("An exported hook MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `hooks/` file with no consumers or exports MUST be removed.", () => {
+  ruleTester.run("root-support-placement", rootSupportPlacementRule, {
+    valid: [],
+    invalid: [{ ...testFile("features/editor/hooks/use-unused.ts"), errors: 1 }],
   });
 });
