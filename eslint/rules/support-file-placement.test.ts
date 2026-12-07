@@ -281,6 +281,7 @@ const REASONS = {
   ccf: "that is the closest folder its consumers share",
   features: "its consumers span more than one feature, so no feature can own it",
   layers: "its consumers span more than one layer, so no layer can own it",
+  feature: "all production consumers belong to the same feature, including its app entrypoints",
 };
 
 const move = (folder: string, reason: string, consumers: string[]): { message: string } => ({
@@ -304,7 +305,11 @@ void describe("Outside configuration modules, shared constants and enums MUST li
       },
       {
         ...ok("features/editor/constants/max-render-jobs.ts"),
-        errors: [move("src/constants/", REASONS.layers, ["app/api/render-instagram-content/route.ts"])],
+        errors: [
+          move("src/features/render-instagram-content/constants/", REASONS.feature, [
+            "app/api/render-instagram-content/route.ts",
+          ]),
+        ],
       },
       {
         ...ok("features/orders/constants/misplaced.ts"),
@@ -351,13 +356,17 @@ void describe("Outside configuration modules, shared constants and enums MUST li
   });
 });
 
-void describe("A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.", () => {
+void describe("A support constant used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `constants/`; one used by multiple features belongs in `src/constants/`.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
       {
         ...ok("features/editor/constants/max-render-jobs.ts"),
-        errors: [move("src/constants/", REASONS.layers, ["app/api/render-instagram-content/route.ts"])],
+        errors: [
+          move("src/features/render-instagram-content/constants/", REASONS.feature, [
+            "app/api/render-instagram-content/route.ts",
+          ]),
+        ],
       },
       {
         ...ok("features/error-boundary/constants/html-ukrainian-language.ts"),
@@ -369,29 +378,31 @@ void describe("A support constant used from `src/app/` MUST count that app entry
   });
 });
 
-void describe("A type or schema used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only type or schema, or one shared between app and another layer, belongs in its matching root `src/types/` or `src/schemas/` folder.", () => {
+void describe("A type or schema used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's matching `types/` or `schemas/` folder; one used by multiple features belongs at root.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
       {
         ...ok("features/editor/types/app-render-input.ts"),
-        errors: [move("src/types/", REASONS.layers, ["app/api/render-input/route.ts"])],
+        errors: [move("src/features/render-input/types/", REASONS.feature, ["app/api/render-input/route.ts"])],
       },
       {
         ...ok("features/editor/schemas/app-render-schema.ts"),
-        errors: [move("src/schemas/", REASONS.layers, ["app/api/render-schema/route.ts"])],
+        errors: [move("src/features/render-schema/schemas/", REASONS.feature, ["app/api/render-schema/route.ts"])],
       },
     ],
   });
 });
 
-void describe("An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.", () => {
+void describe("An extracted utility used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `utils/`; one used by multiple features belongs in `src/utils/`.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
       {
         ...ok("features/editor/utils/normalize-render-url.ts"),
-        errors: [move("src/utils/", REASONS.layers, ["app/api/normalize-render-url/route.ts"])],
+        errors: [
+          move("src/features/normalize-render-url/utils/", REASONS.feature, ["app/api/normalize-render-url/route.ts"]),
+        ],
       },
     ],
   });
@@ -506,33 +517,11 @@ void describe("A constant with only one runtime consumer must be declared in tha
 
 void describe("Each exported value in a multi-export constants/index.ts MUST be colocated with the component that owns its runtime use.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
-    valid: [],
+    valid: [ok("features/shared/constants/index.ts"), ok("features/merch-owned/constants/index.ts")],
     invalid: [
-      {
-        ...ok("features/shared/constants/index.ts"),
-        errors: [
-          {
-            message:
-              "Split constants exports with different CCFs: sharedValue → src/features/shared/constants/, typeOnlyData → src/constants/.",
-          },
-        ],
-      },
-      {
-        ...ok("features/merch-owned/constants/index.ts"),
-        errors: [
-          {
-            message:
-              "Split constants exports with different CCFs: FilterType → src/features/merch-owned/constants/, filterCategories → src/constants/, products → src/constants/.",
-          },
-        ],
-      },
       {
         ...ok("features/merch/constants/index.ts"),
         errors: [
-          {
-            message:
-              "Split constants exports with different CCFs: starOrdinals → src/features/merch/constants/, sharedFilter → src/features/merch/constants/, products → src/constants/, pageOnlyBanner → src/constants/.",
-          },
           {
             message:
               "cardImageSizes is consumed only alongside MerchProductCard (src/features/merch/merch-product-card.tsx); " +
@@ -613,10 +602,14 @@ void describe("Exports with different CCFs MUST be split into separately placed 
   });
 });
 
-void describe("An extracted custom hook MUST live in a hooks/ folder at the CCF of its consumers.", () => {
+void describe("An extracted custom hook MUST live in a `hooks/` folder at the CCF of its consumers, with a single feature's `src/app/` entrypoints owned by that feature and multiple feature consumers owned by root.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
-    valid: [ok("features/billing/hooks/use-retry.ts"), ok("hooks/use-search.ts")],
+    valid: [ok("features/billing/hooks/use-retry.ts")],
     invalid: [
+      {
+        ...ok("hooks/use-search.ts"),
+        errors: [move("src/features/products/hooks/", REASONS.feature, ["app/products/page.tsx"])],
+      },
       {
         ...ok("features/orders/hooks/use-misplaced.ts"),
         errors: [move("src/features/billing/hooks/", REASONS.ccf, ["features/billing/invoice.tsx"])],

@@ -104,11 +104,7 @@ process.chdir(root);
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 
-const UTILITIES_DOC = "See docs/next-codebase-guide/rules/utilities-rule.md";
-const TYPES_AND_SCHEMAS_DOC = "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
-const CONSTANTS_DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-
-void describe("A utility with no consumers MUST live under a feature; app-only utility imports count toward support CCF.", () => {
+void describe("Unconsumed utility exports are rejected in root and feature support folders.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
       { code: read("utils/absolutize-media-urls.ts"), filename: file("utils/absolutize-media-urls.ts") },
@@ -135,9 +131,7 @@ void describe("A utility with no consumers MUST live under a feature; app-only u
         filename: file("utils/unused-helper.ts"),
         errors: [
           {
-            message:
-              `Function "unusedHelper" has no consumers, so it has not earned root src/utils/; move it into the feature it ` +
-              `represents (src/features/<feature>/utils/), or remove it if it is unused. ${UTILITIES_DOC}`,
+            message: `Function "unusedHelper" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -146,9 +140,7 @@ void describe("A utility with no consumers MUST live under a feature; app-only u
         filename: file("utils/bot-conversations.ts"),
         errors: [
           {
-            message:
-              `Function "getAwaiting" has no consumers, so it has not earned root src/utils/; move it into the feature it ` +
-              `represents (src/features/<feature>/utils/), or remove it if it is unused. ${UTILITIES_DOC}`,
+            message: `Function "getAwaiting" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -156,7 +148,7 @@ void describe("A utility with no consumers MUST live under a feature; app-only u
   });
 });
 
-void describe("An unused type or schema MUST live under a feature; app-only imports count toward support CCF.", () => {
+void describe("Unconsumed type and schema exports are rejected in root and feature support folders.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
       { code: read("types/render-order.ts"), filename: file("types/render-order.ts") },
@@ -187,9 +179,7 @@ void describe("An unused type or schema MUST live under a feature; app-only impo
         filename: file("types/unused-result.ts"),
         errors: [
           {
-            message:
-              `Type "UnusedResult" has no consumers, so it has not earned root src/types/; move it into the feature it ` +
-              `represents (src/features/<feature>/types/), or remove it if it is unused. ${TYPES_AND_SCHEMAS_DOC}`,
+            message: `Type "UnusedResult" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -198,9 +188,7 @@ void describe("An unused type or schema MUST live under a feature; app-only impo
         filename: file("schemas/unused-response-schema.ts"),
         errors: [
           {
-            message:
-              `Schema "unusedResponseSchema" has no consumers, so it has not earned root src/schemas/; move it into the feature it ` +
-              `represents (src/features/<feature>/schemas/), or remove it if it is unused. ${TYPES_AND_SCHEMAS_DOC}`,
+            message: `Schema "unusedResponseSchema" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -208,7 +196,7 @@ void describe("An unused type or schema MUST live under a feature; app-only impo
   });
 });
 
-void describe("An unused constant MUST live in its owning feature, or be removed.", () => {
+void describe("Unconsumed constant exports are rejected in root and feature support folders.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
       { code: read("constants/max-render-jobs.ts"), filename: file("constants/max-render-jobs.ts") },
@@ -220,9 +208,7 @@ void describe("An unused constant MUST live in its owning feature, or be removed
         filename: file("constants/unused-limit.ts"),
         errors: [
           {
-            message:
-              `Constant "unusedLimit" has no consumers, so it has not earned root src/constants/; move it into the feature it ` +
-              `represents (src/features/<feature>/constants/), or remove it if it is unused. ${CONSTANTS_DOC}`,
+            message: `Constant "unusedLimit" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },

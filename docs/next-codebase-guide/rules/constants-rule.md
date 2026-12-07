@@ -14,8 +14,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.
 - Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
-- A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.
-- An unused constant MUST live in its owning feature, or be removed.
+- A support constant used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `constants/`; one used by multiple features belongs in `src/constants/`.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
 - Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.
 - Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.

@@ -614,15 +614,9 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.",
-      "hash": "610ae172ee",
+      "text": "A support constant used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `constants/`; one used by multiple features belongs in `src/constants/`.",
+      "hash": "7033a9544f",
       "ref": "pasika/support-file-placement"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "An unused constant MUST live in its owning feature, or be removed.",
-      "hash": "2fb1165566",
-      "ref": "pasika/root-support-placement"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
@@ -670,7 +664,7 @@
       "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
       "text": "An internal application export with no consumers MUST be removed or kept private when locally used.",
       "hash": "452c1aa1e3",
-      "ref": "pasika/no-unused-app-exports"
+      "ref": "pasika/no-unused-app-exports, pasika/root-support-placement"
     },
     {
       "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
@@ -800,8 +794,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/hook-extraction-rule.md",
-      "text": "An extracted custom hook MUST live in a `hooks/` folder at the CCF of its consumers.",
-      "hash": "9b975cbb62",
+      "text": "An extracted custom hook MUST live in a `hooks/` folder at the CCF of its consumers, with a single feature's `src/app/` entrypoints owned by that feature and multiple feature consumers owned by root.",
+      "hash": "7165f507f3",
       "ref": "pasika/support-file-placement"
     },
     {
@@ -1208,8 +1202,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
-      "text": "A type or schema used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only type or schema, or one shared between app and another layer, belongs in its matching root `src/types/` or `src/schemas/` folder.",
-      "hash": "68610f6562",
+      "text": "A type or schema used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's matching `types/` or `schemas/` folder; one used by multiple features belongs at root.",
+      "hash": "31e8950455",
       "ref": "pasika/support-file-placement"
     },
     {
@@ -1238,8 +1232,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/utilities-rule.md",
-      "text": "An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.",
-      "hash": "aa72278ae8",
+      "text": "An extracted utility used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `utils/`; one used by multiple features belongs in `src/utils/`.",
+      "hash": "4c095f51a2",
       "ref": "pasika/support-file-placement"
     },
     {

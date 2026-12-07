@@ -1,39 +1,32 @@
 /**
  * ESLint rule: pasika/root-support-placement
  *
- * Unused support exports cannot live at the root or in shared support folders.
- * App entrypoints count toward support-file CCF, while app-only and cross-layer
- * support values belong under the matching root support folder.
+ * Unconsumed support exports and unowned files are invalid in every support
+ * folder, including those underneath features.
  *
- * @see docs/next-codebase-guide/rules/utilities-rule.md
- * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
- * @see docs/next-codebase-guide/rules/constants-rule.md
+ * @see docs/next-codebase-guide/rules/exports-and-imports-rule.md
  */
 
 import path from "node:path";
 import type { Rule } from "eslint";
-import { folderSegmentsOf, segmentsOf } from "../project/ccf";
+import { folderSegmentsOf } from "../project/ccf";
 import { getProjectIndex, symbolKey } from "../project/index";
 import type { ExportKind } from "../project/parse-module";
 import { sourceRootOf } from "./project-root";
 
-type SupportFolder = "utils" | "types" | "schemas" | "constants";
+type SupportFolder = "utils" | "types" | "schemas" | "constants" | "hooks";
 
 function isSupportFolder(value: string | undefined): value is SupportFolder {
-  return value === "utils" || value === "types" || value === "schemas" || value === "constants";
+  return value === "utils" || value === "types" || value === "schemas" || value === "constants" || value === "hooks";
 }
 
-const TYPES_AND_SCHEMAS_DOC = "docs/next-codebase-guide/rules/types-and-schemas-rule.md";
-
-// The one kind of export each support folder is expected to hold, the label
-// for that kind, and the doc that states the requirement for it. Keyed by
-// folder, not by export kind, so every lookup below is total over the
-// already-narrowed SupportFolder type — no fallback branch is ever needed.
+// Each support folder's exported kind, label, and ownership requirement.
 const KIND_FOR_SUPPORT_FOLDER: Record<SupportFolder, ExportKind> = {
   utils: "function",
   types: "type",
   schemas: "schema",
   constants: "constant",
+  hooks: "hook",
 };
 
 const LABEL_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
@@ -41,43 +34,30 @@ const LABEL_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
   types: "Type",
   schemas: "Schema",
   constants: "Constant",
+  hooks: "Hook",
 };
 
-const DOC_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
-  utils: "docs/next-codebase-guide/rules/utilities-rule.md",
-  types: TYPES_AND_SCHEMAS_DOC,
-  schemas: TYPES_AND_SCHEMAS_DOC,
-  constants: "docs/next-codebase-guide/rules/constants-rule.md",
-};
+const EXPORTS_DOC = "docs/next-codebase-guide/rules/exports-and-imports-rule.md";
 
 export const rootSupportPlacementRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
     docs: {
-      description:
-        "Require support-folder exports with no consumers to live under a feature folder, not root or elsewhere.",
+      description: "Reject unconsumed support exports and orphaned support modules in every application scope.",
     },
   },
   create(context) {
     const sourceRoot = sourceRootOf(context);
     const file = path.resolve(context.filename);
-    const segments = segmentsOf(file, sourceRoot);
     const folderSegments = folderSegmentsOf(file, sourceRoot);
 
-    // Only a file whose immediate folder is a support folder is in scope —
-    // this rule places support files, not arbitrary ones.
+    // Only support files participate in the project-wide liveness check.
     const supportFolder = folderSegments[folderSegments.length - 1];
     if (!isSupportFolder(supportFolder)) return {};
 
     const expectedKind = KIND_FOR_SUPPORT_FOLDER[supportFolder];
-    const doc = DOC_FOR_SUPPORT_FOLDER[supportFolder];
     const label = LABEL_FOR_SUPPORT_FOLDER[supportFolder];
-
-    const isRoot = segments[0] === supportFolder;
-    const isUnderFeature = segments[0] === "features";
-    // Already exactly where a zero-consumer export belongs — nothing to check.
-    if (isUnderFeature) return {};
 
     const index = getProjectIndex(sourceRoot);
     if (!index) return {};
@@ -87,18 +67,27 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
 
     const findings: { line: number; message: string }[] = [];
 
+    const importedByFile = (index.consumers.get(file)?.size ?? 0) > 0;
+    const importedBySymbol = [...index.symbolConsumers].some(
+      ([key, consumers]) => key.startsWith(symbolKey(file, "")) && consumers.size > 0,
+    );
+    if (module.exports.length === 0 && !importedByFile && !importedBySymbol) {
+      findings.push({
+        line: 1,
+        message: `Support file has no consumers or exports; remove this orphaned module. See ${EXPORTS_DOC}`,
+      });
+    }
+
     for (const exp of module.exports) {
       if (exp.kind !== expectedKind) continue;
 
       const consumers = [...(index.symbolConsumers.get(symbolKey(file, exp.name)) ?? [])];
-      const where = isRoot ? `root src/${supportFolder}/` : `src/${folderSegments.join("/")}/`;
-
       if (consumers.length === 0) {
         findings.push({
           line: exp.line,
           message:
-            `${label} "${exp.name}" has no consumers, so it has not earned ${where}; move it into the feature it ` +
-            `represents (src/features/<feature>/${supportFolder}/), or remove it if it is unused. See ${doc}`,
+            `${label} "${exp.name}" has no consumers; remove the unused export or keep the declaration private if ` +
+            `this module uses it. See ${EXPORTS_DOC}`,
         });
       }
     }
