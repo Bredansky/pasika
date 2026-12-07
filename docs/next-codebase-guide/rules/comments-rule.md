@@ -2,7 +2,7 @@
 
 Comments quickly become stale and obscure intent. Keep source code self-explanatory while preserving annotations required by tooling.
 
-- Comments MUST NOT appear anywhere in project source code, except executable hashbangs and comments required by Pasika.
+- Comments MUST NOT appear anywhere in project source code, except executable hashbangs and comments required by other applicable rules.
 
 ## Incorrect — Describing Obvious Behavior
 

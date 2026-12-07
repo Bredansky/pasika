@@ -428,8 +428,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/comments-rule.md",
-      "text": "Comments MUST NOT appear anywhere in project source code, except executable hashbangs and comments required by Pasika.",
-      "hash": "adbb8bdf7d",
+      "text": "Comments MUST NOT appear anywhere in project source code, except executable hashbangs and comments required by other applicable rules.",
+      "hash": "fc5935a923",
       "ref": "pasika/no-comments, pasika/no-css-comments"
     },
     {
