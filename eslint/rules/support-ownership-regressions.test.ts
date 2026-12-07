@@ -21,6 +21,59 @@ const FIXTURE: Record<string, string> = {
   "features/media-analytics/constants/media-provider-contracts.ts":
     'import { defineApiContract } from "pasika/api-contract"; export const mediaProviderContract = defineApiContract({});',
   "features/media-analytics/types/media-snapshot.ts": "export type MediaSnapshot = { visitors: unknown };",
+  // Production graph from Karaylo: app route -> root adapter -> root utility.
+  // Its feature-local colocated test is a hint, not a production CCF consumer.
+  "utils/collect-route-snapshots.ts": "export function collectRouteSnapshots() { return 1; }",
+  "utils/run-route-collection.ts":
+    'import { collectRouteSnapshots } from "./collect-route-snapshots"; export function runRouteCollection() { return collectRouteSnapshots(); }',
+  "app/api/media-analytics/collect-route/route.ts":
+    'import { runRouteCollection } from "@/utils/run-route-collection"; export const GET = runRouteCollection;',
+  "features/media-analytics/utils/collect-route-snapshots.test.ts":
+    'import { collectRouteSnapshots } from "@/utils/collect-route-snapshots"; export const observed = collectRouteSnapshots;',
+  // A test alone or a route name alone is insufficient proof of feature ownership.
+  "utils/collect-other-route-snapshots.ts": "export function collectOtherRouteSnapshots() { return 1; }",
+  "utils/run-other-route-collection.ts":
+    'import { collectOtherRouteSnapshots } from "./collect-other-route-snapshots"; export const runOther = collectOtherRouteSnapshots;',
+  "app/api/unrelated-route/other-route/route.ts":
+    'import { runOther } from "@/utils/run-other-route-collection"; export const GET = runOther;',
+  "features/media-analytics/utils/collect-other-route-snapshots.test.ts":
+    'import { collectOtherRouteSnapshots } from "@/utils/collect-other-route-snapshots"; export const observed = collectOtherRouteSnapshots;',
+  "utils/collect-direct-route-snapshots.ts": "export function collectDirectRouteSnapshots() { return 1; }",
+  "app/api/media-analytics/direct-snapshots.ts":
+    'import { collectDirectRouteSnapshots } from "@/utils/collect-direct-route-snapshots"; export const GET = collectDirectRouteSnapshots;',
+  "features/media-analytics/utils/collect-direct-route-snapshots.test.ts":
+    'import { collectDirectRouteSnapshots } from "@/utils/collect-direct-route-snapshots"; export const observed = collectDirectRouteSnapshots;',
+  "utils/collect-unanchored-snapshots.ts": "export function collectUnanchoredSnapshots() { return 1; }",
+  "utils/run-unanchored-collection.ts":
+    'import { collectUnanchoredSnapshots } from "./collect-unanchored-snapshots"; export const runUnanchored = collectUnanchoredSnapshots;',
+  "app/api/media-analytics/unanchored/route.ts":
+    'import { runUnanchored } from "@/utils/run-unanchored-collection"; export const GET = runUnanchored;',
+  "utils/collect-app-helper-snapshots.ts": "export function collectAppHelperSnapshots() { return 1; }",
+  "features/media-analytics/utils/collect-app-helper-snapshots.test.ts":
+    'import { collectAppHelperSnapshots } from "@/utils/collect-app-helper-snapshots"; export const observed = collectAppHelperSnapshots;',
+  "utils/run-app-helper-collection.ts":
+    'import { collectAppHelperSnapshots } from "./collect-app-helper-snapshots"; export const runHelper = collectAppHelperSnapshots;',
+  "app/api/media-analytics/helper.ts":
+    'import { runHelper } from "@/utils/run-app-helper-collection"; export const helper = runHelper;',
+  // A real feature consumer independently establishes ownership, even if the
+  // utility has no colocated test and is also read through a root route adapter.
+  "utils/collect-feature-owned-snapshots.ts": "export function collectFeatureOwnedSnapshots() { return 1; }",
+  "features/media-analytics/feature-owned.ts":
+    'import { collectFeatureOwnedSnapshots } from "@/utils/collect-feature-owned-snapshots"; export const value = collectFeatureOwnedSnapshots();',
+  "utils/run-feature-owned-collection.ts":
+    'import { collectFeatureOwnedSnapshots } from "./collect-feature-owned-snapshots"; export const runOwned = collectFeatureOwnedSnapshots;',
+  "app/api/media-analytics/feature-owned/route.ts":
+    'import { runOwned } from "@/utils/run-feature-owned-collection"; export const GET = runOwned;',
+  // One mismatching production branch defeats the feature-only inference.
+  "utils/collect-mixed-route-snapshots.ts": "export function collectMixedRouteSnapshots() { return 1; }",
+  "features/media-analytics/utils/collect-mixed-route-snapshots.test.ts":
+    'import { collectMixedRouteSnapshots } from "@/utils/collect-mixed-route-snapshots"; export const observed = collectMixedRouteSnapshots;',
+  "utils/run-mixed-route-collection.ts":
+    'import { collectMixedRouteSnapshots } from "./collect-mixed-route-snapshots"; export const runMixed = collectMixedRouteSnapshots;',
+  "app/api/media-analytics/mixed/route.ts":
+    'import { runMixed } from "@/utils/run-mixed-route-collection"; export const GET = runMixed;',
+  "app/api/billing/mixed/route.ts":
+    'import { runMixed } from "@/utils/run-mixed-route-collection"; export const GET = runMixed;',
   "utils/feature-only-helper.ts": "export function featureOnlyHelper() { return 1; }",
   "features/media-analytics/feature-only.ts":
     'import { featureOnlyHelper } from "@/utils/feature-only-helper"; export const used = featureOnlyHelper();',
@@ -85,6 +138,12 @@ void describe("Direct app imports count as root consumers; indirect app imports 
       testFile("features/media-analytics/constants/media-provider-contracts.ts"),
       testFile("features/media-analytics/types/media-snapshot.ts"),
       testFile("utils/direct-app-helper.ts"),
+      testFile("utils/run-route-collection.ts"),
+      testFile("utils/collect-other-route-snapshots.ts"),
+      testFile("utils/collect-direct-route-snapshots.ts"),
+      testFile("utils/collect-unanchored-snapshots.ts"),
+      testFile("utils/collect-app-helper-snapshots.ts"),
+      testFile("utils/collect-mixed-route-snapshots.ts"),
       testFile("utils/shared-counter.ts"),
       testFile("utils/unrelated-route-helper.ts"),
     ],
@@ -95,6 +154,18 @@ void describe("Direct app imports count as root consumers; indirect app imports 
       { ...testFile("features/media-analytics/utils/direct-app-helper.ts"), errors: 1 },
       { ...testFile("features/media-analytics/constants/direct-app-contract.ts"), errors: 1 },
       { ...testFile("features/media-analytics/types/direct-app-type.ts"), errors: 1 },
+      {
+        ...testFile("utils/collect-route-snapshots.ts"),
+        errors: [
+          {
+            message:
+              "Move this file to src/features/media-analytics/utils/ — " +
+              "its feature consumer or colocated test identifies its owner and all other production paths use that feature's route adapters. " +
+              "Imported by src/features/media-analytics/utils/collect-route-snapshots.test.ts, src/utils/run-route-collection.ts.",
+          },
+        ],
+      },
+      { ...testFile("utils/collect-feature-owned-snapshots.ts"), errors: 1 },
     ],
   });
 });

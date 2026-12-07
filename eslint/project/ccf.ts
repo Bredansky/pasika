@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { ProjectIndex } from "./index";
+import { routeAdapterFeatureOwner } from "./route-adapter-feature-owner";
 import { resolveSpecifier } from "./index";
+import type { ProjectIndex } from "./index";
 
 export const SUPPORT_FOLDERS = new Set(["hooks", "types", "schemas", "constants", "utils"]);
 
@@ -196,7 +197,7 @@ const configModuleOf = (segments: string[]): string | undefined =>
 export interface SupportPlacement {
   countedConsumers: string[];
   expectedFolder: string[];
-  reason: "config-module" | "ccf" | "across-features" | "across-layers";
+  reason: "config-module" | "ccf" | "across-features" | "across-layers" | "feature-route-adapter";
 }
 
 /**
@@ -229,6 +230,15 @@ export function resolveSupportPlacement(
       expectedFolder:
         supportFolder === "constants" ? ["config", onlyConfigModule] : ["config", onlyConfigModule, supportFolder],
       reason: "config-module",
+    };
+  }
+
+  const routeFeature = routeAdapterFeatureOwner(supportFile, supportFolder, consumers, index, SUPPORT_FOLDERS);
+  if (routeFeature !== undefined) {
+    return {
+      countedConsumers: consumers,
+      expectedFolder: ["features", routeFeature, supportFolder],
+      reason: "feature-route-adapter",
     };
   }
 
