@@ -626,14 +626,20 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A constants module containing values from distinct semantic domains MUST be split into separate, domain-specific modules.",
-      "hash": "1a7ff424fc",
+      "text": "Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.",
+      "hash": "88b7002af7",
       "ref": "pasika/no-catch-all-constants"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.",
-      "hash": "fe873ad218",
+      "text": "Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.",
+      "hash": "83d52a9e78",
+      "note": "Reviewers reject domain-only file splits; lint deliberately permits mixed domains, but cannot infer why an existing file split was made."
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "When a domain-specific constants module already exists at an ownership level, constants belonging to that proven domain MUST be grouped in that module.",
+      "hash": "a9d8eef70a",
       "ref": "pasika/no-catch-all-constants"
     },
     {

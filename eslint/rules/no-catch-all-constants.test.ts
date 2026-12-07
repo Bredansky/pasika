@@ -53,8 +53,8 @@ function lint(files: Record<string, string>, entry: string, rule = noCatchAllCon
   }
 }
 
-void describe("A constants module containing values from distinct semantic domains MUST be split into separate, domain-specific modules.", () => {
-  it("detects separable mixed domains in an index, even with identical prefixes", () => {
+void describe("Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.", () => {
+  it("allows independently consumed ARIA, HTML and Intl values to share an index without forced splitting", () => {
     const messages = lint(
       {
         "features/editor/constants/index.ts":
@@ -65,10 +65,7 @@ void describe("A constants module containing values from distinct semantic domai
       },
       "features/editor/constants/index.ts",
     );
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain("Mixed semantic domains");
-    expect(messages[0]).toContain("aria");
-    expect(messages[0]).toContain("html");
+    expect(messages).toEqual([]);
   });
 
   it("does not split a shared canonical value just because it serves multiple domains", () => {
@@ -109,10 +106,10 @@ void describe("A constants module containing values from distinct semantic domai
         },
         "constants/index.ts",
       ),
-    ).toEqual([expect.stringContaining("Mixed semantic domains in constants module")]);
+    ).toEqual([]);
   });
 
-  it("recognizes enum members and namespace imports", () => {
+  it("allows enum-member and JavaScript-type constants to coexist", () => {
     const messages = lint(
       {
         "constants/anything.ts": 'export enum Role { Group = "group" }\nexport const unrelated = "function";',
@@ -121,9 +118,7 @@ void describe("A constants module containing values from distinct semantic domai
       },
       "constants/anything.ts",
     );
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain("aria (Role)");
-    expect(messages[0]).toContain("js-type (unrelated)");
+    expect(messages).toEqual([]);
   });
 
   it("does not treat an unrelated object kind property as a DOM contract", () => {
@@ -191,7 +186,7 @@ void describe("Distinct semantic domains MAY share one canonical string constant
 });
 
 void describe("Typed domains are inferred from contracts without a manual API registry.", () => {
-  it("keeps structurally identical named aliases distinct across declarations", () => {
+  it("does not split values of distinct named type aliases solely for domain differences", () => {
     const messages = lint(
       {
         "constants/index.ts": 'export const first = "ready";\nexport const second = "waiting";',
@@ -202,9 +197,7 @@ void describe("Typed domains are inferred from contracts without a manual API re
       },
       "constants/index.ts",
     );
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain("JobState");
-    expect(messages[0]).toContain("ConnectionState");
+    expect(messages).toEqual([]);
   });
 
   it("allows one canonical value to serve unrelated named domains", () => {
@@ -234,7 +227,7 @@ void describe("Typed domains are inferred from contracts without a manual API re
     ).toEqual([]);
   });
 
-  it("keeps independent inline interface contracts separate", () => {
+  it("permits different proven interface contracts in one constants module", () => {
     const messages = lint(
       {
         "constants/index.ts": 'export const first = "ready";\nexport const second = "waiting";',
@@ -243,9 +236,7 @@ void describe("Typed domains are inferred from contracts without a manual API re
       },
       "constants/index.ts",
     );
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain("Job");
-    expect(messages[0]).toContain("Connection");
+    expect(messages).toEqual([]);
   });
 
   it("does not assume co-located enums are unrelated merely because they have distinct identities", () => {
@@ -487,7 +478,7 @@ void describe("Typed reuse of raw strings complements unconditional string const
   });
 });
 
-void describe("Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.", () => {
+void describe("Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.", () => {
   const files = {
     "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
     "constants/a.ts": 'export const ready = "ready";',
@@ -500,23 +491,68 @@ void describe("Constants modules at the same CCF MUST be grouped when all their 
     expect(lint(files, "constants/b.ts")).toEqual([expect.stringContaining("Group them in constants/a.ts")]);
   });
 
-  it("does not merge a module containing an unknown domain", () => {
-    expect(
-      lint(
-        { ...files, "constants/b.ts": 'export const waiting = "waiting"; export const unrelated = 100;' },
-        "constants/b.ts",
-      ),
-    ).toEqual([]);
-  });
+  void describe("When a domain-specific constants module already exists at an ownership level, constants belonging to that proven domain MUST be grouped in that module.", () => {
+    it("moves a proven constant to its established domain module even if unrelated values stay behind", () => {
+      expect(
+        lint(
+          { ...files, "constants/b.ts": 'export const waiting = "waiting"; export const unrelated = 100;' },
+          "constants/b.ts",
+        ),
+      ).toEqual([expect.stringContaining("Group them in constants/a.ts")]);
+    });
 
-  it("does not merge definitions at different ownership levels", () => {
-    const { "constants/b.ts": waiting, ...other } = files;
-    const scoped = {
-      ...other,
-      "features/job/constants/b.ts": waiting,
-      "one.ts":
-        'import { ready } from "./constants/a"; import { waiting } from "./features/job/constants/b"; import { setState } from "./contracts"; setState(ready); setState(waiting);',
-    };
-    expect(lint(scoped, "features/job/constants/b.ts")).toEqual([]);
+    it("moves only the matching constant from a mixed module into an existing domain module", () => {
+      const mixed = {
+        "constants/aria.ts": 'export const dialogRole = "dialog";',
+        "constants/ui.ts": 'export const alertRole = "alert"; export const emailInputType = "email";',
+        "view.tsx":
+          'import { dialogRole } from "./constants/aria"; import { alertRole, emailInputType } from "./constants/ui"; export const view = <div role={dialogRole}><div role={alertRole}><input type={emailInputType} /></div></div>;',
+      };
+      expect(lint(mixed, "constants/aria.ts")).toEqual([]);
+      const messages = lint(mixed, "constants/ui.ts");
+      expect(messages).toEqual([expect.stringContaining("Constants alertRole share a proven semantic domain")]);
+      expect(messages[0]).toContain("Group them in constants/aria.ts");
+    });
+
+    it("keeps different proven domains together when neither has an established module", () => {
+      expect(
+        lint(
+          {
+            "constants/ui.ts": 'export const alertRole = "alert"; export const emailInputType = "email";',
+            "view.tsx":
+              'import { alertRole, emailInputType } from "./constants/ui"; export const view = <div role={alertRole}><input type={emailInputType} /></div>;',
+          },
+          "constants/ui.ts",
+        ),
+      ).toEqual([]);
+    });
+
+    it("groups each proven domain with its existing module without extracting unproven constants", () => {
+      const grouped = {
+        "constants/aria.ts": 'export const dialogRole = "dialog";',
+        "constants/html.ts": 'export const fileInputType = "file";',
+        "constants/ui.ts":
+          'export const alertRole = "alert"; export const emailInputType = "email"; export const unknownValue = 500;',
+        "view.tsx":
+          'import { dialogRole } from "./constants/aria"; import { fileInputType } from "./constants/html"; import { alertRole, emailInputType } from "./constants/ui"; export const view = <div role={dialogRole}><div role={alertRole}><input type={emailInputType} /><input type={fileInputType} /></div></div>;',
+      };
+      const messages = lint(grouped, "constants/ui.ts");
+      expect(messages).toHaveLength(2);
+      expect(messages).toContainEqual(expect.stringContaining("Constants alertRole share a proven semantic domain"));
+      expect(messages).toContainEqual(expect.stringContaining("Group them in constants/aria.ts"));
+      expect(messages).toContainEqual(expect.stringContaining("Group them in constants/html.ts"));
+      expect(messages.every((message) => !message.includes("unknownValue"))).toBe(true);
+    });
+
+    it("does not merge definitions at different ownership levels", () => {
+      const { "constants/b.ts": waiting, ...other } = files;
+      const scoped = {
+        ...other,
+        "features/job/constants/b.ts": waiting,
+        "one.ts":
+          'import { ready } from "./constants/a"; import { waiting } from "./features/job/constants/b"; import { setState } from "./contracts"; setState(ready); setState(waiting);',
+      };
+      expect(lint(scoped, "features/job/constants/b.ts")).toEqual([]);
+    });
   });
 });

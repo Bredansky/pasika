@@ -17,8 +17,9 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.
 - An unused constant MUST live in its owning feature, or be removed.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
-- A constants module containing values from distinct semantic domains MUST be split into separate, domain-specific modules.
-- Constants modules at the same CCF MUST be grouped when all their exports belong to the same proven domain.
+- Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.
+- Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.
+- When a domain-specific constants module already exists at an ownership level, constants belonging to that proven domain MUST be grouped in that module.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
 ## Incorrect — Inline Runtime Values
@@ -442,41 +443,69 @@ import { maxRetries } from "../constants";
 
 Why: the constants are available through the feature's `constants/index.ts`.
 
-## Incorrect — Mixing Unrelated Constant Domains
+## Incorrect — Splitting Ungrouped Constants Just Because Their Domains Differ
 
 ```ts
-// src/features/editor/constants/index.ts
+// src/features/editor/constants/alert-role.ts
+export const alertRole = "alert";
+
+// src/features/editor/constants/email-input-type.ts
+export const emailInputType = "email";
+```
+
+Why: separate ARIA and HTML contracts alone do not justify introducing separate modules before either domain has an established grouping.
+
+## Correct — Keep Different Contracts Together Before Grouping Is Established
+
+```ts
+// src/features/editor/constants/ui-values.ts
+export const alertRole = "alert";
+export const emailInputType = "email";
+```
+
+Why: the two independent values can coexist without forcing one-file-per-domain organization.
+
+## Incorrect — Leaving a Constant Outside an Established Domain Module
+
+```ts
+// src/features/editor/constants/aria-roles.ts
+export const dialogRole = "dialog";
+
+// src/features/editor/constants/ui-values.ts
 export const alertRole = "alert";
 export const emailInputType = "email";
 ```
 
 ```tsx
 // src/features/editor/alert.tsx
-import { alertRole } from "./constants";
-export const alert = <div role={alertRole} />;
-
-// src/features/editor/email.tsx
-import { emailInputType } from "./constants";
-export const email = <input type={emailInputType} />;
+import { alertRole, dialogRole, emailInputType } from "./constants";
+export const alert = (
+  <div role={dialogRole}>
+    <div role={alertRole}>
+      <input type={emailInputType} />
+    </div>
+  </div>
+);
 ```
 
-Why: ARIA roles and HTML input types are distinct domains, so their independently consumed values should not be grouped in one constants module.
+Why: `aria-roles.ts` already owns the proven ARIA domain, so keeping `alertRole` in the mixed module fragments that established grouping.
 
-## Correct — Separate Domain Modules Behind One Index
+## Correct — Consolidate the Existing Domain Without Splitting Other Values
 
 ```ts
 // src/features/editor/constants/aria-roles.ts
+export const dialogRole = "dialog";
 export const alertRole = "alert";
 
-// src/features/editor/constants/input-types.ts
+// src/features/editor/constants/ui-values.ts
 export const emailInputType = "email";
 
 // src/features/editor/constants/index.ts
-export { alertRole } from "./aria-roles";
-export { emailInputType } from "./input-types";
+export * from "./aria-roles";
+export * from "./ui-values";
 ```
 
-Why: each domain has a cohesive module, while `constants/index.ts` remains the public import surface.
+Why: ARIA values share their established module, while the unrelated input type stays where it already belongs.
 
 ## Incorrect — Feature and Composition Constant Kept in a Feature
 

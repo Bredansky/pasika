@@ -198,39 +198,3 @@ export function createTypedDomainResolver(
     return contract ? fromContract(expression, contract) : undefined;
   };
 }
-
-/** Library ownership is weaker than domain identity, but enough to avoid
- * treating every related API type in a library as an unrelated concern. */
-function contractFile(domain: string): string | undefined {
-  return /\[(?<file>[^\]]+)#\d+:\d+\]/u.exec(domain)?.groups?.file;
-}
-
-function externalPackage(domain: string): string | undefined {
-  const file = contractFile(domain);
-  if (file?.includes("/typescript/lib/lib.")) return undefined;
-  return file?.match(/(?:^|\/)node_modules\/(?<package>(?:@[^/]+\/)?[^/]+)/u)?.groups?.package;
-}
-
-export function constantDomainFamily(domain: string): string {
-  if (domain.startsWith("ts:") || domain.startsWith("ts-enum:")) {
-    const pkg = externalPackage(domain);
-    if (pkg) return `ts-package:${pkg}`;
-    // Existing co-located enums do not by themselves prove unrelated concerns.
-    if (domain.startsWith("ts-enum:")) return `ts-enums:${contractFile(domain) ?? domain}`;
-    return domain.split(" :: ")[0] ?? domain;
-  }
-  return domain.split(":")[0] ?? domain;
-}
-
-export function hasConflictingDomains(domains: ReadonlySet<string>): boolean {
-  const values = [...domains];
-  return values.some((first, index) =>
-    values.slice(index + 1).some((second) => {
-      const pkg = externalPackage(first);
-      // Library contracts can be different views of one vocabulary (e.g.
-      // Node's BufferEncoding and BinaryToTextEncoding). Identity stays
-      // distinct for deduplication, but disagreement is not proven here.
-      return !pkg || pkg !== externalPackage(second);
-    }),
-  );
-}

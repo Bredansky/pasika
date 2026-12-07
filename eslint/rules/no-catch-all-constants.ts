@@ -1,5 +1,6 @@
 /**
- * Detect proven mixed semantic domains in constants modules, including index.ts.
+ * Consolidate proven semantic domains in constants modules at the same ownership level.
+ * Unrelated domains may coexist until a dedicated domain module is established.
  * No identifier-prefix or literal-equality heuristics.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
@@ -9,7 +10,6 @@ import type { Rule } from "eslint";
 import ts from "typescript";
 import { exportedConstantOwner, getConstantDomains } from "../project/constant-domains";
 import { getProjectIndex, type ProjectIndex } from "../project/index";
-import { constantDomainFamily, hasConflictingDomains } from "../project/typed-constant-domains";
 import { typedParserServices } from "./contract-ownership";
 import { sourceRootOf } from "./project-root";
 
@@ -27,21 +27,46 @@ function pureDomain(file: string, project: ProjectIndex, domains: DomainIndex): 
   return common.size === 1 ? common.values().next().value : undefined;
 }
 
-function siblingModule(file: string, project: ProjectIndex, domains: DomainIndex): string | undefined {
-  const domain = pureDomain(file, project, domains);
-  if (!domain) return undefined;
-  const candidates = [...domains.byFile.keys()].filter(
-    (candidate) => path.dirname(candidate) === path.dirname(file) && pureDomain(candidate, project, domains) === domain,
-  );
-  // Prefer a domain module over a barrel, then the module with more definitions.
+interface DomainGrouping {
+  target: string;
+  names: string[];
+}
+
+function siblingModules(file: string, project: ProjectIndex, domains: DomainIndex): DomainGrouping[] {
+  const module = project.modules.get(file);
+  if (!module?.exports.length || module.reexports.length) return [];
+
+  const namesByDomain = new Map<string, string[]>();
+  for (const item of domains.byFile.get(file) ?? []) {
+    if (!exportedConstantOwner(item.owner) || !ts.isVariableDeclaration(item.owner) || item.domains.size !== 1) {
+      continue;
+    }
+    const domain = item.domains.values().next().value;
+    if (!domain) continue;
+    const names = namesByDomain.get(domain) ?? [];
+    names.push(item.owner.name.getText());
+    namesByDomain.set(domain, names);
+  }
+
+  const candidates = [...domains.byFile.keys()]
+    .filter((candidate) => path.dirname(candidate) === path.dirname(file))
+    .map((candidate) => ({ file: candidate, domain: pureDomain(candidate, project, domains) }))
+    .filter((candidate): candidate is { file: string; domain: string } => candidate.domain !== undefined);
+
+  // Prefer an established domain-specific module over the barrel, then the module with more definitions.
   candidates.sort(
     (a, b) =>
-      Number(path.basename(a) === "index.ts") - Number(path.basename(b) === "index.ts") ||
-      (project.modules.get(b)?.exports.length ?? 0) - (project.modules.get(a)?.exports.length ?? 0) ||
-      a.localeCompare(b),
+      Number(path.basename(a.file) === "index.ts") - Number(path.basename(b.file) === "index.ts") ||
+      (project.modules.get(b.file)?.exports.length ?? 0) - (project.modules.get(a.file)?.exports.length ?? 0) ||
+      a.file.localeCompare(b.file),
   );
-  const target = candidates[0];
-  return target && target !== file ? target : undefined;
+
+  const groupings: DomainGrouping[] = [];
+  for (const [domain, names] of namesByDomain) {
+    const target = candidates.find((candidate) => candidate.domain === domain)?.file;
+    if (target && target !== file) groupings.push({ target, names });
+  }
+  return groupings;
 }
 
 export const noCatchAllConstantsRule: Rule.RuleModule = {
@@ -49,8 +74,7 @@ export const noCatchAllConstantsRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description:
-        "Group and split constants modules by separable proven domains without duplicating canonical values.",
+      description: "Group proven domains at their existing ownership level without forcing unrelated constants apart.",
     },
   },
   create(context) {
@@ -66,44 +90,18 @@ export const noCatchAllConstantsRule: Rule.RuleModule = {
     return {
       Program(node) {
         const domains = getConstantDomains(services.program, root);
-        const evidence = domains.byFile.get(file) ?? [];
-        const families = new Map<string, Set<string>>();
-        const exported = evidence.filter((item) => exportedConstantOwner(item.owner));
-        // A shared canonical value may legitimately serve multiple domains.
-        // Splitting that value would contradict mandatory project-wide reuse.
-        for (const item of exported) {
-          if (hasConflictingDomains(item.domains)) continue;
-          const name = item.owner.name.getText();
-          for (const domain of item.domains) {
-            const family = constantDomainFamily(domain);
-            const names = families.get(family) ?? new Set<string>();
-            names.add(name);
-            families.set(family, names);
-          }
-        }
         const project = getProjectIndex(root);
-        const sibling = project && siblingModule(file, project, domains);
-        if (sibling) {
+        if (!project) return;
+        for (const { target, names } of siblingModules(file, project, domains)) {
           context.report({
             node,
             message:
-              `Constants share a proven semantic domain with a sibling module.` +
+              `Constants ${names.join(", ")} share a proven semantic domain with a sibling module.` +
               ` Group them in ${path
-                .relative(root, sibling)
+                .relative(root, target)
                 .replaceAll(path.sep, "/")}. See docs/next-codebase-guide/rules/constants-rule.md`,
           });
         }
-        // Require distinct exported owners. One misused value alone is not a bag.
-        if (families.size < 2 || new Set([...families.values()].flatMap((names) => [...names])).size < 2) return;
-        context.report({
-          node,
-          message: `Mixed semantic domains in constants module: ${[...families]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([family, names]) => `${family} (${[...names].sort().join(", ")})`)
-            .join(
-              "; ",
-            )}. Split cohesive definitions while preserving consumer placement. See docs/next-codebase-guide/rules/constants-rule.md`,
-        });
       },
     };
   },
