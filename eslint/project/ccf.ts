@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ProjectIndex } from "./index";
-import { resolveSpecifier } from "./index";
+import { isTestConsumer, resolveSpecifier } from "./index";
 
 export const SUPPORT_FOLDERS = new Set(["hooks", "types", "schemas", "constants", "utils"]);
 
@@ -22,8 +22,8 @@ export const isUnderCompositions = (segments: string[]): boolean => segments[0] 
 
 /**
  * Whether a source file contributes to support-file placement. Framework entry
- * points under `src/app/` count, unlike component placement, because shared
- * support cannot live in the app routing tree.
+ * points under `src/app/` have feature ownership when their route names match
+ * a real feature; unmatched app routes count as root consumers.
  */
 export function isPlacingConsumer(consumer: string, sourceRoot: string): boolean {
   const segments = segmentsOf(consumer, sourceRoot);
@@ -189,6 +189,42 @@ function owningFolderOf(consumer: string, sourceRoot: string): string[] {
   return result;
 }
 
+/**
+ * A route (or app entrypoint) under a path named for an existing feature is
+ * that feature's public adapter. Mere residence in app/ does not make the
+ * feature's support shared across the application.
+ */
+function appFeatureOwner(segments: string[], sourceRoot: string): string[] | undefined {
+  if (segments[0] !== "app") return undefined;
+  const featureName = segments[1] === "api" ? segments[2] : segments[1];
+  if (!featureName || featureName.startsWith("[") || featureName.startsWith("(")) return undefined;
+  const featurePath = path.join(sourceRoot, "features", featureName);
+  try {
+    if (fs.statSync(featurePath).isDirectory()) return ["features", featureName];
+  } catch {
+    // A route without a matching feature does not prove feature ownership.
+  }
+  return undefined;
+}
+
+/**
+ * Root support files can be adapters themselves: follow their consumers
+ * toward production entrypoints rather than treating an intermediate utils/
+ * import as proof that the value is application-wide. Cycles or dead ends are
+ * intentionally unresolved, so they cannot invent a feature owner.
+ */
+function supportConsumerOwner(consumer: string, index: ProjectIndex, visiting = new Set<string>()): string[] {
+  const segments = segmentsOf(consumer, index.sourceRoot);
+  if (segments[0] === "app") return appFeatureOwner(segments, index.sourceRoot) ?? [];
+  if (!SUPPORT_FOLDERS.has(segments[0] ?? "")) return owningFolderOf(consumer, index.sourceRoot);
+  if (visiting.has(consumer)) return [];
+  const callers = [...(index.consumers.get(consumer) ?? [])].filter((file) => !isTestConsumer(file));
+  if (callers.length === 0) return [];
+  const next = new Set(visiting);
+  next.add(consumer);
+  return commonPrefix(callers.map((file) => supportConsumerOwner(file, index, next)));
+}
+
 /** The configuration module a file belongs to. `config/<name>/...` only: `config/<file>.ts` is not a module. */
 const configModuleOf = (segments: string[]): string | undefined =>
   isConfigModule(segments) && segments.length >= 3 ? segments[1] : undefined;
@@ -206,7 +242,8 @@ export interface SupportPlacement {
  * calculation lands on the scope that uses the file rather than on a sibling
  * support folder. App entrypoints count as root consumers, because support files
  * cannot live in the framework routing tree. Unlike components, support files
- * shared between an app entrypoint and a feature belong in a root support folder.
+ * that only serve one feature stay in that feature even when an app adapter or
+ * other support files import them. Tests do not widen production ownership.
  * A set of consumers inside one configuration module keeps the file in that
  * module, and consumers spanning features land in the root support folder.
  */
@@ -216,7 +253,10 @@ export function resolveSupportPlacement(
   index: ProjectIndex,
   importedBy: Iterable<string> = index.consumers.get(supportFile) ?? [],
 ): SupportPlacement | undefined {
-  const consumers = [...importedBy].filter((consumer) => isPlacingConsumer(consumer, index.sourceRoot));
+  const observed = [...importedBy].filter((consumer) => isPlacingConsumer(consumer, index.sourceRoot));
+  const productionConsumers = observed.filter((consumer) => !isTestConsumer(consumer));
+  const isFixtureModule = /(?:^|-)fixtures?(?:\.|$)/u.test(path.basename(supportFile));
+  const consumers = isFixtureModule || productionConsumers.length === 0 ? observed : productionConsumers;
   if (consumers.length === 0) return undefined;
 
   const consumerSegments = consumers.map((consumer) => segmentsOf(consumer, index.sourceRoot));
@@ -232,7 +272,7 @@ export function resolveSupportPlacement(
     };
   }
 
-  const shared = commonPrefix(consumers.map((consumer) => owningFolderOf(consumer, index.sourceRoot)));
+  const shared = commonPrefix(consumers.map((consumer) => supportConsumerOwner(consumer, index)));
 
   if (shared.length === 1 && shared[0] === "features") {
     return { countedConsumers: consumers, expectedFolder: [supportFolder], reason: "across-features" };

@@ -614,15 +614,9 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.",
-      "hash": "610ae172ee",
+      "text": "A constant used by an app entrypoint for an existing feature MUST remain in that feature when every production consumer ultimately belongs to it; app entrypoints without a matching feature owner MUST count as root consumers.",
+      "hash": "5df1e80f93",
       "ref": "pasika/support-file-placement"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "An unused constant MUST live in its owning feature, or be removed.",
-      "hash": "2fb1165566",
-      "ref": "pasika/root-support-placement"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
@@ -1135,6 +1129,12 @@
       "ref": "pasika/sole-state-owner"
     },
     {
+      "doc": "next-codebase-guide/rules/support-ownership-rule.md",
+      "text": "Every exported support value MUST have an external consumer, and every support file without consumers or exported values MUST be removed; a value used only within its defining module MUST remain private.",
+      "hash": "6281611eea",
+      "ref": "pasika/root-support-placement"
+    },
+    {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
       "text": "Application source MUST NOT use `as const` assertions; use an explicit type, `satisfies`, a named constant, or a TypeScript enum instead.",
       "hash": "122170c487",
@@ -1208,8 +1208,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
-      "text": "A type or schema used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only type or schema, or one shared between app and another layer, belongs in its matching root `src/types/` or `src/schemas/` folder.",
-      "hash": "68610f6562",
+      "text": "A type or schema used by an app entrypoint for an existing feature MUST remain in that feature when every production consumer ultimately belongs to it; app entrypoints without a matching feature owner MUST count as root consumers.",
+      "hash": "f86367d73f",
       "ref": "pasika/support-file-placement"
     },
     {
@@ -1238,8 +1238,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/utilities-rule.md",
-      "text": "An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.",
-      "hash": "aa72278ae8",
+      "text": "A utility used by a route for an existing feature MUST remain in that feature when every production consumer ultimately belongs to it, including through other utilities; app entrypoints without a matching feature owner MUST count as root consumers.",
+      "hash": "aa053d5e76",
       "ref": "pasika/support-file-placement"
     },
     {

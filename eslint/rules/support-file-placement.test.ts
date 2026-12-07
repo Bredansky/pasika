@@ -224,7 +224,7 @@ const FIXTURE: Record<string, string> = {
     'import { starOrdinals, cardImageSizes, sharedFilter } from "./constants"; import type { products } from "./constants"; export function MerchProductCard() { return <div>{starOrdinals.length}{cardImageSizes}{sharedFilter}</div>; }',
   "features/merch/merch-catalog.tsx":
     'import { sharedFilter } from "./constants"; export function MerchCatalog() { return <p>{sharedFilter}</p>; }',
-  "app/merch/page.tsx":
+  "app/catalog/page.tsx":
     'import { cardImageSizes, products, pageOnlyBanner } from "@/features/merch/constants"; import { MerchProductCard } from "@/features/merch/merch-product-card"; export default function MerchPage() { return <MerchProductCard />; }',
   "features/merch/card.test.ts":
     'import { starOrdinals } from "./constants"; export const count = starOrdinals.length;',
@@ -237,7 +237,7 @@ const FIXTURE: Record<string, string> = {
     'import { sharedValue } from "./constants"; import type { typeOnlyData } from "./constants"; export function Card() { return <span>{sharedValue}</span>; }',
   "features/shared/list.tsx":
     'import { sharedValue } from "./constants"; export function List() { return <span>{sharedValue}</span>; }',
-  "app/shared/page.tsx":
+  "app/library/page.tsx":
     'import { typeOnlyData } from "@/features/shared/constants"; import { Card } from "@/features/shared/card"; export default function Page() { return <Card />; }',
 
   // An exported enum also used to construct another exported value remains
@@ -254,7 +254,7 @@ const FIXTURE: Record<string, string> = {
     'import { FilterType } from "../constants"; export function MerchCatalog() { return <div>{FilterType.All}</div>; }',
   "features/merch-owned/merch-catalog/merch-filter-button.tsx":
     'import type { FilterType } from "../constants"; export function MerchFilterButton(props: { type: FilterType }) { return <button>{props.type}</button>; }',
-  "app/merch-owned/page.tsx":
+  "app/marketplace/page.tsx":
     'import { products, filterCategories } from "@/features/merch-owned/constants"; export default function Page() { return <p>{products.length}{filterCategories.length}</p>; }',
 
   // A root constant consumed only by a configuration moves directly to that module.
@@ -351,7 +351,7 @@ void describe("Outside configuration modules, shared constants and enums MUST li
   });
 });
 
-void describe("A support constant used from `src/app/` MUST count that app entrypoint toward the CCF. An app-only constant or one shared between `src/app/` and another layer belongs in `src/constants/`.", () => {
+void describe("A constant used by an app entrypoint for an existing feature MUST remain in that feature when every production consumer ultimately belongs to it; app entrypoints without a matching feature owner MUST count as root consumers.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
@@ -369,7 +369,7 @@ void describe("A support constant used from `src/app/` MUST count that app entry
   });
 });
 
-void describe("A type or schema used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only type or schema, or one shared between app and another layer, belongs in its matching root `src/types/` or `src/schemas/` folder.", () => {
+void describe("A type or schema used by an app entrypoint for an existing feature MUST remain in that feature when every production consumer ultimately belongs to it; app entrypoints without a matching feature owner MUST count as root consumers.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
@@ -385,7 +385,7 @@ void describe("A type or schema used from `src/app/` MUST count that app entrypo
   });
 });
 
-void describe("An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.", () => {
+void describe("A utility used by a route for an existing feature MUST remain in that feature when every production consumer ultimately belongs to it, including through other utilities; app entrypoints without a matching feature owner MUST count as root consumers.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [],
     invalid: [
