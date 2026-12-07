@@ -88,6 +88,12 @@ Use this when adding or changing a Next.js route handler.
 5. For each delegated module, follow the [Utilities Rule](rules/utilities-rule.md) so it lands in a folder its real consumers justify, not `src/app/`.
 6. Follow the [Exports and Imports Rule](rules/exports-and-imports-rule.md) so the route module has predictable exports and import paths.
 
+## How To Keep Source Comments Consistent
+
+Use this workflow when editing JavaScript, TypeScript, or CSS and checking which annotations should remain.
+
+1. Follow the [Comments Rule](rules/comments-rule.md) to remove ordinary comments while retaining required CSS annotations and executable hashbangs.
+
 ## How To Organize a Locale String
 
 Use this when adding or moving user-facing text.

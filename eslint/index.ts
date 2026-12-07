@@ -51,6 +51,7 @@ import { namedExportsRule } from "./rules/named-exports";
 import { noArbitraryTailwindRule } from "./rules/no-arbitrary-tailwind";
 import { noAsConstRule } from "./rules/no-as-const";
 import { noCatchAllConstantsRule } from "./rules/no-catch-all-constants";
+import { noCommentsRule } from "./rules/no-comments";
 import { noDuplicateJsxClassesRule } from "./rules/no-duplicate-jsx-classes";
 import { noEslintDisableRule } from "./rules/no-eslint-disable";
 import { noExternalBarrelReexportsRule } from "./rules/no-external-barrel-reexports";
@@ -120,6 +121,7 @@ const pasikaNextjsAppRules = {
   "no-external-barrel-reexports": noExternalBarrelReexportsRule,
   "no-as-const": noAsConstRule,
   "no-catch-all-constants": noCatchAllConstantsRule,
+  "no-comments": noCommentsRule,
   "no-redundant-alias": noRedundantAliasRule,
   "no-inline-awaited-member-access": noInlineAwaitedMemberAccessRule,
   "no-inline-runtime-literal": noInlineRuntimeLiteralRule,
@@ -268,7 +270,7 @@ const pasikaNoInlineSuppressionsConfig: Linter.Config = {
   linterOptions: { noInlineConfig: true },
   languageOptions: pasikaAppLanguageOptions,
   plugins: { pasika: pasikaPlugin },
-  rules: { "pasika/no-eslint-disable": "error" },
+  rules: { "pasika/no-eslint-disable": "error", "pasika/no-comments": "error" },
 };
 
 /**
@@ -391,6 +393,7 @@ const tailwindImportGraph: Linter.Config = {
   languageOptions: { tolerant: true },
   rules: {
     "pasika/at-rule-spacing": "error",
+    "pasika/no-css-comments": "error",
     "pasika/no-attribute-selector": "error",
     "pasika/no-simple-class-rule": "error",
     "pasika/tailwind-default-comment": "error",

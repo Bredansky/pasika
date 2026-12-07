@@ -12,7 +12,7 @@ import { externalMapping } from "./external-mapping";
 import { atrulesNamed, blockChildren, preludeIdentifiers } from "./helpers";
 import { CSS_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 
-const PACKAGE_COMMENT = /^\s*\/\*\s*(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*\s*\*\/\s*$/u;
+export const PACKAGE_COMMENT = /^\s*\/\*\s*(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*\s*\*\/\s*$/u;
 const APPLY_VARIABLE = /(?:\bvar\(\s*|-\(\s*)(?<source>--[a-z][\w-]*)/gu;
 
 export const externalProviderCommentRule: CSSRuleDefinition = {

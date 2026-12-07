@@ -12,6 +12,7 @@ import { externalProviderCommentRule } from "./external-provider-comment";
 import { featureCssPlacementRule } from "./feature-css-placement";
 import { globalStylesheetRule } from "./global-stylesheet";
 import { noAttributeSelectorRule } from "./no-attribute-selector";
+import { noCssCommentsRule } from "./no-css-comments";
 import { noSimpleClassRule } from "./no-simple-class-rule";
 import { noUtilityAliasRule } from "./no-utility-alias";
 import { rootVariablesRule } from "./root-variables";
@@ -28,6 +29,7 @@ import { utilityNameParityRule } from "./utility-name-parity";
 
 export const tailwindRules = {
   "at-rule-spacing": atRuleSpacingRule,
+  "no-css-comments": noCssCommentsRule,
   "theme-reset": themeResetRule,
   "tailwind-default-comment": tailwindDefaultCommentRule,
   "external-provider-comment": externalProviderCommentRule,

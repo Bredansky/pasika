@@ -427,6 +427,30 @@
       "ref": "pasika/server-client-boundary"
     },
     {
+      "doc": "next-codebase-guide/rules/comments-rule.md",
+      "text": "JavaScript and TypeScript source files MUST NOT contain line, block, JSDoc, or JSX comments.",
+      "hash": "9daed0611f",
+      "ref": "pasika/no-comments"
+    },
+    {
+      "doc": "next-codebase-guide/rules/comments-rule.md",
+      "text": "Executable script hashbangs MUST remain permitted as interpreter directives, not prose comments.",
+      "hash": "caaaa14b40",
+      "ref": "pasika/no-comments"
+    },
+    {
+      "doc": "next-codebase-guide/rules/comments-rule.md",
+      "text": "Application CSS MUST NOT contain comments except annotations required by Pasika's CSS consumer-group, Tailwind-default, and external-provider rules.",
+      "hash": "6bd6515618",
+      "ref": "pasika/no-css-comments"
+    },
+    {
+      "doc": "next-codebase-guide/rules/comments-rule.md",
+      "text": "Permitted CSS annotations MUST follow the exact syntax and placement of their corresponding CSS rules.",
+      "hash": "7c7f8daf51",
+      "ref": "pasika/no-css-comments"
+    },
+    {
       "doc": "next-codebase-guide/rules/component-placement-rule.md",
       "text": "A component that imports from two or more feature folders other than its own MUST live in `src/compositions/`.",
       "hash": "10844fbc57",

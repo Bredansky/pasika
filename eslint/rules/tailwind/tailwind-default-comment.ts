@@ -38,6 +38,11 @@ function tailwindDefaults(filename: string): Map<string, string> {
   return defaults;
 }
 
+export function isTailwindDefault(filename: string, token: string, value: string): boolean {
+  const expected = tailwindDefaults(filename).get(token);
+  return expected !== undefined && normalize(value) === expected;
+}
+
 export const tailwindDefaultCommentRule: CSSRuleDefinition = {
   meta: {
     schema: [],
