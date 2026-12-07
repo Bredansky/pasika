@@ -7,7 +7,6 @@ Keeping every hook inline makes components bloated, while extracting every hook 
 - An extracted custom hook MUST live in a `hooks/` folder at the CCF of its consumers.
 - When a custom hook's CCF is `src/features/`, it MUST move to `src/hooks/`.
 - A custom hook with one consumer whose extraction score is below two MUST NOT remain as a custom hook abstraction; its built-in hooks, state, effects, and handlers MUST be declared directly in the consumer.
-- An exported hook MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `hooks/` file with no consumers or exports MUST be removed.
 
 ## Incorrect — Two Imperative Categories Left Inline
 

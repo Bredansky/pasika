@@ -4,10 +4,7 @@
  * Unconsumed support exports and unowned files are invalid in every support
  * folder, including those underneath features.
  *
- * @see docs/next-codebase-guide/rules/utilities-rule.md
- * @see docs/next-codebase-guide/rules/constants-rule.md
- * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
- * @see docs/next-codebase-guide/rules/hook-extraction-rule.md
+ * @see docs/next-codebase-guide/rules/exports-and-imports-rule.md
  */
 
 import path from "node:path";
@@ -40,13 +37,7 @@ const LABEL_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
   hooks: "Hook",
 };
 
-const DOC_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
-  utils: "docs/next-codebase-guide/rules/utilities-rule.md",
-  types: "docs/next-codebase-guide/rules/types-and-schemas-rule.md",
-  schemas: "docs/next-codebase-guide/rules/types-and-schemas-rule.md",
-  constants: "docs/next-codebase-guide/rules/constants-rule.md",
-  hooks: "docs/next-codebase-guide/rules/hook-extraction-rule.md",
-};
+const EXPORTS_DOC = "docs/next-codebase-guide/rules/exports-and-imports-rule.md";
 
 export const rootSupportPlacementRule: Rule.RuleModule = {
   meta: {
@@ -66,7 +57,6 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
     if (!isSupportFolder(supportFolder)) return {};
 
     const expectedKind = KIND_FOR_SUPPORT_FOLDER[supportFolder];
-    const doc = DOC_FOR_SUPPORT_FOLDER[supportFolder];
     const label = LABEL_FOR_SUPPORT_FOLDER[supportFolder];
 
     const index = getProjectIndex(sourceRoot);
@@ -84,7 +74,7 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
     if (module.exports.length === 0 && !importedByFile && !importedBySymbol) {
       findings.push({
         line: 1,
-        message: `Support file has no consumers or exports; remove this orphaned module. See ${doc}`,
+        message: `Support file has no consumers or exports; remove this orphaned module. See ${EXPORTS_DOC}`,
       });
     }
 
@@ -97,7 +87,7 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
           line: exp.line,
           message:
             `${label} "${exp.name}" has no consumers; remove the unused export or keep the declaration private if ` +
-            `this module uses it. See ${doc}`,
+            `this module uses it. See ${EXPORTS_DOC}`,
         });
       }
     }

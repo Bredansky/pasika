@@ -104,7 +104,7 @@ process.chdir(root);
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 
-void describe("An exported utility MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `utils/` file with no consumers or exports MUST be removed.", () => {
+void describe("Unconsumed utility exports are rejected in root and feature support folders.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
       { code: read("utils/absolutize-media-urls.ts"), filename: file("utils/absolutize-media-urls.ts") },
@@ -131,7 +131,7 @@ void describe("An exported utility MUST have an external consumer; an unused exp
         filename: file("utils/unused-helper.ts"),
         errors: [
           {
-            message: `Function "unusedHelper" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/utilities-rule.md`,
+            message: `Function "unusedHelper" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -140,7 +140,7 @@ void describe("An exported utility MUST have an external consumer; an unused exp
         filename: file("utils/bot-conversations.ts"),
         errors: [
           {
-            message: `Function "getAwaiting" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/utilities-rule.md`,
+            message: `Function "getAwaiting" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -148,7 +148,7 @@ void describe("An exported utility MUST have an external consumer; an unused exp
   });
 });
 
-void describe("An exported support type or schema MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `types/` or `schemas/` file with no consumers or exports MUST be removed.", () => {
+void describe("Unconsumed type and schema exports are rejected in root and feature support folders.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
       { code: read("types/render-order.ts"), filename: file("types/render-order.ts") },
@@ -179,7 +179,7 @@ void describe("An exported support type or schema MUST have an external consumer
         filename: file("types/unused-result.ts"),
         errors: [
           {
-            message: `Type "UnusedResult" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`,
+            message: `Type "UnusedResult" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -188,7 +188,7 @@ void describe("An exported support type or schema MUST have an external consumer
         filename: file("schemas/unused-response-schema.ts"),
         errors: [
           {
-            message: `Schema "unusedResponseSchema" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`,
+            message: `Schema "unusedResponseSchema" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },
@@ -196,7 +196,7 @@ void describe("An exported support type or schema MUST have an external consumer
   });
 });
 
-void describe("An exported support constant MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `constants/` file with no consumers or exports MUST be removed.", () => {
+void describe("Unconsumed constant exports are rejected in root and feature support folders.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
       { code: read("constants/max-render-jobs.ts"), filename: file("constants/max-render-jobs.ts") },
@@ -208,7 +208,7 @@ void describe("An exported support constant MUST have an external consumer; an u
         filename: file("constants/unused-limit.ts"),
         errors: [
           {
-            message: `Constant "unusedLimit" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/constants-rule.md`,
+            message: `Constant "unusedLimit" has no consumers; remove the unused export or keep the declaration private if this module uses it. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
           },
         ],
       },

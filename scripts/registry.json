@@ -620,12 +620,6 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "An exported support constant MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `constants/` file with no consumers or exports MUST be removed.",
-      "hash": "bd3564c38a",
-      "ref": "pasika/root-support-placement"
-    },
-    {
-      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "A `constants/` file MUST split exported constants whose direct consumers have different CCFs.",
       "hash": "99a4c0b012",
       "ref": "pasika/support-file-placement"
@@ -670,7 +664,7 @@
       "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
       "text": "An internal application export with no consumers MUST be removed or kept private when locally used.",
       "hash": "452c1aa1e3",
-      "ref": "pasika/no-unused-app-exports"
+      "ref": "pasika/no-unused-app-exports, pasika/root-support-placement"
     },
     {
       "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
@@ -815,12 +809,6 @@
       "text": "A custom hook with one consumer whose extraction score is below two MUST NOT remain as a custom hook abstraction; its built-in hooks, state, effects, and handlers MUST be declared directly in the consumer.",
       "hash": "caf88c5055",
       "ref": "pasika/hook-complexity"
-    },
-    {
-      "doc": "next-codebase-guide/rules/hook-extraction-rule.md",
-      "text": "An exported hook MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `hooks/` file with no consumers or exports MUST be removed.",
-      "hash": "4b91c9e63d",
-      "ref": "pasika/root-support-placement"
     },
     {
       "doc": "next-codebase-guide/rules/interactive-component-rule.md",
@@ -1219,12 +1207,6 @@
       "ref": "pasika/support-file-placement"
     },
     {
-      "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
-      "text": "An exported support type or schema MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `types/` or `schemas/` file with no consumers or exports MUST be removed.",
-      "hash": "1bcd3af5b8",
-      "ref": "pasika/root-support-placement"
-    },
-    {
       "doc": "next-codebase-guide/rules/utilities-rule.md",
       "text": "A pure function MUST be extracted to `utils/`, even when it has one consumer.",
       "hash": "d49b4ce49a",
@@ -1253,12 +1235,6 @@
       "text": "An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.",
       "hash": "aa72278ae8",
       "ref": "pasika/support-file-placement"
-    },
-    {
-      "doc": "next-codebase-guide/rules/utilities-rule.md",
-      "text": "An exported utility MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `utils/` file with no consumers or exports MUST be removed.",
-      "hash": "82fa0974e2",
-      "ref": "pasika/root-support-placement"
     },
     {
       "doc": "next-codebase-guide/rules/utilities-rule.md",

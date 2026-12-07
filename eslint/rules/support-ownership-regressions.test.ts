@@ -113,7 +113,7 @@ void describe("Unconsumed support files and exports MUST NOT remain orphaned eve
   });
 });
 
-void describe("An exported hook MUST have an external consumer; an unused export MUST be removed or kept private when used only within its module, and a `hooks/` file with no consumers or exports MUST be removed.", () => {
+void describe("Unconsumed hook exports are rejected even inside a feature.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [],
     invalid: [{ ...testFile("features/editor/hooks/use-unused.ts"), errors: 1 }],
