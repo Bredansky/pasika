@@ -4,7 +4,7 @@ Keeping every hook inline makes components bloated, while extracting every hook 
 
 - A custom hook MUST be extracted to its own file when two or more consumers use it.
 - Single-consumer hook logic MUST be extracted when its extraction score reaches two.
-- An extracted custom hook MUST live in a `hooks/` folder at the CCF of its consumers.
+- An extracted custom hook MUST live in a `hooks/` folder at the CCF of its consumers, with a single feature's `src/app/` entrypoints owned by that feature and multiple feature consumers owned by root.
 - When a custom hook's CCF is `src/features/`, it MUST move to `src/hooks/`.
 - A custom hook with one consumer whose extraction score is below two MUST NOT remain as a custom hook abstraction; its built-in hooks, state, effects, and handlers MUST be declared directly in the consumer.
 

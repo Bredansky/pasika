@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { routeAdapterFeatureOwner } from "./route-adapter-feature-owner";
+import { supportFeatureOwner } from "./support-feature-ownership";
 import { resolveSpecifier } from "./index";
 import type { ProjectIndex } from "./index";
 
@@ -197,17 +197,15 @@ const configModuleOf = (segments: string[]): string | undefined =>
 export interface SupportPlacement {
   countedConsumers: string[];
   expectedFolder: string[];
-  reason: "config-module" | "ccf" | "across-features" | "across-layers" | "feature-route-adapter";
+  reason: "config-module" | "ccf" | "across-features" | "across-layers" | "single-feature";
 }
 
 /**
  * Resolves where a support file belongs from the files that import it.
  *
- * A consumer inside a support folder is owned by that folder's parent, so the
- * calculation lands on the scope that uses the file rather than on a sibling
- * support folder. App entrypoints count as root consumers, because support files
- * cannot live in the framework routing tree. Unlike components, support files
- * shared between an app entrypoint and a feature belong in a root support folder.
+ * A consumer inside a support folder is owned by that folder's parent. Support
+ * used by one feature, including its src/app route and root adapter chain, lives
+ * under that feature. Support used by more than one feature belongs at root.
  * A set of consumers inside one configuration module keeps the file in that
  * module, and consumers spanning features land in the root support folder.
  */
@@ -233,12 +231,12 @@ export function resolveSupportPlacement(
     };
   }
 
-  const routeFeature = routeAdapterFeatureOwner(supportFile, supportFolder, consumers, index, SUPPORT_FOLDERS);
-  if (routeFeature !== undefined) {
+  const feature = supportFeatureOwner(consumers, index, SUPPORT_FOLDERS);
+  if (feature !== undefined) {
     return {
       countedConsumers: consumers,
-      expectedFolder: ["features", routeFeature, supportFolder],
-      reason: "feature-route-adapter",
+      expectedFolder: ["features", feature, supportFolder],
+      reason: "single-feature",
     };
   }
 

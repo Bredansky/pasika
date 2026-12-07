@@ -14,7 +14,7 @@ Types and schemas are easy to bury in component files or scatter across the proj
 - A type or schema used only to implement one configuration file MUST live in that file's `types/` or `schemas/` folder.
 - A type MAY stay in `src/config/<config-name>/` when its meaning is derived from the configuration that it parameterizes, even when consumers exist outside the configuration file.
 - A schema's name MUST be `camelCase`.
-- A type or schema used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only type or schema, or one shared between app and another layer, belongs in its matching root `src/types/` or `src/schemas/` folder.
+- A type or schema used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's matching `types/` or `schemas/` folder; one used by multiple features belongs at root.
 
 ## Incorrect — Feature and Composition Type Kept in a Feature
 

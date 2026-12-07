@@ -46,8 +46,7 @@ const REASON_TEXT: Record<string, string> = {
   ccf: "that is the closest folder its consumers share",
   "across-features": "its consumers span more than one feature, so no feature can own it",
   "across-layers": "its consumers span more than one layer, so no layer can own it",
-  "feature-route-adapter":
-    "its feature consumer or colocated test identifies its owner and all other production paths use that feature's route adapters",
+  "single-feature": "all production consumers belong to the same feature, including its app entrypoints",
 };
 
 const sameFolder = (left: string[], right: string[]): boolean =>

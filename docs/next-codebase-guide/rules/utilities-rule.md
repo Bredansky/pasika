@@ -6,7 +6,7 @@ Pure functions should not be hidden in component files. This rule extracts them 
 - An extracted utility MUST live in the `utils/` folder at the CCF of its consumers.
 - When a utility's CCF is `src/features/`, it MUST move to `src/utils/`.
 - A utility used only to implement one configuration file MUST live in that file's `utils/` folder.
-- An extracted utility used from `src/app/` MUST count that app entrypoint toward its CCF. An app-only utility or one shared between app and another layer belongs in `src/utils/`.
+- An extracted utility used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `utils/`; one used by multiple features belongs in `src/utils/`.
 - Utilities that are used together MAY be grouped in one file.
 - An exported utility's CCF MUST be calculated from that export's direct consumers, not from every export in the file that declares it.
 - Exports with different CCFs MUST be split into separately placed utility files.

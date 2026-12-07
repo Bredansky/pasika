@@ -8,9 +8,9 @@ import { supportFilePlacementRule } from "./support-file-placement";
 const FIXTURE: Record<string, string> = {
   "features/media-analytics/view.tsx": "export function Analytics() { return <div />; }",
   "app/api/media-analytics/route.ts":
-    'import { runMediaCollection } from "@/features/media-analytics/run-collection"; export async function GET() { return runMediaCollection(); }',
-  "features/media-analytics/run-collection.ts":
-    'import { collectMediaSnapshots } from "./utils/collect-media-snapshots"; export async function runMediaCollection() { return collectMediaSnapshots(); }',
+    'import { runMediaCollection } from "@/features/media-analytics/utils/run-collection"; export async function GET() { return runMediaCollection(); }',
+  "features/media-analytics/utils/run-collection.ts":
+    'import { collectMediaSnapshots } from "./collect-media-snapshots"; export async function runMediaCollection() { return collectMediaSnapshots(); }',
   "features/media-analytics/utils/collect-media-snapshots.ts": [
     'import { mediaProviderContract } from "../constants/media-provider-contracts";',
     'import type { MediaSnapshot } from "../types/media-snapshot";',
@@ -22,8 +22,12 @@ const FIXTURE: Record<string, string> = {
     'import { defineApiContract } from "pasika/api-contract"; export const mediaProviderContract = defineApiContract({});',
   "features/media-analytics/types/media-snapshot.ts": "export type MediaSnapshot = { visitors: unknown };",
   // Production graph from Karaylo: app route -> root adapter -> root utility.
-  // Its feature-local colocated test is a hint, not a production CCF consumer.
-  "utils/collect-route-snapshots.ts": "export function collectRouteSnapshots() { return 1; }",
+  // Tests never assign ownership; the production app route owns both functions.
+  "constants/media-analytics-provider-contracts.ts":
+    'import { defineApiContract } from "pasika/api-contract"; export const mediaAnalyticsProviderContract = defineApiContract({});',
+  "types/route-snapshot.ts": "export type RouteSnapshot = { count: number };",
+  "utils/collect-route-snapshots.ts":
+    'import { mediaAnalyticsProviderContract } from "@/constants/media-analytics-provider-contracts"; import type { RouteSnapshot } from "@/types/route-snapshot"; export function collectRouteSnapshots(): RouteSnapshot { void mediaAnalyticsProviderContract; return {count: 1}; }',
   "utils/run-route-collection.ts":
     'import { collectRouteSnapshots } from "./collect-route-snapshots"; export function runRouteCollection() { return collectRouteSnapshots(); }',
   "app/api/media-analytics/collect-route/route.ts":
@@ -131,40 +135,32 @@ const testFile = (name: string): { filename: string; code: string } => ({
   code: FIXTURE[name] ?? "",
 });
 
-void describe("Direct app imports count as root consumers; indirect app imports leave feature-owned support in its feature.", () => {
+void describe("Support used by one app feature belongs in that feature; use by multiple features belongs at root.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
     valid: [
       testFile("features/media-analytics/utils/collect-media-snapshots.ts"),
       testFile("features/media-analytics/constants/media-provider-contracts.ts"),
       testFile("features/media-analytics/types/media-snapshot.ts"),
-      testFile("utils/direct-app-helper.ts"),
-      testFile("utils/run-route-collection.ts"),
-      testFile("utils/collect-other-route-snapshots.ts"),
-      testFile("utils/collect-direct-route-snapshots.ts"),
-      testFile("utils/collect-unanchored-snapshots.ts"),
-      testFile("utils/collect-app-helper-snapshots.ts"),
       testFile("utils/collect-mixed-route-snapshots.ts"),
       testFile("utils/shared-counter.ts"),
-      testFile("utils/unrelated-route-helper.ts"),
+      testFile("features/media-analytics/utils/direct-app-helper.ts"),
+      testFile("features/media-analytics/constants/direct-app-contract.ts"),
+      testFile("features/media-analytics/types/direct-app-type.ts"),
     ],
     invalid: [
       { ...testFile("utils/feature-only-helper.ts"), errors: 1 },
       { ...testFile("constants/feature-only-contract.ts"), errors: 1 },
       { ...testFile("types/feature-only-type.ts"), errors: 1 },
-      { ...testFile("features/media-analytics/utils/direct-app-helper.ts"), errors: 1 },
-      { ...testFile("features/media-analytics/constants/direct-app-contract.ts"), errors: 1 },
-      { ...testFile("features/media-analytics/types/direct-app-type.ts"), errors: 1 },
-      {
-        ...testFile("utils/collect-route-snapshots.ts"),
-        errors: [
-          {
-            message:
-              "Move this file to src/features/media-analytics/utils/ — " +
-              "its feature consumer or colocated test identifies its owner and all other production paths use that feature's route adapters. " +
-              "Imported by src/features/media-analytics/utils/collect-route-snapshots.test.ts, src/utils/run-route-collection.ts.",
-          },
-        ],
-      },
+      { ...testFile("utils/direct-app-helper.ts"), errors: 1 },
+      { ...testFile("utils/run-route-collection.ts"), errors: 1 },
+      { ...testFile("utils/collect-other-route-snapshots.ts"), errors: 1 },
+      { ...testFile("utils/collect-direct-route-snapshots.ts"), errors: 1 },
+      { ...testFile("utils/collect-unanchored-snapshots.ts"), errors: 1 },
+      { ...testFile("utils/collect-app-helper-snapshots.ts"), errors: 1 },
+      { ...testFile("utils/unrelated-route-helper.ts"), errors: 1 },
+      { ...testFile("utils/collect-route-snapshots.ts"), errors: 1 },
+      { ...testFile("constants/media-analytics-provider-contracts.ts"), errors: 1 },
+      { ...testFile("types/route-snapshot.ts"), errors: 1 },
       { ...testFile("utils/collect-feature-owned-snapshots.ts"), errors: 1 },
     ],
   });
