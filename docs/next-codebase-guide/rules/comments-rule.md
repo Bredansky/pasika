@@ -2,7 +2,7 @@
 
 Comments quickly become stale and obscure intent. Keep source code self-explanatory while preserving annotations required by tooling.
 
-- Comments MUST NOT appear in JavaScript, TypeScript, JSX, TSX, or CSS, except executable hashbangs and Pasika-required CSS annotations (consumer groups, Tailwind defaults, and external providers) in their prescribed syntax and placement.
+- Comments MUST NOT appear anywhere in project source code, except executable hashbangs and Pasika-required CSS annotations (consumer groups, Tailwind defaults, and external providers) in their prescribed syntax and placement.
 
 ## Incorrect — Describing Obvious Behavior
 

@@ -428,8 +428,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/comments-rule.md",
-      "text": "Comments MUST NOT appear in JavaScript, TypeScript, JSX, TSX, or CSS, except executable hashbangs and Pasika-required CSS annotations (consumer groups, Tailwind defaults, and external providers) in their prescribed syntax and placement.",
-      "hash": "6d90ea9b3d",
+      "text": "Comments MUST NOT appear anywhere in project source code, except executable hashbangs and Pasika-required CSS annotations (consumer groups, Tailwind defaults, and external providers) in their prescribed syntax and placement.",
+      "hash": "01356cf1c6",
       "ref": "pasika/no-comments, pasika/no-css-comments"
     },
     {
