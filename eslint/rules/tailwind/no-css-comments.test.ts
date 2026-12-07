@@ -10,7 +10,7 @@ const filename = path.resolve("src/app/styles/globals.css");
 const message =
   "Unnecessary CSS comment. Only Pasika-required consumer groups, Tailwind defaults and external package annotations are allowed.";
 
-void describe("Application CSS MUST NOT contain comments except annotations required by Pasika's CSS consumer-group, Tailwind-default, and external-provider rules.", () => {
+void describe("Reject ordinary CSS comments while preserving required annotations", () => {
   tailwindRuleTester.run("no-css-comments", noCssCommentsRule, {
     valid: [
       { filename, code: "@theme inline { --color-ink: #123456; }" },
@@ -52,7 +52,7 @@ void describe("Application CSS MUST NOT contain comments except annotations requ
   });
 });
 
-void describe("Permitted CSS annotations MUST follow the exact syntax and placement of their corresponding CSS rules.", () => {
+void describe("Apply the CSS comment rule to application stylesheets", () => {
   it("enforces the CSS rule in both the main entry and feature stylesheets", async () => {
     const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: pasikaNextjsApp });
     for (const filePath of ["src/app/styles/globals.css", "src/app/styles/editor.css"]) {

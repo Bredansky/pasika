@@ -7,14 +7,14 @@ import { noCommentsRule } from "./no-comments";
 
 const message = "Comments are not allowed in application code. Express intent through names and structure instead.";
 
-void describe("Executable script hashbangs MUST remain permitted as interpreter directives, not prose comments.", () => {
+void describe("Comments MUST NOT appear in JavaScript, TypeScript, JSX, TSX, or CSS, except executable hashbangs and Pasika-required CSS annotations (consumer groups, Tailwind defaults, and external providers) in their prescribed syntax and placement.", () => {
   ruleTester.run("no-comments:hashbang", noCommentsRule, {
     valid: ["#!/usr/bin/env node\\nconst value = true;"],
     invalid: [],
   });
 });
 
-void describe("JavaScript and TypeScript source files MUST NOT contain line, block, JSDoc, or JSX comments.", () => {
+void describe("Reject explanatory comments in JavaScript and TypeScript", () => {
   ruleTester.run("no-comments", noCommentsRule, {
     valid: [
       'const label = "not // a comment";',
