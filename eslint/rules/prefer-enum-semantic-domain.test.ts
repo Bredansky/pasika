@@ -25,7 +25,24 @@ function file(relative: string, code: string): { filename: string; code: string 
   return { filename, code };
 }
 
-file("shared/button.ts", `export enum ButtonVariant { Primary = "primary", Link = "link", Ghost = "ghost" }`);
+file(
+  "shared/button.ts",
+  `import { cva as variants } from "class-variance-authority";
+export enum ButtonVariant { Primary = "primary", Link = "link", Ghost = "ghost" }
+export const buttonStyles = variants("", { variants: { variant: {
+  [ButtonVariant.Primary]: "bg-primary",
+  [ButtonVariant.Link]: "underline",
+  [ButtonVariant.Ghost]: "opacity-0"
+} } });`,
+);
+file(
+  "shared/visual-roles.ts",
+  `import { cva } from "class-variance-authority";
+export enum StyleWithRoleValues { Link = "link", Button = "button" }
+export const styles = cva("", { variants: { style: {
+  [StyleWithRoleValues.Link]: "underline", [StyleWithRoleValues.Button]: "bg-primary"
+} } });`,
+);
 file("shared/roles.ts", `export enum AriaRole { Link = "link", Button = "button" }`);
 file("domain/state.ts", `export enum WorkflowState { Ready = "ready", Pending = "pending" }`);
 file("domain/theme.ts", `export enum Theme { Ready = "ready", Dark = "dark" }`);
@@ -62,6 +79,17 @@ const wrongDOM = file(
   `import { ButtonVariant } from "../../shared/button";
 declare const element: HTMLElement;
 element.setAttribute("role", ButtonVariant.Link);`,
+);
+const wrongRoleLikeVisual = file(
+  "features/social/role-like.dom.test.ts",
+  `import { screen } from "@testing-library/dom";
+import { StyleWithRoleValues } from "../../shared/visual-roles";
+screen.getByRole(StyleWithRoleValues.Link);`,
+);
+const wrongRoleLikeJSX = file(
+  "features/social/role-like.tsx",
+  `import { StyleWithRoleValues } from "../../shared/visual-roles";
+export const el = <div role={StyleWithRoleValues.Button} />;`,
 );
 file(
   "shared/role-alias.ts",
@@ -142,6 +170,20 @@ const validNamedRole = file(
   `import { AriaRole } from "../../shared/roles";
 export const el = <div role={AriaRole.Link} />;`,
 );
+const validUnknownRoleOrigin = file(
+  "features/home/unproven-role.ts",
+  `import { screen } from "@testing-library/dom";
+import { WorkflowState } from "../../domain/state";
+screen.getByRole(WorkflowState.Ready);`,
+);
+const validLocalCvaLookalike = file(
+  "features/home/local-cva.ts",
+  `import { screen } from "@testing-library/dom";
+enum Unproven { Link = "link", Primary = "primary" }
+function cva(_value: string, _options: object): void {}
+cva("", { variants: { appearance: { [Unproven.Link]: "underline" } } });
+screen.getByRole(Unproven.Link);`,
+);
 
 const tester = new CwdAwareRuleTester({
   languageOptions: {
@@ -152,7 +194,7 @@ const tester = new CwdAwareRuleTester({
   },
 });
 
-const error = { message: /Enum .* (?:contains non-ARIA values|mixes values outside this closed typed contract)/u };
+const error = { message: /Enum .* (?:defines visual variants|mixes values outside this closed typed contract)/u };
 
 void describe("A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.", () => {
   tester.run("prefer-enum: semantic domain compatibility", preferEnumRule, {
@@ -164,6 +206,8 @@ void describe("A parameter, variable, or property with a proven closed set of tw
       validStyle,
       validNamedRole,
       validMutable,
+      validUnknownRoleOrigin,
+      validLocalCvaLookalike,
     ],
     invalid: [
       { ...wrongScreen, errors: [error, error, error] },
@@ -171,6 +215,8 @@ void describe("A parameter, variable, or property with a proven closed set of tw
       { ...wrongDirect, errors: [error, error] },
       { ...wrongJSX, errors: [error] },
       { ...wrongDOM, errors: [error] },
+      { ...wrongRoleLikeVisual, errors: [error] },
+      { ...wrongRoleLikeJSX, errors: [error] },
       { ...wrongLocalAlias, errors: [error] },
       { ...wrongTypedCall, errors: [error] },
       { ...wrongTypedAlias, errors: [error] },

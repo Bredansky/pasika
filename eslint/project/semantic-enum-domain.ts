@@ -2,8 +2,9 @@
  * Detect an enum member used in a demonstrably different closed domain.
  *
  * Value equality is not evidence that two distinct contracts are compatible.
- * The domain comes from typed literal unions or a recognized platform API,
- * never from the enum's name or from another coincidentally equal string.
+ * Closed literal unions identify typed destinations. Known ARIA APIs identify
+ * role destinations, but require independent evidence of visual-variant
+ * ownership before reporting a conflict. Names and matching strings are not proof.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -22,97 +23,6 @@ interface Finding {
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 const cache = new WeakMap<ts.Program, Map<string, Map<string, Finding[]>>>();
-
-// Non-abstract WAI-ARIA role vocabulary, including document structure roles.
-// This adapter is intentionally conservative: unknown-only enum vocabularies
-// are left to other validators rather than being classified on a guess.
-// https://www.w3.org/TR/wai-aria-1.3/#role_definitions
-const ariaRoles = new Set([
-  "alert",
-  "alertdialog",
-  "application",
-  "article",
-  "banner",
-  "blockquote",
-  "button",
-  "caption",
-  "cell",
-  "checkbox",
-  "code",
-  "columnheader",
-  "combobox",
-  "comment",
-  "complementary",
-  "contentinfo",
-  "definition",
-  "deletion",
-  "dialog",
-  "directory",
-  "document",
-  "emphasis",
-  "feed",
-  "figure",
-  "form",
-  "generic",
-  "grid",
-  "gridcell",
-  "group",
-  "heading",
-  "img",
-  "insertion",
-  "link",
-  "list",
-  "listbox",
-  "listitem",
-  "log",
-  "main",
-  "mark",
-  "marquee",
-  "math",
-  "menu",
-  "menubar",
-  "menuitem",
-  "menuitemcheckbox",
-  "menuitemradio",
-  "meter",
-  "navigation",
-  "none",
-  "note",
-  "option",
-  "paragraph",
-  "presentation",
-  "progressbar",
-  "radio",
-  "radiogroup",
-  "region",
-  "row",
-  "rowgroup",
-  "rowheader",
-  "scrollbar",
-  "search",
-  "searchbox",
-  "separator",
-  "slider",
-  "spinbutton",
-  "status",
-  "strong",
-  "subscript",
-  "superscript",
-  "switch",
-  "tab",
-  "table",
-  "tablist",
-  "tabpanel",
-  "term",
-  "textbox",
-  "time",
-  "timer",
-  "toolbar",
-  "tooltip",
-  "tree",
-  "treegrid",
-  "treeitem",
-]);
 
 const roleQueries = new Set([
   "getByRole",
@@ -177,6 +87,61 @@ function closedDomain(type: ts.Type | undefined): Domain | undefined {
     else return undefined;
   }
   return values.size > 1 ? values : undefined;
+}
+
+function appearanceEnums(program: ts.Program, root: string): Set<ts.EnumDeclaration> {
+  const checker = program.getTypeChecker();
+  const declarations = new Set<ts.EnumDeclaration>();
+
+  for (const source of program.getSourceFiles()) {
+    if (!isProjectSourceFile(source, root)) continue;
+    const factories = new Set<ts.Symbol>();
+    for (const statement of source.statements) {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== "class-variance-authority" ||
+        !statement.importClause?.namedBindings ||
+        !ts.isNamedImports(statement.importClause.namedBindings)
+      ) {
+        continue;
+      }
+      for (const element of statement.importClause.namedBindings.elements) {
+        if ((element.propertyName?.text ?? element.name.text) !== "cva") continue;
+        const symbol = checker.getSymbolAtLocation(element.name);
+        if (symbol) factories.add(symbol);
+      }
+    }
+    if (factories.size === 0) continue;
+
+    function visit(node: ts.Node): void {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        const factory = checker.getSymbolAtLocation(node.expression);
+        const options = node.arguments[1];
+        if (factory && factories.has(factory) && options && ts.isObjectLiteralExpression(options)) {
+          const variants = options.properties.find(
+            (property) =>
+              ts.isPropertyAssignment(property) &&
+              (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+              property.name.text === "variants",
+          );
+          if (variants && ts.isPropertyAssignment(variants) && ts.isObjectLiteralExpression(variants.initializer)) {
+            for (const variant of variants.initializer.properties) {
+              if (!ts.isPropertyAssignment(variant) || !ts.isObjectLiteralExpression(variant.initializer)) continue;
+              for (const entry of variant.initializer.properties) {
+                if (!ts.isPropertyAssignment(entry) || !ts.isComputedPropertyName(entry.name)) continue;
+                const declaration = origin(checker, entry.name.expression, root)?.declaration;
+                if (declaration) declarations.add(declaration);
+              }
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  return declarations;
 }
 
 function differsFrom(source: Domain, target: Domain): boolean {
@@ -275,6 +240,7 @@ function build(program: ts.Program, root: string): Map<string, Finding[]> {
   const checker = program.getTypeChecker();
   const findings = new Map<string, Finding[]>();
   const domains = new Map<ts.EnumDeclaration, Domain | undefined>();
+  const visualEnums = appearanceEnums(program, root);
   for (const source of program.getSourceFiles()) {
     if (!isProjectSourceFile(source, root)) continue;
     const imports = importBindings(source, checker);
@@ -282,8 +248,8 @@ function build(program: ts.Program, root: string): Map<string, Finding[]> {
     function visit(node: ts.Node): void {
       if (ts.isPropertyAccessExpression(node) || ts.isIdentifier(node)) {
         const role = roleContext(checker, imports, node);
-        const target = role ? ariaRoles : closedDomain(checker.getContextualType(node));
-        const sourceEnum = target ? origin(checker, node, root) : undefined;
+        const target = closedDomain(checker.getContextualType(node));
+        const sourceEnum = role || target ? origin(checker, node, root) : undefined;
         if (sourceEnum) {
           const { declaration } = sourceEnum;
           let values = domains.get(declaration);
@@ -292,21 +258,18 @@ function build(program: ts.Program, root: string): Map<string, Finding[]> {
             domains.set(declaration, values);
           }
           if (values) {
-            // WAI-ARIA is open to new role tokens: require a verified overlap
-            // before classifying a project enum's vocabulary as conflicting.
             const selectedValue = memberValue(checker, declaration, sourceEnum.member);
-            if (
-              target &&
-              (role || (selectedValue !== undefined && target.has(selectedValue))) &&
-              differsFrom(values, target)
-            ) {
+            const wrongRole = role && visualEnums.has(declaration);
+            const wrongTypedDomain =
+              target && selectedValue !== undefined && target.has(selectedValue) && differsFrom(values, target);
+            if (wrongRole || wrongTypedDomain) {
               const position = source.getLineAndCharacterOfPosition(node.getStart(source));
               const entries = findings.get(path.resolve(source.fileName)) ?? [];
               entries.push({
                 line: position.line + 1,
                 column: position.character,
-                message: role
-                  ? `Enum ${declaration.name.text} contains non-ARIA values and must not represent an ARIA role. ${DOC}`
+                message: wrongRole
+                  ? `Enum ${declaration.name.text} defines visual variants and must not represent an ARIA role. ${DOC}`
                   : `Enum ${declaration.name.text} mixes values outside this closed typed contract; equal literals do not establish the same semantic domain. ${DOC}`,
               });
               findings.set(path.resolve(source.fileName), entries);
