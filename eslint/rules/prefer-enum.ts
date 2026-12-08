@@ -23,6 +23,7 @@ import type {
 } from "../ast-types";
 import { closedComparisonConstants } from "../project/closed-comparison-constants";
 import { ownedClosedValueSlots } from "../project/owned-value-slots";
+import { semanticEnumDomains } from "../project/semantic-enum-domain";
 import { typedParserServices } from "./contract-ownership";
 import { semanticZodEnumMembers } from "./prefer-enum-zod";
 import { sourceRootOf } from "./project-root";
@@ -280,6 +281,15 @@ export const preferEnumRule: Rule.RuleModule = {
               loc: { line: finding.line, column: finding.column },
               message: finding.message,
             });
+          }
+          if (services.program.getSourceFile(filename)?.text === context.sourceCode.text) {
+            for (const finding of semanticEnumDomains(services.program, sourceRoot).get(filename) ?? []) {
+              context.report({
+                node: context.sourceCode.ast,
+                loc: { line: finding.line, column: finding.column },
+                message: finding.message,
+              });
+            }
           }
         }
         if (services) {

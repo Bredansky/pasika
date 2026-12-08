@@ -554,8 +554,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.",
-      "hash": "6b3b9ad54b",
+      "text": "A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values; an enum member MUST NOT be reused in a demonstrably incompatible semantic domain merely because its literal value matches.",
+      "hash": "01d60014ed",
       "ref": "pasika/prefer-enum"
     },
     {
@@ -1343,12 +1343,6 @@
       "text": "A statically unused CVA choice MUST NOT remain in an application component.",
       "hash": "e04ca9e05e",
       "ref": "pasika/no-unused-cva-options"
-    },
-    {
-      "doc": "next-tailwind-guide/rules/component-variant-rule.md",
-      "text": "A component's CVA variant enum MUST NOT be used as an ARIA role in DOM queries; use an accessibility-role constant or enum instead.",
-      "hash": "acf73dfe14",
-      "ref": "pasika/no-cva-variant-as-aria-role"
     },
     {
       "doc": "next-tailwind-guide/rules/component-variant-rule.md",
