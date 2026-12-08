@@ -1346,6 +1346,12 @@
     },
     {
       "doc": "next-tailwind-guide/rules/component-variant-rule.md",
+      "text": "A component's CVA variant enum MUST NOT be used as an ARIA role in DOM queries; use an accessibility-role constant or enum instead.",
+      "hash": "acf73dfe14",
+      "ref": "pasika/no-cva-variant-as-aria-role"
+    },
+    {
+      "doc": "next-tailwind-guide/rules/component-variant-rule.md",
       "text": "A boolean prop that changes appearance MUST use conditional `cn()` when it only adds or removes one standalone class treatment.",
       "hash": "c1fc4dacbd",
       "ref": "pasika/cva-boolean-variants"

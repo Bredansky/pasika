@@ -52,6 +52,7 @@ import { noArbitraryTailwindRule } from "./rules/no-arbitrary-tailwind";
 import { noAsConstRule } from "./rules/no-as-const";
 import { noCatchAllConstantsRule } from "./rules/no-catch-all-constants";
 import { noCommentsRule } from "./rules/no-comments";
+import { noCvaVariantAsAriaRoleRule } from "./rules/no-cva-variant-as-aria-role";
 import { noDuplicateJsxClassesRule } from "./rules/no-duplicate-jsx-classes";
 import { noEslintDisableRule } from "./rules/no-eslint-disable";
 import { noExternalBarrelReexportsRule } from "./rules/no-external-barrel-reexports";
@@ -165,6 +166,7 @@ const pasikaNextjsAppRules = {
   "enforce-cn-merge": enforceCnMergeRule,
   "cn-helper": cnHelperRule,
   "enforce-cva-variant-props": enforceCvaVariantPropsRule,
+  "no-cva-variant-as-aria-role": noCvaVariantAsAriaRoleRule,
   "cva-appearance-props": cvaAppearancePropsRule,
   "cva-boolean-variants": cvaBooleanVariantsRule,
   "no-unused-cva-options": noUnusedCvaOptionsRule,

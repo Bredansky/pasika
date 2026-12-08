@@ -5,6 +5,7 @@ Visual treatments scattered across prop unions, lookup tables, and conditional c
 - Components MUST define alternative visual treatments using CVA.
 - A component's CVA variant props MUST be typed from its `cva` definition with `VariantProps` rather than manually duplicated unions.
 - A statically unused CVA choice MUST NOT remain in an application component.
+- A component's CVA variant enum MUST NOT be used as an ARIA role in DOM queries; use an accessibility-role constant or enum instead.
 - A boolean prop that changes appearance MUST use conditional `cn()` when it only adds or removes one standalone class treatment.
 - A boolean prop that changes appearance MUST use a CVA variant when both boolean values have explicit treatments or when the boolean participates in a compound variant.
 
