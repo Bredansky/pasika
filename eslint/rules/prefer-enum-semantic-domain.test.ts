@@ -46,6 +46,12 @@ export const styles = cva("", { variants: { style: {
 file("shared/roles.ts", `export enum AriaRole { Link = "link", Button = "button" }`);
 file("domain/state.ts", `export enum WorkflowState { Ready = "ready", Pending = "pending" }`);
 file("domain/theme.ts", `export enum Theme { Ready = "ready", Dark = "dark" }`);
+file("domain/numeric.ts", `export enum NumericChoice { First = 1, Second = 2 }`);
+file("domain/single.ts", `export enum SingleChoice { Only = "only" }`);
+file("domain/nested-contract.ts", `export interface StatusSettings { state: "ready" | "dark" }`);
+file("domain/optional-contract.ts", `export interface OptionalStatusSettings { state?: "ready" | "pending" }`);
+file("domain/mode-props.ts", `export interface ModeProps { mode: "ready" | "dark" }`);
+file("domain/matching-props.ts", `export interface MatchingProps { mode: "ready" | "pending" }`);
 
 const wrongScreen = file(
   "features/social/actions.dom.test.ts",
@@ -121,6 +127,44 @@ const wrongTypedVariable = file(
 const expected: "link" | "button" = ButtonVariant.Link;
 export { expected };`,
 );
+const wrongNoOverlap = file(
+  "features/home/no-overlap.ts",
+  `import { WorkflowState } from "../../domain/state";
+declare function useStatus(value: "done" | "cancelled"): void;
+useStatus(WorkflowState.Ready);`,
+);
+const wrongSingleDestination = file(
+  "features/home/single-destination.ts",
+  `import { WorkflowState } from "../../domain/state";
+declare function setState(value: "ready"): void;
+setState(WorkflowState.Ready);`,
+);
+const wrongSingleSource = file(
+  "features/home/single-source.ts",
+  `import { SingleChoice } from "../../domain/single";
+declare function setValue(value: "other"): void;
+setValue(SingleChoice.Only);`,
+);
+const wrongNumeric = file(
+  "features/home/numeric.ts",
+  `import { NumericChoice } from "../../domain/numeric";
+declare function setPriority(value: 1 | 3): void;
+setPriority(NumericChoice.First);`,
+);
+const wrongNestedProperty = file(
+  "features/home/nested.ts",
+  `import { WorkflowState } from "../../domain/state";
+import type { StatusSettings } from "../../domain/nested-contract";
+declare function update(settings: StatusSettings): void;
+update({ state: WorkflowState.Ready });`,
+);
+const wrongTypedJSX = file(
+  "features/home/typed-jsx.tsx",
+  `import { WorkflowState } from "../../domain/state";
+import type { ModeProps } from "../../domain/mode-props";
+declare function Widget(props: ModeProps): unknown;
+export const view = <Widget mode={WorkflowState.Ready} />;`,
+);
 const validAriaRole = file(
   "features/home/aria.dom.test.ts",
   `import { screen } from "@testing-library/react";
@@ -144,13 +188,45 @@ function example(screen: { getByRole(value: string): void }): void {
 }
 screen.getByText(ButtonVariant.Link);`,
 );
-const validUnproven = file(
-  "features/home/unproven.ts",
+const validOpenDestination = file(
+  "features/home/open-destination.ts",
   `import { ButtonVariant } from "../../shared/button";
-declare function accept(value: "ghost" | "primary"): void;
-accept(ButtonVariant.Link);
-declare function unknown(value: "random" | "other"): void;
-unknown(ButtonVariant.Link);`,
+declare function accept(value: "ghost" | string): void;
+accept(ButtonVariant.Link);`,
+);
+const validMatchingDomain = file(
+  "features/home/matching.ts",
+  `import { WorkflowState } from "../../domain/state";
+import type { OptionalStatusSettings } from "../../domain/optional-contract";
+declare function updateStatus(value: "ready" | "pending"): void;
+updateStatus(WorkflowState.Ready);
+const options: OptionalStatusSettings = { state: WorkflowState.Pending };
+export { options };`,
+);
+const validTypedJSX = file(
+  "features/home/typed-jsx-match.tsx",
+  `import { WorkflowState } from "../../domain/state";
+import type { MatchingProps } from "../../domain/matching-props";
+declare function Widget(props: MatchingProps): unknown;
+export const view = <Widget mode={WorkflowState.Ready} />;`,
+);
+const validUnresolvedMembers = file(
+  "features/home/dynamic.ts",
+  `enum DynamicChoice { One = 1, Other = Math.random() }
+declare function accept(value: 1 | 2): void;
+accept(DynamicChoice.One);`,
+);
+const validNumeric = file(
+  "features/home/numeric-match.ts",
+  `import { NumericChoice } from "../../domain/numeric";
+declare function setPriority(value: 1 | 2): void;
+setPriority(NumericChoice.First);`,
+);
+const validSingleSource = file(
+  "features/home/single-match.ts",
+  `import { SingleChoice } from "../../domain/single";
+declare function setValue(value: "only"): void;
+setValue(SingleChoice.Only);`,
 );
 const validStyle = file(
   "features/home/style.ts",
@@ -194,7 +270,9 @@ const tester = new CwdAwareRuleTester({
   },
 });
 
-const error = { message: /Enum .* (?:defines visual variants|mixes values outside this closed typed contract)/u };
+const error = {
+  message: /(?:Not all members of enum .* fit the destination's closed type|Enum .* defines visual variants)/u,
+};
 
 void describe("A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.", () => {
   tester.run("prefer-enum: semantic domain compatibility", preferEnumRule, {
@@ -202,7 +280,12 @@ void describe("A parameter, variable, or property with a proven closed set of tw
       validAriaRole,
       validBroadString,
       validUnrelatedMethod,
-      validUnproven,
+      validOpenDestination,
+      validMatchingDomain,
+      validTypedJSX,
+      validUnresolvedMembers,
+      validNumeric,
+      validSingleSource,
       validStyle,
       validNamedRole,
       validMutable,
@@ -221,6 +304,12 @@ void describe("A parameter, variable, or property with a proven closed set of tw
       { ...wrongTypedCall, errors: [error] },
       { ...wrongTypedAlias, errors: [error] },
       { ...wrongTypedVariable, errors: [error] },
+      { ...wrongNoOverlap, errors: [error] },
+      { ...wrongSingleDestination, errors: [error] },
+      { ...wrongSingleSource, errors: [error] },
+      { ...wrongNumeric, errors: [error] },
+      { ...wrongNestedProperty, errors: [error] },
+      { ...wrongTypedJSX, errors: [error] },
     ],
   });
 });

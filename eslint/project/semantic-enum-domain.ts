@@ -1,10 +1,10 @@
 /**
- * Detect an enum member used in a demonstrably different closed domain.
+ * Check every enum member against the destination's proven closed contract.
  *
- * Value equality is not evidence that two distinct contracts are compatible.
- * Closed literal unions identify typed destinations. Known ARIA APIs identify
- * role destinations, but require independent evidence of visual-variant
- * ownership before reporting a conflict. Names and matching strings are not proof.
+ * TypeScript contextual types provide the primary destination contract.
+ * Known ARIA APIs are only a fallback for unrestricted string destinations:
+ * those require independent evidence that the source enum owns visual variants.
+ * Neither names nor matching literals establish semantic ownership.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -44,14 +44,12 @@ function origin(
   node: ts.Expression,
   root: string,
   seen = new Set<ts.Node>(),
-): { declaration: ts.EnumDeclaration; member: string } | undefined {
+): ts.EnumDeclaration | undefined {
   if (seen.has(node) || seen.size > 8) return undefined;
   seen.add(node);
   if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
     const declaration = resolvedSymbol(checker, node.expression)?.declarations?.find(ts.isEnumDeclaration);
-    return declaration && isProjectSourceFile(declaration.getSourceFile(), root)
-      ? { declaration, member: node.name.text }
-      : undefined;
+    return declaration && isProjectSourceFile(declaration.getSourceFile(), root) ? declaration : undefined;
   }
   if (!ts.isIdentifier(node)) return undefined;
   const symbol = resolvedSymbol(checker, node);
@@ -76,17 +74,20 @@ function enumValues(checker: ts.TypeChecker, declaration: ts.EnumDeclaration): D
     if (typeof value !== "string" && typeof value !== "number") return undefined;
     values.add(value);
   }
-  return values.size > 1 ? values : undefined;
+  return values.size > 0 ? values : undefined;
 }
 
 function closedDomain(type: ts.Type | undefined): Domain | undefined {
-  if (!type?.isUnion() || type.types.length < 2) return undefined;
+  if (!type) return undefined;
   const values = new Set<DomainValue>();
-  for (const member of type.types) {
+  for (const member of type.isUnion() ? type.types : [type]) {
+    // Optional nullable values do not change which enum member values fit.
+    // eslint-disable-next-line no-bitwise -- TypeScript TypeFlags are a bitmask.
+    if (member.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) continue;
     if (member.isStringLiteral() || member.isNumberLiteral()) values.add(member.value);
     else return undefined;
   }
-  return values.size > 1 ? values : undefined;
+  return values.size > 0 ? values : undefined;
 }
 
 function appearanceEnums(program: ts.Program, root: string): Set<ts.EnumDeclaration> {
@@ -130,7 +131,7 @@ function appearanceEnums(program: ts.Program, root: string): Set<ts.EnumDeclarat
               if (!ts.isPropertyAssignment(variant) || !ts.isObjectLiteralExpression(variant.initializer)) continue;
               for (const entry of variant.initializer.properties) {
                 if (!ts.isPropertyAssignment(entry) || !ts.isComputedPropertyName(entry.name)) continue;
-                const declaration = origin(checker, entry.name.expression, root)?.declaration;
+                const declaration = origin(checker, entry.name.expression, root);
                 if (declaration) declarations.add(declaration);
               }
             }
@@ -144,16 +145,8 @@ function appearanceEnums(program: ts.Program, root: string): Set<ts.EnumDeclarat
   return declarations;
 }
 
-function differsFrom(source: Domain, target: Domain): boolean {
-  return [...source].some((value) => target.has(value)) && [...source].some((value) => !target.has(value));
-}
-
-function memberValue(checker: ts.TypeChecker, declaration: ts.EnumDeclaration, name: string): DomainValue | undefined {
-  const member = declaration.members.find(
-    (candidate) =>
-      (ts.isIdentifier(candidate.name) || ts.isStringLiteral(candidate.name)) && candidate.name.text === name,
-  );
-  return member ? checker.getConstantValue(member) : undefined;
+function fitsIn(source: Domain, destination: Domain): boolean {
+  return [...source].every((value) => destination.has(value));
 }
 
 function importBindings(source: ts.SourceFile, checker: ts.TypeChecker): Map<ts.Symbol, string> {
@@ -247,30 +240,27 @@ function build(program: ts.Program, root: string): Map<string, Finding[]> {
 
     function visit(node: ts.Node): void {
       if (ts.isPropertyAccessExpression(node) || ts.isIdentifier(node)) {
-        const role = roleContext(checker, imports, node);
-        const target = closedDomain(checker.getContextualType(node));
-        const sourceEnum = role || target ? origin(checker, node, root) : undefined;
-        if (sourceEnum) {
-          const { declaration } = sourceEnum;
+        const destination = closedDomain(checker.getContextualType(node));
+        const role = !destination && roleContext(checker, imports, node);
+        const declaration = destination || role ? origin(checker, node, root) : undefined;
+        if (declaration) {
           let values = domains.get(declaration);
           if (!domains.has(declaration)) {
             values = enumValues(checker, declaration);
             domains.set(declaration, values);
           }
           if (values) {
-            const selectedValue = memberValue(checker, declaration, sourceEnum.member);
+            const wrongTypedDomain = destination && !fitsIn(values, destination);
             const wrongRole = role && visualEnums.has(declaration);
-            const wrongTypedDomain =
-              target && selectedValue !== undefined && target.has(selectedValue) && differsFrom(values, target);
-            if (wrongRole || wrongTypedDomain) {
+            if (wrongTypedDomain || wrongRole) {
               const position = source.getLineAndCharacterOfPosition(node.getStart(source));
               const entries = findings.get(path.resolve(source.fileName)) ?? [];
               entries.push({
                 line: position.line + 1,
                 column: position.character,
-                message: wrongRole
-                  ? `Enum ${declaration.name.text} defines visual variants and must not represent an ARIA role. ${DOC}`
-                  : `Enum ${declaration.name.text} mixes values outside this closed typed contract; equal literals do not establish the same semantic domain. ${DOC}`,
+                message: wrongTypedDomain
+                  ? `Not all members of enum ${declaration.name.text} fit the destination's closed type. ${DOC}`
+                  : `Enum ${declaration.name.text} defines visual variants and must not represent an ARIA role. ${DOC}`,
               });
               findings.set(path.resolve(source.fileName), entries);
             }
