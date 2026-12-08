@@ -10,7 +10,7 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import { folderSegmentsOf } from "../project/ccf";
-import { getProjectIndex, symbolKey } from "../project/index";
+import { getProjectIndex, isTestConsumer, symbolKey } from "../project/index";
 import type { ExportKind } from "../project/parse-module";
 import { sourceRootOf } from "./project-root";
 
@@ -50,6 +50,10 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
   create(context) {
     const sourceRoot = sourceRootOf(context);
     const file = path.resolve(context.filename);
+    // Test/spec modules are executable test entrypoints, not unconsumed
+    // production support modules. Their liveness cannot be inferred from
+    // imports or exported symbols.
+    if (isTestConsumer(file)) return {};
     const folderSegments = folderSegmentsOf(file, sourceRoot);
 
     // Only support files participate in the project-wide liveness check.

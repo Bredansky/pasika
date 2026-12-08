@@ -53,6 +53,10 @@ const FIXTURE: Record<string, string> = {
 
   // A root support export with no consumers has not earned root placement.
   "utils/unused-helper.ts": "export function unusedHelper() { return 1; }\n",
+  "utils/standalone.test.ts":
+    'import { describe, it } from "vitest"; describe("standalone", () => { it("works", () => {}); });\n',
+  "features/editor/utils/standalone.test.ts":
+    'import { describe, it } from "vitest"; describe("standalone", () => { it("works", () => {}); });\n',
   "types/unused-result.ts": "export type UnusedResult = { ok: boolean };\n",
   "schemas/unused-response-schema.ts": "export const unusedResponseSchema = {};\n",
   "constants/unused-limit.ts": "export const unusedLimit = 3;\n",
@@ -107,6 +111,11 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 void describe("Unconsumed utility exports are rejected in root and feature support folders.", () => {
   ruleTester.run("root-support-placement", rootSupportPlacementRule, {
     valid: [
+      { code: read("utils/standalone.test.ts"), filename: file("utils/standalone.test.ts") },
+      {
+        code: read("features/editor/utils/standalone.test.ts"),
+        filename: file("features/editor/utils/standalone.test.ts"),
+      },
       { code: read("utils/absolutize-media-urls.ts"), filename: file("utils/absolutize-media-urls.ts") },
       { code: read("shared/utils/format-currency.ts"), filename: file("shared/utils/format-currency.ts") },
       // Reused by two features: has earned root src/utils/.
