@@ -21,6 +21,7 @@ import type {
   TsTypeNode,
   VariableDeclaratorNode,
 } from "../ast-types";
+import { closedComparisonConstants } from "../project/closed-comparison-constants";
 import { ownedClosedValueSlots } from "../project/owned-value-slots";
 import { typedParserServices } from "./contract-ownership";
 import { semanticZodEnumMembers } from "./prefer-enum-zod";
@@ -267,6 +268,13 @@ export const preferEnumRule: Rule.RuleModule = {
         // call graph can justify enum extraction. Names are not evidence.
         if (services) {
           for (const finding of ownedClosedValueSlots(services.program, sourceRoot).get(filename) ?? []) {
+            context.report({
+              node: context.sourceCode.ast,
+              loc: { line: finding.line, column: finding.column },
+              message: finding.message,
+            });
+          }
+          for (const finding of closedComparisonConstants(services.program, sourceRoot).get(filename) ?? []) {
             context.report({
               node: context.sourceCode.ast,
               loc: { line: finding.line, column: finding.column },
