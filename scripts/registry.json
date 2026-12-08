@@ -554,8 +554,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values; an enum member MUST NOT be reused in a demonstrably incompatible semantic domain merely because its literal value matches.",
-      "hash": "01d60014ed",
+      "text": "A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.",
+      "hash": "cbcfdf3164",
       "ref": "pasika/prefer-enum"
     },
     {

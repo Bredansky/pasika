@@ -154,7 +154,7 @@ const tester = new CwdAwareRuleTester({
 
 const error = { message: /Enum .* (?:contains non-ARIA values|mixes values outside this closed typed contract)/u };
 
-void describe("A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values; an enum member MUST NOT be reused in a demonstrably incompatible semantic domain merely because its literal value matches.", () => {
+void describe("A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.", () => {
   tester.run("prefer-enum: semantic domain compatibility", preferEnumRule, {
     valid: [
       validAriaRole,
