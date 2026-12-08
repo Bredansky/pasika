@@ -157,6 +157,42 @@ updateDelivery(DeliveryStatus.Pending);
 
 Why: the same enum is reused wherever its complete definition is needed; distinct enums may still share individual member values.
 
+## Incorrect — Separate Constants for a Closed External Status Contract
+
+```ts
+const resolved = "fulfilled";
+const failed = "rejected";
+
+function didResolve(result: PromiseSettledResult<unknown>): boolean {
+  return result.status === resolved;
+}
+
+function didFail(result: PromiseSettledResult<unknown>): boolean {
+  return result.status === failed;
+}
+```
+
+Why: the project-owned constants exhaust the two possible `PromiseSettledResult.status` values. Their shared semantic domain follows from the static property contract, not the names chosen for the constants.
+
+## Correct — One Enum for the Closed External Status Contract
+
+```ts
+enum PromiseSettledStatus {
+  Fulfilled = "fulfilled",
+  Rejected = "rejected",
+}
+
+function isFulfilled<T>(result: PromiseSettledResult<T>): result is PromiseFulfilledResult<T> {
+  return Object.is(result.status, PromiseSettledStatus.Fulfilled);
+}
+
+function isRejected<T>(result: PromiseSettledResult<T>): result is PromiseRejectedResult {
+  return Object.is(result.status, PromiseSettledStatus.Rejected);
+}
+```
+
+Why: the enum is canonical across consumers. A type guard using `Object.is` bridges the standard library's string-literal discriminant and the app enum without `as` casts or unsafe direct enum/string comparisons.
+
 ## Incorrect — Extracting Next.js Font Loader Options
 
 ```tsx
