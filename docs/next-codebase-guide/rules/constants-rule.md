@@ -16,8 +16,6 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
 - A support constant used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `constants/`; one used by multiple features belongs in `src/constants/`.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
-- Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.
-- When a domain-specific constants module already exists at an ownership level, constants belonging to that proven domain MUST be grouped in that module.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
 ## Incorrect — Inline Runtime Values
@@ -476,51 +474,6 @@ import { maxRetries } from "../constants";
 ```
 
 Why: the constants are available through the feature's `constants/index.ts`.
-
-## Incorrect — Leaving a Constant Outside an Established Domain Module
-
-```ts
-// src/features/editor/constants/job-states.ts
-export const jobQueued = "queued";
-
-// src/features/editor/constants/editor-values.ts
-export const jobRunning = "running";
-export const displayCompact = "compact";
-```
-
-```tsx
-// src/features/editor/contracts.ts
-export type JobState = "queued" | "running";
-export type DisplayMode = "compact" | "expanded";
-export declare function updateJob(state: JobState): void;
-export declare function updateDisplay(mode: DisplayMode): void;
-
-// src/features/editor/update.ts
-import { jobQueued, jobRunning, displayCompact } from "./constants";
-import { updateJob, updateDisplay } from "./contracts";
-updateJob(jobQueued);
-updateJob(jobRunning);
-updateDisplay(displayCompact);
-```
-
-Why: `job-states.ts` already owns the domain proven by the `JobState` contract, so leaving `jobRunning` in the mixed module fragments that established grouping.
-
-## Correct — Consolidate the Existing Domain Without Splitting Other Values
-
-```ts
-// src/features/editor/constants/job-states.ts
-export const jobQueued = "queued";
-export const jobRunning = "running";
-
-// src/features/editor/constants/editor-values.ts
-export const displayCompact = "compact";
-
-// src/features/editor/constants/index.ts
-export * from "./job-states";
-export * from "./editor-values";
-```
-
-Why: values in the same declared job-status contract share their established module, while the unrelated display-mode value stays where it already belongs.
 
 ## Incorrect — Feature and Composition Constant Kept in a Feature
 

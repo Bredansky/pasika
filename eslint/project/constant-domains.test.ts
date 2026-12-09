@@ -2,8 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getConstantDomains } from "./constant-domains";
+
+// These fixtures build real TypeScript programs and can run alongside coverage workers.
+vi.setConfig({ testTimeout: 20_000 });
 
 function provenGroups(files: Record<string, string>, entry: string): string[][] {
   const project = mkdtempSync(path.join(tmpdir(), "pasika-contract-domains-"));
@@ -53,6 +56,20 @@ void describe("Semantic domains MUST come from TypeScript contracts or language-
         "two.ts": 'import { network } from "./contracts"; network("ready");',
       },
       "one.ts",
+    );
+    expect(groups).toEqual([]);
+  });
+
+  it("does not claim canonical ownership when one constant serves two independently declared contracts", () => {
+    const groups = provenGroups(
+      {
+        "contracts.ts":
+          'export type Job = "ready" | "waiting"; export type Connection = "ready" | "offline"; export declare function job(value: Job): void; export declare function connection(value: Connection): void;',
+        "values.ts": 'export const sharedReady = "ready";',
+        "consumer.ts":
+          'import { job, connection } from "./contracts"; import { sharedReady } from "./values"; job(sharedReady); connection(sharedReady); job("ready"); connection("ready");',
+      },
+      "consumer.ts",
     );
     expect(groups).toEqual([]);
   });

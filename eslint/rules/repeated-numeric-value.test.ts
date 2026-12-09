@@ -3,9 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
-import { afterAll, expect, it } from "vitest";
+import ts from "typescript";
+import { afterAll, expect, it, vi } from "vitest";
+import { clearProjectIndex } from "../project/index";
 import { describe, ruleTester } from "../rule-tester";
 import { repeatedNumericValueRule } from "./repeated-numeric-value";
+
+// These fixtures build real TypeScript programs and can run alongside coverage workers.
+vi.setConfig({ testTimeout: 20_000 });
 
 const FIXTURE: Record<string, string> = {
   "features/editor/preview.tsx":
@@ -48,6 +53,44 @@ afterAll(() => {
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
+
+function lintTypedNumeric(files: Record<string, string>, entry: string): string[] {
+  const project = mkdtempSync(path.join(tmpdir(), "pasika-numeric-contracts-"));
+  try {
+    const sources = Object.entries(files).map(([relative, code]) => {
+      const sourceFile = path.join(project, "src", relative);
+      mkdirSync(path.dirname(sourceFile), { recursive: true });
+      writeFileSync(sourceFile, code);
+      return sourceFile;
+    });
+    const program = ts.createProgram(sources, {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      types: [],
+    });
+    const filename = path.join(project, "src", entry);
+    clearProjectIndex();
+    return new Linter({ cwd: project })
+      .verify(
+        readFileSync(filename, "utf8"),
+        [
+          {
+            files: ["**/*.ts"],
+            languageOptions: { parser: tsParser, parserOptions: { programs: [program] } },
+            plugins: { pasika: { rules: { "repeated-numeric-value": repeatedNumericValueRule } } },
+            rules: { "pasika/repeated-numeric-value": "error" },
+          },
+        ],
+        { filename },
+      )
+      .map((item) => item.message);
+  } finally {
+    clearProjectIndex();
+    rmSync(project, { recursive: true, force: true });
+  }
+}
 
 void describe("Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.", () => {
   ruleTester.run("repeated-numeric-value", repeatedNumericValueRule, {
@@ -106,5 +149,56 @@ void describe("Identical numeric values MUST reuse one canonical definition when
       filename: unrelatedFile,
     });
     expect(unrelatedFindings).toHaveLength(0);
+  });
+
+  it("reuses a canonical numeric const with independently declared typed consumers", () => {
+    const files = {
+      "contracts.ts": "export type Level = 0 | 1 | 2; export function setLevel(_level: Level) {}",
+      "constants/levels.ts": "export const initialLevel = 1;",
+      "consumer.ts":
+        'import { initialLevel } from "./constants/levels"; import { setLevel } from "./contracts"; const duplicate = 1; setLevel(initialLevel); setLevel(duplicate);',
+    };
+    expect(lintTypedNumeric(files, "consumer.ts")).toEqual([
+      expect.stringContaining("Reuse initialLevel from src/constants/levels.ts instead of redefining 1"),
+    ]);
+  });
+
+  it("reports repeated raw numeric values across files sharing one explicit contract", () => {
+    const files = {
+      "contracts.ts": "export type Level = 0 | 1 | 2; export function setLevel(_level: Level) {}",
+      "one.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+      "two.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+    };
+    expect(lintTypedNumeric(files, "one.ts")).toEqual([expect.stringContaining("same proven semantic domain")]);
+  });
+
+  it("does not merge independent named numeric contracts or untyped objects", () => {
+    const files = {
+      "consumer.ts":
+        "type Width = 100 | 200; type SampleCount = 100 | 200; declare function width(x: Width): void; declare function sample(x: SampleCount): void; const first = 100; const second = 100; width(first); sample(second);",
+      "geometry.ts": "export const avatar = { width: 100 }; export const canvas = { width: 100 };",
+    };
+    expect(lintTypedNumeric(files, "consumer.ts")).toEqual([]);
+    expect(lintTypedNumeric(files, "geometry.ts")).toEqual([]);
+  });
+
+  it("resolves one numeric domain in test files and production files", () => {
+    const files = {
+      "contracts.ts": "export type Level = 0 | 1 | 2; export function setLevel(_level: Level) {}",
+      "one.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+      "two.test.ts": 'import { setLevel } from "./contracts"; setLevel(1);',
+    };
+    expect(lintTypedNumeric(files, "one.ts")).toEqual([expect.stringContaining("same proven semantic domain")]);
+    expect(lintTypedNumeric(files, "two.test.ts")).toEqual([expect.stringContaining("same proven semantic domain")]);
+  });
+
+  it("does not guess numeric domains from generic collections or open numeric types", () => {
+    const files = {
+      "one.ts":
+        "declare function use<T>(value: T): void; const samples = new Set([100]); use(samples); const width = 100; use(width);",
+      "two.ts":
+        "declare function use<T>(value: T): void; const samples = [100]; use(samples); const width = 100; use(width);",
+    };
+    expect(lintTypedNumeric(files, "one.ts")).toEqual([]);
   });
 });
