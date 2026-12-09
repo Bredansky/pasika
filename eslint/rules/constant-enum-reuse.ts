@@ -281,6 +281,16 @@ function add(findings: Map<string, Finding[]>, item: Finding & { file: string })
   findings.set(item.file, entries);
 }
 
+/** Value-only matches require a distinctive multi-member string domain, not generic status/boolean values. */
+function descriptiveValueShape(item: EnumDefinition): string | undefined {
+  const values = item.members.map((member) => member.value);
+  if (values.length < 3 || new Set(values).size !== values.length) return undefined;
+  if (values.some((value) => !value.startsWith("string:"))) return undefined;
+  const descriptiveCount = values.filter((value) => /[\s/_-]/u.test(value.slice("string:".length))).length;
+  if (descriptiveCount < 2) return undefined;
+  return JSON.stringify([...values].sort());
+}
+
 function build(files: readonly string[], root: string): Map<string, Finding[]> {
   const findings = new Map<string, Finding[]>();
   const definitions: Definition[] = [];
@@ -298,6 +308,7 @@ function build(files: readonly string[], root: string): Map<string, Finding[]> {
   // Identical complete member-name/value sets constitute duplicate enums,
   // even when the declarations have different names or consumers.
   const byShape = new Map<string, EnumDefinition[]>();
+  const reportedEnums = new Set<EnumDefinition>();
   for (const item of enums) {
     const shape = JSON.stringify([...item.members].sort((a, b) => a.name.localeCompare(b.name)));
     const peers = byShape.get(shape) ?? [];
@@ -314,6 +325,33 @@ function build(files: readonly string[], root: string): Map<string, Finding[]> {
       add(findings, {
         ...duplicate,
         message: `Enum ${duplicate.name} is identical to ${canonical.name} in ${relative}. Reuse the existing enum. ${DOC}`,
+      });
+      reportedEnums.add(duplicate);
+    }
+  }
+
+  // Renamed members can conceal the same closed domain. Require three unique
+  // literal strings and at least two descriptive values to avoid treating
+  // generic statuses, booleans, and enum aliases as proof of shared identity.
+  const byValues = new Map<string, EnumDefinition[]>();
+  for (const item of enums) {
+    const shape = descriptiveValueShape(item);
+    if (shape === undefined) continue;
+    const peers = byValues.get(shape) ?? [];
+    peers.push(item);
+    byValues.set(shape, peers);
+  }
+  for (const peers of byValues.values()) {
+    if (peers.length < 2) continue;
+    peers.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+    const canonical = peers[0];
+    if (!canonical) continue;
+    for (const duplicate of peers.slice(1)) {
+      if (reportedEnums.has(duplicate)) continue;
+      const relative = path.relative(root, canonical.file).replaceAll(path.sep, "/");
+      add(findings, {
+        ...duplicate,
+        message: `Enum ${duplicate.name} has the same complete value set as ${canonical.name} in ${relative}. Reuse the existing enum. ${DOC}`,
       });
     }
   }

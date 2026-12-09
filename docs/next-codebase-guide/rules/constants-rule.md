@@ -6,6 +6,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.
 - Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.
+- Two complete TypeScript enums with different member names but matching descriptive value sets MUST reuse one canonical enum.
 - Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.
 - A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.
@@ -153,6 +154,46 @@ updateDelivery(DeliveryStatus.Pending);
 ```
 
 Why: the same enum is reused wherever its complete definition is needed; distinct enums may still share individual member values.
+
+## Incorrect — Same Descriptive Enum Values With Renamed Members
+
+```ts
+enum ShowcaseGroupSlug {
+  Home = "home",
+  Stream = "stream-page",
+  Merch = "merch-page",
+  Mod = "mod-page",
+}
+
+enum RouteSlug {
+  Home = "home",
+  StreamPage = "stream-page",
+  MerchPage = "merch-page",
+  ModPage = "mod-page",
+}
+```
+
+Why: both enums encode the same complete set of route slugs; renaming members must not create another source of truth. This rule requires at least three unique literal string values, with at least two containing spaces, slashes, underscores, or hyphens; generic status sets, numeric enums, repeated-value aliases, and partial overlaps remain independent without further evidence.
+
+## Correct — Reuse the Complete Descriptive Enum Domain
+
+```ts
+enum ShowcaseGroupSlug {
+  Home = "home",
+  Stream = "stream-page",
+  Merch = "merch-page",
+  Mod = "mod-page",
+}
+
+const routeItems = [
+  { slug: ShowcaseGroupSlug.Home },
+  { slug: ShowcaseGroupSlug.Stream },
+  { slug: ShowcaseGroupSlug.Merch },
+  { slug: ShowcaseGroupSlug.Mod },
+];
+```
+
+Why: each consumer references the same enum while preserving its own display labels and route ordering.
 
 ## Incorrect — Separate Constants for a Closed External Status Contract
 
