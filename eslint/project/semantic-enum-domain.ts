@@ -1,5 +1,5 @@
 /**
- * Check every enum member against the destination's proven closed contract.
+ * Check the actual referenced enum member against a proven closed destination.
  *
  * The TypeScript type checker defines the destination domain. Open types do
  * not prove a semantic mismatch, and neither API names nor matching literals
@@ -13,6 +13,12 @@ import { isProjectSourceFile } from "./source-file-scope";
 
 type DomainValue = string | number;
 type Domain = ReadonlySet<DomainValue>;
+
+interface SourceMember {
+  declaration: ts.EnumDeclaration;
+  name: string;
+  value: DomainValue;
+}
 
 interface Finding {
   line: number;
@@ -28,17 +34,23 @@ function resolvedSymbol(checker: ts.TypeChecker, identifier: ts.Identifier): ts.
   return symbol?.flags === ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 }
 
-function origin(
+function sourceMember(
   checker: ts.TypeChecker,
   node: ts.Expression,
   root: string,
   seen = new Set<ts.Node>(),
-): ts.EnumDeclaration | undefined {
+): SourceMember | undefined {
   if (seen.has(node) || seen.size > 8) return undefined;
   seen.add(node);
-  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && ts.isIdentifier(node.name)) {
     const declaration = resolvedSymbol(checker, node.expression)?.declarations?.find(ts.isEnumDeclaration);
-    return declaration && isProjectSourceFile(declaration.getSourceFile(), root) ? declaration : undefined;
+    if (!declaration || !isProjectSourceFile(declaration.getSourceFile(), root)) return undefined;
+    const member = resolvedSymbol(checker, node.name)?.declarations?.find(ts.isEnumMember);
+    if (member?.parent !== declaration) return undefined;
+    const value = checker.getConstantValue(member);
+    return typeof value === "string" || typeof value === "number"
+      ? { declaration, name: node.name.text, value }
+      : undefined;
   }
   if (!ts.isIdentifier(node)) return undefined;
   const symbol = resolvedSymbol(checker, node);
@@ -53,17 +65,7 @@ function origin(
   ) {
     return undefined;
   }
-  return origin(checker, declaration.initializer, root, seen);
-}
-
-function enumValues(checker: ts.TypeChecker, declaration: ts.EnumDeclaration): Domain | undefined {
-  const values = new Set<DomainValue>();
-  for (const member of declaration.members) {
-    const value = checker.getConstantValue(member);
-    if (typeof value !== "string" && typeof value !== "number") return undefined;
-    values.add(value);
-  }
-  return values.size > 0 ? values : undefined;
+  return sourceMember(checker, declaration.initializer, root, seen);
 }
 
 function closedDomain(type: ts.Type | undefined): Domain | undefined {
@@ -82,27 +84,21 @@ function closedDomain(type: ts.Type | undefined): Domain | undefined {
 function build(program: ts.Program, root: string): Map<string, Finding[]> {
   const checker = program.getTypeChecker();
   const findings = new Map<string, Finding[]>();
-  const domains = new Map<ts.EnumDeclaration, Domain | undefined>();
   for (const source of program.getSourceFiles()) {
     if (!isProjectSourceFile(source, root)) continue;
 
     function visit(node: ts.Node): void {
       if (ts.isPropertyAccessExpression(node) || ts.isIdentifier(node)) {
         const destination = closedDomain(checker.getContextualType(node));
-        const declaration = destination ? origin(checker, node, root) : undefined;
-        if (declaration && destination) {
-          let values = domains.get(declaration);
-          if (!domains.has(declaration)) {
-            values = enumValues(checker, declaration);
-            domains.set(declaration, values);
-          }
-          if (values && ![...values].every((value) => destination.has(value))) {
+        const member = destination ? sourceMember(checker, node, root) : undefined;
+        if (member && destination) {
+          if (!destination.has(member.value)) {
             const position = source.getLineAndCharacterOfPosition(node.getStart(source));
             const entries = findings.get(path.resolve(source.fileName)) ?? [];
             entries.push({
               line: position.line + 1,
               column: position.character,
-              message: `Not all members of enum ${declaration.name.text} fit the destination's closed type. ${DOC}`,
+              message: `Enum member ${member.declaration.name.text}.${member.name} does not fit the destination's closed type. ${DOC}`,
             });
             findings.set(path.resolve(source.fileName), entries);
           }
