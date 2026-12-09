@@ -109,19 +109,19 @@ import { aliasedStyleRole } from "../../shared/role-alias";
 const local = aliasedStyleRole;
 screen.findByRole(local);`,
 );
-const wrongTypedCall = file(
+const validNarrowTypedCall = file(
   "features/home/typed.ts",
   `import { WorkflowState } from "../../domain/state";
 declare function updateTheme(theme: "ready" | "dark"): void;
 updateTheme(WorkflowState.Ready);`,
 );
-const wrongTypedAlias = file(
+const validNarrowTypedAlias = file(
   "features/home/typed-alias.ts",
   `import { Theme } from "../../domain/theme";
 declare function setState(next: "ready" | "pending"): void;
 setState(Theme.Ready);`,
 );
-const wrongTypedVariable = file(
+const validNarrowTypedVariable = file(
   "features/home/typed-variable.ts",
   `import { ButtonVariant } from "../../shared/button";
 const expected: "link" | "button" = ButtonVariant.Link;
@@ -133,7 +133,7 @@ const wrongNoOverlap = file(
 declare function useStatus(value: "done" | "cancelled"): void;
 useStatus(WorkflowState.Ready);`,
 );
-const wrongSingleDestination = file(
+const validSingleDestination = file(
   "features/home/single-destination.ts",
   `import { WorkflowState } from "../../domain/state";
 declare function setState(value: "ready"): void;
@@ -145,20 +145,20 @@ const wrongSingleSource = file(
 declare function setValue(value: "other"): void;
 setValue(SingleChoice.Only);`,
 );
-const wrongNumeric = file(
+const validNarrowNumeric = file(
   "features/home/numeric.ts",
   `import { NumericChoice } from "../../domain/numeric";
 declare function setPriority(value: 1 | 3): void;
 setPriority(NumericChoice.First);`,
 );
-const wrongNestedProperty = file(
+const validNarrowNestedProperty = file(
   "features/home/nested.ts",
   `import { WorkflowState } from "../../domain/state";
 import type { StatusSettings } from "../../domain/nested-contract";
 declare function update(settings: StatusSettings): void;
 update({ state: WorkflowState.Ready });`,
 );
-const wrongTypedJSX = file(
+const validNarrowTypedJSX = file(
   "features/home/typed-jsx.tsx",
   `import { WorkflowState } from "../../domain/state";
 import type { ModeProps } from "../../domain/mode-props";
@@ -260,6 +260,29 @@ function cva(_value: string, _options: object): void {}
 cva("", { variants: { appearance: { [Unproven.Link]: "underline" } } });
 screen.getByRole(Unproven.Link);`,
 );
+file(
+  "domain/credential-columns.ts",
+  `export enum CredentialColumn { Id = "id", AccountId = "account_id", EncryptedValue = "encrypted_value" }`,
+);
+const validNarrowDatabaseColumns = file(
+  "features/home/narrow-columns.ts",
+  `import { CredentialColumn } from "../../domain/credential-columns";
+declare const query: { select(column: "encrypted_value"): { eq(column: "account_id", value: string): void } };
+query.select(CredentialColumn.EncryptedValue).eq(CredentialColumn.AccountId, "account");`,
+);
+const validNarrowDomEvents = file(
+  "features/home/narrow-events.ts",
+  `enum PointerEventName { Move = "pointermove", Up = "pointerup", Cancel = "pointercancel" }
+window.addEventListener(PointerEventName.Move, () => {});
+window.removeEventListener(PointerEventName.Up, () => {});`,
+);
+const validNarrowAlias = file(
+  "features/home/narrow-alias.ts",
+  `import { CredentialColumn } from "../../domain/credential-columns";
+declare function select(column: "encrypted_value"): void;
+const selectedColumn = CredentialColumn.EncryptedValue;
+select(selectedColumn);`,
+);
 
 const tester = new CwdAwareRuleTester({
   languageOptions: {
@@ -271,7 +294,7 @@ const tester = new CwdAwareRuleTester({
 });
 
 const error = {
-  message: /Not all members of enum .* fit the destination's closed type/u,
+  message: /Enum member .* does not fit the destination's closed type/u,
 };
 
 void describe("A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.", () => {
@@ -299,17 +322,20 @@ void describe("A parameter, variable, or property with a proven closed set of tw
       validMutable,
       validUnknownRoleOrigin,
       validLocalCvaLookalike,
+      validNarrowTypedCall,
+      validNarrowTypedAlias,
+      validNarrowTypedVariable,
+      validSingleDestination,
+      validNarrowNumeric,
+      validNarrowNestedProperty,
+      validNarrowTypedJSX,
+      validNarrowDatabaseColumns,
+      validNarrowDomEvents,
+      validNarrowAlias,
     ],
     invalid: [
-      { ...wrongTypedCall, errors: [error] },
-      { ...wrongTypedAlias, errors: [error] },
-      { ...wrongTypedVariable, errors: [error] },
       { ...wrongNoOverlap, errors: [error] },
-      { ...wrongSingleDestination, errors: [error] },
       { ...wrongSingleSource, errors: [error] },
-      { ...wrongNumeric, errors: [error] },
-      { ...wrongNestedProperty, errors: [error] },
-      { ...wrongTypedJSX, errors: [error] },
     ],
   });
 });
