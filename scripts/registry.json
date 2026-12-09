@@ -560,8 +560,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Two complete TypeScript enums with identical member names and values, or matching descriptive value sets despite renamed members, MUST reuse one canonical enum throughout the project.",
-      "hash": "1b7115bc07",
+      "text": "Two complete TypeScript enums with identical value sets MUST reuse one canonical enum throughout the project.",
+      "hash": "ff45e931e7",
       "ref": "pasika/constant-enum-reuse"
     },
     {

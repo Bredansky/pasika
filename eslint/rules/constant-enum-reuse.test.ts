@@ -222,7 +222,7 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
 
 void describe("A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.", () => {
   ruleTester.run("constant-enum-reuse: enum member reuse", constantEnumReuseRule, {
-    valid: [separateEnumDomains, distinctSingleMemberEnum, cursorGlyphEnum, robotsWildcard, cursorTilde],
+    valid: [separateEnumDomains, cursorGlyphEnum, robotsWildcard, cursorTilde],
     invalid: [
       { ...globalEnumMemberConst, errors: [{ message: /Constant landing duplicates enum member value/ }] },
       { ...rootEnumConst, errors: [{ message: /Constant unrelatedName duplicates enum member value/ }] },
@@ -237,17 +237,36 @@ void describe("A string `const` MUST NOT duplicate the value of any TypeScript e
   });
 });
 
-void describe("Two complete TypeScript enums with identical member names and values, or matching descriptive value sets despite renamed members, MUST reuse one canonical enum throughout the project.", () => {
+void describe("Two complete TypeScript enums with identical value sets MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum, singleMemberEnum, distinctSingleMemberEnum],
+    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum, singleMemberEnum],
     invalid: [
-      { ...duplicateEnum, errors: [{ message: /Enum PaymentStatus is identical to PaymentStatus/ }] },
-      { ...independentSameShape, errors: [{ message: /Enum TotallyDifferentName is identical to PaymentStatus/ }] },
-      { ...sameFileDuplicateEnums, errors: [{ message: /Enum SecondEnum is identical to FirstEnum/ }] },
-      { ...numericEnumCopy, errors: [{ message: /Enum Different is identical to Steps/ }] },
-      { ...testEnum, errors: [{ message: /Enum TestDirection is identical to OtherTestDirection/ }] },
-      { ...duplicateSingleMemberEnum, errors: [{ message: /Enum RenamedStatus is identical to SingleStatus/ }] },
-      { ...rootEnumCopy, errors: [{ message: /Enum RenamedRootMode is identical to RootMode/ }] },
+      {
+        ...duplicateEnum,
+        errors: [{ message: /Enum PaymentStatus has the same complete value set as PaymentStatus/ }],
+      },
+      {
+        ...independentSameShape,
+        errors: [{ message: /Enum TotallyDifferentName has the same complete value set as PaymentStatus/ }],
+      },
+      {
+        ...sameFileDuplicateEnums,
+        errors: [{ message: /Enum SecondEnum has the same complete value set as FirstEnum/ }],
+      },
+      { ...numericEnumCopy, errors: [{ message: /Enum Different has the same complete value set as Steps/ }] },
+      {
+        ...testEnum,
+        errors: [{ message: /Enum TestDirection has the same complete value set as OtherTestDirection/ }],
+      },
+      {
+        ...distinctSingleMemberEnum,
+        errors: [{ message: /Enum OtherStatus has the same complete value set as SingleStatus/ }],
+      },
+      {
+        ...duplicateSingleMemberEnum,
+        errors: [{ message: /Enum RenamedStatus has the same complete value set as SingleStatus/ }],
+      },
+      { ...rootEnumCopy, errors: [{ message: /Enum RenamedRootMode has the same complete value set as RootMode/ }] },
     ],
   });
 });

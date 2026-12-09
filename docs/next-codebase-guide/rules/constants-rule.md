@@ -5,7 +5,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.
-- Two complete TypeScript enums with identical member names and values, or matching descriptive value sets despite renamed members, MUST reuse one canonical enum throughout the project.
+- Two complete TypeScript enums with identical value sets MUST reuse one canonical enum throughout the project.
 - Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.
 - A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.
@@ -118,7 +118,7 @@ beginSync(SyncState.Idle);
 
 Why: consumers use the enum member directly rather than recreating its string value. Distinct protocol meanings for one-character punctuation, such as a robots user-agent wildcard and a cursor-star glyph, may retain separate constants.
 
-## Incorrect — Identical Enums With Different Names
+## Incorrect — Duplicating a Complete Enum Value Set
 
 ```ts
 enum TaskStatus {
@@ -127,12 +127,12 @@ enum TaskStatus {
 }
 
 enum JobStatus {
-  Pending = "pending",
-  Complete = "complete",
+  Waiting = "pending",
+  Done = "complete",
 }
 ```
 
-Why: the complete member names and values are identical, so these two enums must reuse one definition regardless of their names.
+Why: the complete value sets are identical regardless of enum or member identifiers; the same values should have one canonical definition.
 
 ## Correct — Reuse an Enum and Allow Partial Value Overlap
 
@@ -154,7 +154,7 @@ updateDelivery(DeliveryStatus.Pending);
 
 Why: the same enum is reused wherever its complete definition is needed; distinct enums may still share individual member values.
 
-## Incorrect — Same Descriptive Enum Values With Renamed Members
+## Incorrect — Duplicate Route Value Sets
 
 ```ts
 enum ShowcaseGroupSlug {
@@ -172,9 +172,9 @@ enum RouteSlug {
 }
 ```
 
-Why: both enums encode the same complete set of route slugs; renaming members must not create another source of truth. This rule requires at least three unique literal string values, with at least two containing spaces, slashes, underscores, or hyphens; generic status sets, numeric enums, repeated-value aliases, and partial overlaps remain independent without further evidence.
+Why: both enums encode the same complete set of route slugs. The rule compares statically resolved values regardless of identifiers, string descriptiveness, or set size; duplicate values within an enum retain their multiplicity, and partial overlaps remain independent.
 
-## Correct — Reuse the Complete Descriptive Enum Domain
+## Correct — Reuse the Complete Enum Value Set
 
 ```ts
 enum ShowcaseGroupSlug {
