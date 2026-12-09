@@ -17,7 +17,6 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - A support constant used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `constants/`; one used by multiple features belongs in `src/constants/`.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
 - Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.
-- Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.
 - When a domain-specific constants module already exists at an ownership level, constants belonging to that proven domain MUST be grouped in that module.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
@@ -477,28 +476,6 @@ import { maxRetries } from "../constants";
 ```
 
 Why: the constants are available through the feature's `constants/index.ts`.
-
-## Incorrect — Splitting Ungrouped Constants Just Because Their Domains Differ
-
-```ts
-// src/features/editor/constants/job-state.ts
-export const jobQueued = "queued";
-
-// src/features/editor/constants/display-mode.ts
-export const displayCompact = "compact";
-```
-
-Why: separate declared state and display-mode contracts alone do not justify introducing separate modules before either domain has an established grouping.
-
-## Correct — Keep Different Contracts Together Before Grouping Is Established
-
-```ts
-// src/features/editor/constants/editor-values.ts
-export const jobQueued = "queued";
-export const displayCompact = "compact";
-```
-
-Why: the two independent values can coexist without forcing one-file-per-domain organization.
 
 ## Incorrect — Leaving a Constant Outside an Established Domain Module
 
