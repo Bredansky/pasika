@@ -5,8 +5,7 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - String and numeric literals MUST use named constants or enum members, except in type declarations, Tailwind class expressions, static `data-component` markers, locale dictionaries, Vitest test titles, and module specifiers.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.
-- Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.
-- Two complete TypeScript enums with different member names but matching descriptive value sets MUST reuse one canonical enum.
+- Two complete TypeScript enums with identical member names and values, or matching descriptive value sets despite renamed members, MUST reuse one canonical enum throughout the project.
 - Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.
 - A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.

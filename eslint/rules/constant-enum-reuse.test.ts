@@ -237,7 +237,7 @@ void describe("A string `const` MUST NOT duplicate the value of any TypeScript e
   });
 });
 
-void describe("Two complete TypeScript enums with identical member names and values MUST reuse one canonical enum throughout the project.", () => {
+void describe("Two complete TypeScript enums with identical member names and values, or matching descriptive value sets despite renamed members, MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
     valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum, singleMemberEnum, distinctSingleMemberEnum],
     invalid: [

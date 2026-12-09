@@ -59,7 +59,7 @@ const differentAliases = file(
   'enum OtherAliasValues { First = "route-first", Second = "route-second", Third = "route-third", Alias = "route-third" }',
 );
 
-void describe("Two complete TypeScript enums with different member names but matching descriptive value sets MUST reuse one canonical enum.", () => {
+void describe("Two complete TypeScript enums with identical member names and values, or matching descriptive value sets despite renamed members, MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: renamed members", constantEnumReuseRule, {
     valid: [
       canonicalSlugs,
