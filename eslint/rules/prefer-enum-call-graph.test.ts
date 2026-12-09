@@ -165,7 +165,7 @@ afterAll(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
-void describe("A parameter, variable, or property MUST use a TypeScript `enum` when a static contract or exhaustive analysis of its usages establishes at least two distinct fixed values.", () => {
+void describe("A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.", () => {
   it("reports all static primitive alternatives, including numeric parameters and local const aliases", () => {
     const findings = ownedClosedValueSlots(program, sourceRoot).get(path.resolve(acceptedFile)) ?? [];
     expect(findings).toHaveLength(4);
