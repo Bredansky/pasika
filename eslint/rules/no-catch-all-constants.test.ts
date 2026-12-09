@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from "vitest";
 import { clearProjectIndex } from "../project/index";
 import { noCatchAllConstantsRule } from "./no-catch-all-constants";
 import { repeatedNumericValueRule } from "./repeated-numeric-value";
-import { repeatedSemanticLiteralRule } from "./repeated-semantic-literal";
 
 // Each fixture creates a real TypeScript program; CI workers may be contended.
 vi.setConfig({ testTimeout: 20_000 });
@@ -54,14 +53,15 @@ function lint(files: Record<string, string>, entry: string, rule = noCatchAllCon
 }
 
 void describe("Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.", () => {
-  it("allows independently consumed ARIA, HTML and Intl values to share an index without forced splitting", () => {
+  it("allows independently typed custom API values to share one constants module", () => {
     const messages = lint(
       {
         "features/editor/constants/index.ts":
-          'export const editorA = "group";\nexport const editorB = "file";\nexport const editorC = "numeric";\nexport const editorD = "captions";',
-        "features/editor/barrel.ts": 'export * from "./constants";',
-        "features/editor/consumer.tsx":
-          'import { editorA as a, editorB as b, editorC as c, editorD as d } from "./barrel";\nexport function view() { const options: Intl.DateTimeFormatOptions = { year: c }; return <div role={a}><input type={b} /><track kind={d} />{options.year}</div>; }',
+          'export const first = "new"; export const second = "done"; export const third = "dark";',
+        "features/editor/contracts.ts":
+          'export type JobState = "new" | "done"; export type Theme = "dark" | "light"; export function setState(x: JobState) {} export function setTheme(x: Theme) {}',
+        "features/editor/consumer.ts":
+          'import { first, second, third } from "./constants"; import { setState, setTheme } from "./contracts"; setState(first); setState(second); setTheme(third);',
       },
       "features/editor/constants/index.ts",
     );
@@ -165,26 +165,6 @@ void describe("Constants from different proven semantic domains MUST NOT be spli
   });
 });
 
-void describe("Distinct semantic domains MAY share one canonical string constant.", () => {
-  const files = {
-    "constants/aria.ts": 'export const role = "group";',
-    "features/sidebar/marker.ts": 'export const marker = "group";',
-    "view.tsx":
-      'import { role } from "./constants/aria"; import { marker } from "./features/sidebar/marker"; export const view = <div role={role} data-sidebar={marker} />;',
-  };
-  it("does not enforce semantic-only reuse when the general const rule owns equality", () => {
-    expect(lint(files, "features/sidebar/marker.ts", repeatedSemanticLiteralRule)).toEqual([]);
-  });
-  it("retains canonical reuse inside the same known domain", () => {
-    const same = {
-      ...files,
-      "view.tsx":
-        'import { role } from "./constants/aria"; import { marker } from "./features/sidebar/marker"; export const view = <div role={role}><div role={marker} /></div>;',
-    };
-    expect(lint(same, "features/sidebar/marker.ts", repeatedSemanticLiteralRule).join("\n")).toContain("Reuse role");
-  });
-});
-
 void describe("Typed domains are inferred from contracts without a manual API registry.", () => {
   it("does not split values of distinct named type aliases solely for domain differences", () => {
     const messages = lint(
@@ -264,36 +244,6 @@ void describe("Typed domains are inferred from contracts without a manual API re
       ),
     ).toEqual([]);
   });
-
-  it("preserves independent typed domains when the consumer is a test or a mock", () => {
-    expect(
-      lint(
-        {
-          "constants/job.ts": 'export const readyJob = "ready";',
-          "features/mocks/connection.ts": 'export const readyConnection = "ready";',
-          "consumer.test.ts":
-            'import { readyJob } from "./constants/job"; import { readyConnection } from "./features/mocks/connection"; type JobState = "ready" | "waiting"; type ConnectionState = "ready" | "waiting"; declare function job(x: JobState): void; declare function connection(x: ConnectionState): void; job(readyJob); connection(readyConnection);',
-        },
-        "features/mocks/connection.ts",
-        repeatedSemanticLiteralRule,
-      ),
-    ).toEqual([]);
-  });
-
-  it("does not deduplicate equal literals belonging to independent typed contracts", () => {
-    expect(
-      lint(
-        {
-          "constants/job.ts": 'export const readyJob = "ready";',
-          "features/connection/state.ts": 'export const readyConnection = "ready";',
-          "consumer.ts":
-            'import { readyJob } from "./constants/job"; import { readyConnection } from "./features/connection/state"; type JobState = "ready" | "waiting"; type ConnectionState = "ready" | "waiting"; declare function job(x: JobState): void; declare function connection(x: ConnectionState): void; job(readyJob); connection(readyConnection);',
-        },
-        "features/connection/state.ts",
-        repeatedSemanticLiteralRule,
-      ),
-    ).toEqual([]);
-  });
 });
 
 void describe("Typed contract identity preserves enum projections and does not confuse package ownership with identity.", () => {
@@ -350,23 +300,6 @@ void describe("Typed contract identity preserves enum projections and does not c
             'import { first, second } from "./constants"; import { binary, text } from "example"; binary(first); text(first); text(second);',
         },
         "constants/index.ts",
-      ),
-    ).toEqual([]);
-  });
-
-  it("still distinguishes library contract identities for literal deduplication", () => {
-    expect(
-      lint(
-        {
-          "constants/job.ts": 'export const readyJob = "ready";',
-          "features/connection/state.ts": 'export const readyConnection = "ready";',
-          "node_modules/example/index.d.ts":
-            'export type JobState = "ready" | "waiting"; export type ConnectionState = "ready" | "waiting"; export function job(x: JobState): void; export function connection(x: ConnectionState): void;',
-          "consumer.ts":
-            'import { readyJob } from "./constants/job"; import { readyConnection } from "./features/connection/state"; import { job, connection } from "example"; job(readyJob); connection(readyConnection);',
-        },
-        "features/connection/state.ts",
-        repeatedSemanticLiteralRule,
       ),
     ).toEqual([]);
   });
@@ -432,52 +365,6 @@ void describe("Typed numeric reuse requires a shared contract, independently of 
   });
 });
 
-void describe("Typed reuse of raw strings complements unconditional string const reuse.", () => {
-  it("detects same-domain named strings without a pre-existing shared module", () => {
-    const files = {
-      "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
-      "one.ts": 'import { setState } from "./contracts"; const first = "ready"; setState(first);',
-      "two.ts": 'import { setState } from "./contracts"; const second = "ready"; setState(second);',
-    };
-    expect(lint(files, "one.ts", repeatedSemanticLiteralRule)).toEqual([
-      expect.stringContaining("same proven semantic domain"),
-    ]);
-  });
-
-  it("does not combine distinct fields with equal inline vocabularies", () => {
-    const files = {
-      "one.ts":
-        'interface Options { job: "ready" | "waiting"; connection: "ready" | "waiting" } export const options: Options = { job: "ready", connection: "ready" };',
-    };
-    expect(lint(files, "one.ts", repeatedSemanticLiteralRule)).toEqual([]);
-  });
-
-  it("recognizes raw literals belonging to a canonical value's typed domain", () => {
-    const files = {
-      "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
-      "constants/state.ts": 'export const ready = "ready";',
-      "one.ts": 'import { ready } from "./constants/state"; import { setState } from "./contracts"; setState(ready);',
-      "two.ts": 'import { setState } from "./contracts"; setState("ready");',
-    };
-    expect(lint(files, "two.ts", repeatedSemanticLiteralRule)).toEqual([
-      expect.stringContaining('Reuse ready from src/constants/state.ts instead of raw "ready"'),
-    ]);
-  });
-
-  it("reuses a canonical value in tests with the same proven domain", () => {
-    const files = {
-      "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
-      "constants/state.ts": 'export const ready = "ready";',
-      "one.ts": 'import { ready } from "./constants/state"; import { setState } from "./contracts"; setState(ready);',
-      "two.test.ts": 'import { setState } from "./contracts"; setState("ready");',
-    };
-    expect(lint(files, "two.test.ts", repeatedSemanticLiteralRule)).toEqual([
-      expect.stringContaining('Reuse ready from src/constants/state.ts instead of raw "ready"'),
-    ]);
-    expect(lint(files, "constants/state.ts", repeatedSemanticLiteralRule)).toEqual([]);
-  });
-});
-
 void describe("Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.", () => {
   const files = {
     "contracts.ts": 'export type State = "ready" | "waiting"; export function setState(_state: State) {}',
@@ -501,17 +388,19 @@ void describe("Constants from the same proven semantic domain, at the same owner
       ).toEqual([expect.stringContaining("Group them in constants/a.ts")]);
     });
 
-    it("moves only the matching constant from a mixed module into an existing domain module", () => {
+    it("moves only the contract-matched constant into the existing domain module", () => {
       const mixed = {
-        "constants/aria.ts": 'export const dialogRole = "dialog";',
-        "constants/ui.ts": 'export const alertRole = "alert"; export const emailInputType = "email";',
-        "view.tsx":
-          'import { dialogRole } from "./constants/aria"; import { alertRole, emailInputType } from "./constants/ui"; export const view = <div role={dialogRole}><div role={alertRole}><input type={emailInputType} /></div></div>;',
+        "contracts.ts":
+          'export type FeatureMode = "compact" | "expanded"; export type JobState = "queued" | "running"; export function setMode(x: FeatureMode) {} export function setState(x: JobState) {}',
+        "constants/modes.ts": 'export const compact = "compact";',
+        "constants/mixed.ts": 'export const expanded = "expanded"; export const queued = "queued";',
+        "consumer.ts":
+          'import { setMode, setState } from "./contracts"; import { compact } from "./constants/modes"; import { expanded, queued } from "./constants/mixed"; setMode(compact); setMode(expanded); setState(queued);',
       };
-      expect(lint(mixed, "constants/aria.ts")).toEqual([]);
-      const messages = lint(mixed, "constants/ui.ts");
-      expect(messages).toEqual([expect.stringContaining("Constants alertRole share a proven semantic domain")]);
-      expect(messages[0]).toContain("Group them in constants/aria.ts");
+      expect(lint(mixed, "constants/modes.ts")).toEqual([]);
+      const messages = lint(mixed, "constants/mixed.ts");
+      expect(messages).toEqual([expect.stringContaining("Constants expanded share a proven semantic domain")]);
+      expect(messages[0]).toContain("Group them in constants/modes.ts");
     });
 
     it("keeps different proven domains together when neither has an established module", () => {
@@ -527,20 +416,21 @@ void describe("Constants from the same proven semantic domain, at the same owner
       ).toEqual([]);
     });
 
-    it("groups each proven domain with its existing module without extracting unproven constants", () => {
+    it("groups independently typed domains without grouping unknown values", () => {
       const grouped = {
-        "constants/aria.ts": 'export const dialogRole = "dialog";',
-        "constants/html.ts": 'export const fileInputType = "file";',
-        "constants/ui.ts":
-          'export const alertRole = "alert"; export const emailInputType = "email"; export const unknownValue = 500;',
-        "view.tsx":
-          'import { dialogRole } from "./constants/aria"; import { fileInputType } from "./constants/html"; import { alertRole, emailInputType } from "./constants/ui"; export const view = <div role={dialogRole}><div role={alertRole}><input type={emailInputType} /><input type={fileInputType} /></div></div>;',
+        "contracts.ts":
+          'export type JobState = "queued" | "running"; export type ThemeMode = "light" | "dark"; export function setState(x: JobState) {} export function setTheme(x: ThemeMode) {}',
+        "constants/states.ts": 'export const queued = "queued";',
+        "constants/themes.ts": 'export const light = "light";',
+        "constants/mixed.ts":
+          'export const running = "running"; export const dark = "dark"; export const unknownValue = 500;',
+        "consumer.ts":
+          'import { setState, setTheme } from "./contracts"; import { queued } from "./constants/states"; import { light } from "./constants/themes"; import { running, dark } from "./constants/mixed"; setState(queued); setState(running); setTheme(light); setTheme(dark);',
       };
-      const messages = lint(grouped, "constants/ui.ts");
+      const messages = lint(grouped, "constants/mixed.ts");
       expect(messages).toHaveLength(2);
-      expect(messages).toContainEqual(expect.stringContaining("Constants alertRole share a proven semantic domain"));
-      expect(messages).toContainEqual(expect.stringContaining("Group them in constants/aria.ts"));
-      expect(messages).toContainEqual(expect.stringContaining("Group them in constants/html.ts"));
+      expect(messages).toContainEqual(expect.stringContaining("Group them in constants/states.ts"));
+      expect(messages).toContainEqual(expect.stringContaining("Group them in constants/themes.ts"));
       expect(messages.every((message) => !message.includes("unknownValue"))).toBe(true);
     });
 

@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { isProductionSource } from "./semantic-literals";
+import { isProductionSource } from "./source-kind";
 import { resolveSpecifier, type ProjectIndex } from "./index";
 
 export interface ProjectSources {

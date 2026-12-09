@@ -4,7 +4,7 @@ import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { vi } from "vitest";
 import { CwdAwareRuleTester, describe } from "../rule-tester";
-import { repeatedSemanticLiteralRule } from "./repeated-semantic-literal";
+import { constantEnumReuseRule } from "./constant-enum-reuse";
 
 vi.setConfig({ testTimeout: 20_000 });
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-css-transform-reuse-")));
@@ -67,7 +67,7 @@ const tester = new CwdAwareRuleTester({
 const error = { message: /Repeated CSS transform construction/ };
 
 void describe("Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.", () => {
-  tester.run("repeated-semantic-literal: CSS transforms", repeatedSemanticLiteralRule, {
+  tester.run("constant-enum-reuse: CSS transforms", constantEnumReuseRule, {
     valid: [
       file(
         "features/reused.tsx",

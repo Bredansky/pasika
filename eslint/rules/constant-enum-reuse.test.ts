@@ -150,6 +150,10 @@ const numericEnum = file("features/alpha/steps.ts", "enum Steps { Start, Middle,
 const numericEnumCopy = file("features/beta/steps-copy.ts", "enum Different { End = 5, Start = 0, Middle = 1 }");
 const frameworkA = file("app/icon.tsx", 'export const contentType = "image/png";');
 const frameworkB = file("app/apple-icon.tsx", 'export const contentType = "image/png";');
+const frameworkC = file("app/opengraph-image.tsx", 'export const contentType = "image/png";');
+const frameworkD = file("app/twitter-image.tsx", 'export const contentType = "image/png";');
+const metadataDuplicateA = file("app/banner.tsx", 'export const contentType = "image/png";');
+const metadataDuplicateB = file("app/brand-logo.tsx", 'export const contentType = "image/png";');
 const unrelated = file("features/alpha/independent.ts", 'const uniqueToken = "unique-token";');
 const rootConstant = projectFile("project-settings.ts", 'export const rootToken = "root-only-token";');
 const rootDuplicate = file("features/alpha/root-copy.ts", 'const rootCopy = "root-only-token";');
@@ -207,10 +211,7 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
       { ...separateScopes, errors: [{ message: /Constant localTwo duplicates localOne/ }] },
       {
         ...separateStatements,
-        errors: [
-          { message: /Constant siteHomePath duplicates enum member value/ },
-          { message: /Constant anotherPath duplicates enum member value/ },
-        ],
+        errors: [{ message: /Constant anotherPath duplicates siteHomePath/ }],
       },
       { ...sameCssRole, errors: [{ message: /Reuse overflowClipFirst/ }] },
       { ...sameTableColumn, errors: [{ message: /Reuse firstColumnValue/ }] },
@@ -221,9 +222,8 @@ void describe("Identical string values declared as `const` MUST reuse one canoni
 
 void describe("A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.", () => {
   ruleTester.run("constant-enum-reuse: enum member reuse", constantEnumReuseRule, {
-    valid: [separateEnumDomains, distinctSingleMemberEnum, cursorGlyphEnum, robotsWildcard],
+    valid: [separateEnumDomains, distinctSingleMemberEnum, cursorGlyphEnum, robotsWildcard, cursorTilde],
     invalid: [
-      { ...cursorTilde, errors: [{ message: /Constant cursorTilde duplicates enum member value/ }] },
       { ...globalEnumMemberConst, errors: [{ message: /Constant landing duplicates enum member value/ }] },
       { ...rootEnumConst, errors: [{ message: /Constant unrelatedName duplicates enum member value/ }] },
       { ...sameScopeEnumMember, errors: [{ message: /Constant home duplicates enum member value/ }] },
@@ -256,5 +256,12 @@ void describe("enum member aliases", () => {
   ruleTester.run("constant-enum-reuse: member aliases", constantEnumReuseRule, {
     valid: [valueEnum, equalValueMembers],
     invalid: [],
+  });
+});
+
+void describe("Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent framework metadata exports, so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.", () => {
+  ruleTester.run("constant-enum-reuse: next image metadata", constantEnumReuseRule, {
+    valid: [frameworkA, frameworkB, frameworkC, frameworkD, metadataDuplicateA],
+    invalid: [{ ...metadataDuplicateB, errors: [{ message: /Constant contentType duplicates contentType/ }] }],
   });
 });

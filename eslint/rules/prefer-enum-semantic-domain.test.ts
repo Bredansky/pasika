@@ -53,13 +53,13 @@ file("domain/optional-contract.ts", `export interface OptionalStatusSettings { s
 file("domain/mode-props.ts", `export interface ModeProps { mode: "ready" | "dark" }`);
 file("domain/matching-props.ts", `export interface MatchingProps { mode: "ready" | "pending" }`);
 
-const wrongScreen = file(
+const validOpenScreen = file(
   "features/social/actions.dom.test.ts",
   `import { screen as ui } from "@testing-library/react";
 import { ButtonVariant as Style } from "../../shared/button";
 ui.getByRole(Style.Link); ui.queryByRole(Style.Link); ui.findAllByRole(Style.Ghost);`,
 );
-const wrongWithin = file(
+const validOpenWithin = file(
   "features/social/within.dom.test.ts",
   `import { within as queryWithin } from "@testing-library/dom";
 import { ButtonVariant } from "../../shared/button";
@@ -67,7 +67,7 @@ declare const element: HTMLElement;
 queryWithin(element).getAllByRole(ButtonVariant.Link);
 queryWithin(element).queryAllByRole(ButtonVariant.Primary);`,
 );
-const wrongDirect = file(
+const validOpenDirect = file(
   "features/social/direct.dom.test.ts",
   `import { getByRole, findByRole } from "@testing-library/dom";
 import { ButtonVariant } from "../../shared/button";
@@ -75,24 +75,24 @@ declare const element: HTMLElement;
 getByRole(element, ButtonVariant.Link);
 findByRole(element, ButtonVariant.Link);`,
 );
-const wrongJSX = file(
+const validOpenJSX = file(
   "features/home/button.tsx",
   `import { ButtonVariant } from "../../shared/button";
 export const el = <div role={ButtonVariant.Link} />;`,
 );
-const wrongDOM = file(
+const validOpenDOM = file(
   "features/home/dom.ts",
   `import { ButtonVariant } from "../../shared/button";
 declare const element: HTMLElement;
 element.setAttribute("role", ButtonVariant.Link);`,
 );
-const wrongRoleLikeVisual = file(
+const validOpenVisualRole = file(
   "features/social/role-like.dom.test.ts",
   `import { screen } from "@testing-library/dom";
 import { StyleWithRoleValues } from "../../shared/visual-roles";
 screen.getByRole(StyleWithRoleValues.Link);`,
 );
-const wrongRoleLikeJSX = file(
+const validOpenVisualJSX = file(
   "features/social/role-like.tsx",
   `import { StyleWithRoleValues } from "../../shared/visual-roles";
 export const el = <div role={StyleWithRoleValues.Button} />;`,
@@ -102,7 +102,7 @@ file(
   `import { ButtonVariant } from "./button";
 export const aliasedStyleRole = ButtonVariant.Link;`,
 );
-const wrongLocalAlias = file(
+const validOpenLocalAlias = file(
   "features/social/alias.dom.test.ts",
   `import { screen } from "@testing-library/dom";
 import { aliasedStyleRole } from "../../shared/role-alias";
@@ -271,12 +271,20 @@ const tester = new CwdAwareRuleTester({
 });
 
 const error = {
-  message: /(?:Not all members of enum .* fit the destination's closed type|Enum .* defines visual variants)/u,
+  message: /Not all members of enum .* fit the destination's closed type/u,
 };
 
 void describe("A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.", () => {
   tester.run("prefer-enum: semantic domain compatibility", preferEnumRule, {
     valid: [
+      validOpenScreen,
+      validOpenWithin,
+      validOpenDirect,
+      validOpenJSX,
+      validOpenDOM,
+      validOpenVisualRole,
+      validOpenVisualJSX,
+      validOpenLocalAlias,
       validAriaRole,
       validBroadString,
       validUnrelatedMethod,
@@ -293,14 +301,6 @@ void describe("A parameter, variable, or property with a proven closed set of tw
       validLocalCvaLookalike,
     ],
     invalid: [
-      { ...wrongScreen, errors: [error, error, error] },
-      { ...wrongWithin, errors: [error, error] },
-      { ...wrongDirect, errors: [error, error] },
-      { ...wrongJSX, errors: [error] },
-      { ...wrongDOM, errors: [error] },
-      { ...wrongRoleLikeVisual, errors: [error] },
-      { ...wrongRoleLikeJSX, errors: [error] },
-      { ...wrongLocalAlias, errors: [error] },
       { ...wrongTypedCall, errors: [error] },
       { ...wrongTypedAlias, errors: [error] },
       { ...wrongTypedVariable, errors: [error] },

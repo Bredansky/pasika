@@ -4,7 +4,6 @@
  */
 import path from "node:path";
 import ts from "typescript";
-import { comparisonDomain, intrinsicAttributeDomain, mimePrefix, propertyDomain } from "./constant-domain-fallbacks";
 import { createTypedDomainResolver } from "./typed-constant-domains";
 
 interface DomainEvidence {
@@ -93,7 +92,7 @@ function build(program: ts.Program, root: string): ConstantDomains {
   const inferDomain = createTypedDomainResolver(checker, root);
   const evidence = new Map<DomainEvidence["declaration"], DomainEvidence>();
   const inline = new Map<ts.Expression, Set<string>>();
-  function record(node: ts.Expression, fallback: string | undefined): void {
+  function record(node: ts.Expression, operatorDomain?: string): void {
     const declaration =
       resolvedDeclaration(checker, node) ??
       (ts.isVariableDeclaration(node.parent) && node.parent.initializer === node
@@ -104,7 +103,7 @@ function build(program: ts.Program, root: string): ConstantDomains {
     if (declaration && !inSource(root, declaration.getSourceFile().fileName)) {
       return;
     }
-    const domain = inferDomain(node) ?? fallback;
+    const domain = inferDomain(node) ?? operatorDomain;
     if (!domain) return;
     if (!declaration) {
       // Enum definitions and literal type syntax are not independent runtime uses.
@@ -121,26 +120,16 @@ function build(program: ts.Program, root: string): ConstantDomains {
   }
   function visit(node: ts.Node): void {
     if (
-      ts.isJsxAttribute(node) &&
-      node.initializer &&
-      ts.isJsxExpression(node.initializer) &&
-      node.initializer.expression
-    ) {
-      record(node.initializer.expression, intrinsicAttributeDomain(node));
-    }
-    if (ts.isPropertyAssignment(node)) record(node.initializer, propertyDomain(program, checker, node));
-    if (
       ts.isBinaryExpression(node) &&
       (node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
         node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
         node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken ||
         node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken)
     ) {
-      record(node.left, comparisonDomain(program, checker, node.right));
-      record(node.right, comparisonDomain(program, checker, node.left));
-    }
-    if (ts.isCallExpression(node) && node.arguments[0] && mimePrefix(program, checker, node)) {
-      record(node.arguments[0], "media:mime");
+      // The typeof operator itself defines a finite JavaScript value vocabulary.
+      // Unlike API/property-name guesses, this is a language-level contract.
+      record(node.left, ts.isTypeOfExpression(node.right) ? "syntax:typeof" : undefined);
+      record(node.right, ts.isTypeOfExpression(node.left) ? "syntax:typeof" : undefined);
     }
     // Direct references in declared call, property, JSX and variable contracts.
     if (

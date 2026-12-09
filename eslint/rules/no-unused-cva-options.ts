@@ -14,7 +14,7 @@ import ts from "typescript";
 import { componentParameterDefaults, consumedOptions } from "../project/cva-consumers";
 import { cvaOptions, owningComponent } from "../project/cva-options";
 import { getProjectIndex, symbolKey } from "../project/index";
-import { isProductionSource } from "../project/semantic-literals";
+import { isProductionSource } from "../project/source-kind";
 import { sourceRootOf } from "./project-root";
 
 const DOC = "See docs/next-tailwind-guide/rules/component-variant-rule.md";
