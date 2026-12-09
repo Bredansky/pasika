@@ -154,46 +154,6 @@ updateDelivery(DeliveryStatus.Pending);
 
 Why: the same enum is reused wherever its complete definition is needed; distinct enums may still share individual member values.
 
-## Incorrect — Duplicate Route Value Sets
-
-```ts
-enum ShowcaseGroupSlug {
-  Home = "home",
-  Stream = "stream-page",
-  Merch = "merch-page",
-  Mod = "mod-page",
-}
-
-enum RouteSlug {
-  Home = "home",
-  StreamPage = "stream-page",
-  MerchPage = "merch-page",
-  ModPage = "mod-page",
-}
-```
-
-Why: both enums encode the same complete set of route slugs. The rule compares statically resolved values regardless of identifiers, string descriptiveness, or set size; duplicate values within an enum retain their multiplicity, and partial overlaps remain independent.
-
-## Correct — Reuse the Complete Enum Value Set
-
-```ts
-enum ShowcaseGroupSlug {
-  Home = "home",
-  Stream = "stream-page",
-  Merch = "merch-page",
-  Mod = "mod-page",
-}
-
-const routeItems = [
-  { slug: ShowcaseGroupSlug.Home },
-  { slug: ShowcaseGroupSlug.Stream },
-  { slug: ShowcaseGroupSlug.Merch },
-  { slug: ShowcaseGroupSlug.Mod },
-];
-```
-
-Why: each consumer references the same enum while preserving its own display labels and route ordering.
-
 ## Incorrect — Separate Constants for a Closed External Status Contract
 
 ```ts
