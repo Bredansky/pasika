@@ -50,7 +50,6 @@ import { localesLocationRule } from "./rules/locales-location";
 import { namedExportsRule } from "./rules/named-exports";
 import { noArbitraryTailwindRule } from "./rules/no-arbitrary-tailwind";
 import { noAsConstRule } from "./rules/no-as-const";
-import { noCatchAllConstantsRule } from "./rules/no-catch-all-constants";
 import { noCommentsRule } from "./rules/no-comments";
 import { noDuplicateJsxClassesRule } from "./rules/no-duplicate-jsx-classes";
 import { noEslintDisableRule } from "./rules/no-eslint-disable";
@@ -120,7 +119,6 @@ const pasikaNextjsAppRules = {
   "no-util-barrel": noUtilBarrelRule,
   "no-external-barrel-reexports": noExternalBarrelReexportsRule,
   "no-as-const": noAsConstRule,
-  "no-catch-all-constants": noCatchAllConstantsRule,
   "no-comments": noCommentsRule,
   "no-redundant-alias": noRedundantAliasRule,
   "no-inline-awaited-member-access": noInlineAwaitedMemberAccessRule,

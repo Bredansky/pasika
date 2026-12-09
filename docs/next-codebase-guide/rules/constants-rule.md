@@ -16,9 +16,6 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
 - A support constant used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `constants/`; one used by multiple features belongs in `src/constants/`.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
-- Constants from the same proven semantic domain, at the same ownership level, MUST be grouped in one module.
-- Constants from different proven semantic domains MUST NOT be split into separate modules solely because their domains differ.
-- When a domain-specific constants module already exists at an ownership level, constants belonging to that proven domain MUST be grouped in that module.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
 ## Incorrect — Inline Runtime Values
@@ -477,70 +474,6 @@ import { maxRetries } from "../constants";
 ```
 
 Why: the constants are available through the feature's `constants/index.ts`.
-
-## Incorrect — Splitting Ungrouped Constants Just Because Their Domains Differ
-
-```ts
-// src/features/editor/constants/alert-role.ts
-export const alertRole = "alert";
-
-// src/features/editor/constants/email-input-type.ts
-export const emailInputType = "email";
-```
-
-Why: separate ARIA and HTML contracts alone do not justify introducing separate modules before either domain has an established grouping.
-
-## Correct — Keep Different Contracts Together Before Grouping Is Established
-
-```ts
-// src/features/editor/constants/ui-values.ts
-export const alertRole = "alert";
-export const emailInputType = "email";
-```
-
-Why: the two independent values can coexist without forcing one-file-per-domain organization.
-
-## Incorrect — Leaving a Constant Outside an Established Domain Module
-
-```ts
-// src/features/editor/constants/aria-roles.ts
-export const dialogRole = "dialog";
-
-// src/features/editor/constants/ui-values.ts
-export const alertRole = "alert";
-export const emailInputType = "email";
-```
-
-```tsx
-// src/features/editor/alert.tsx
-import { alertRole, dialogRole, emailInputType } from "./constants";
-export const alert = (
-  <div role={dialogRole}>
-    <div role={alertRole}>
-      <input type={emailInputType} />
-    </div>
-  </div>
-);
-```
-
-Why: `aria-roles.ts` already owns the proven ARIA domain, so keeping `alertRole` in the mixed module fragments that established grouping.
-
-## Correct — Consolidate the Existing Domain Without Splitting Other Values
-
-```ts
-// src/features/editor/constants/aria-roles.ts
-export const dialogRole = "dialog";
-export const alertRole = "alert";
-
-// src/features/editor/constants/ui-values.ts
-export const emailInputType = "email";
-
-// src/features/editor/constants/index.ts
-export * from "./aria-roles";
-export * from "./ui-values";
-```
-
-Why: ARIA values share their established module, while the unrelated input type stays where it already belongs.
 
 ## Incorrect — Feature and Composition Constant Kept in a Feature
 
