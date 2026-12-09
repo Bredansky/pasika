@@ -295,16 +295,17 @@ function build(files: readonly string[], root: string): Map<string, Finding[]> {
     }
   }
 
-  // Identical complete member-name/value sets constitute duplicate enums,
-  // even when the declarations have different names or consumers.
-  const byShape = new Map<string, EnumDefinition[]>();
+  // Compare complete enums solely by their resolved values. Sorting ignores
+  // declaration order; retaining repeated values preserves alias multiplicity.
+  // Neither enum names nor member names influence canonical selection or matching.
+  const byValues = new Map<string, EnumDefinition[]>();
   for (const item of enums) {
-    const shape = JSON.stringify([...item.members].sort((a, b) => a.name.localeCompare(b.name)));
-    const peers = byShape.get(shape) ?? [];
+    const shape = JSON.stringify(item.members.map((member) => member.value).sort());
+    const peers = byValues.get(shape) ?? [];
     peers.push(item);
-    byShape.set(shape, peers);
+    byValues.set(shape, peers);
   }
-  for (const peers of byShape.values()) {
+  for (const peers of byValues.values()) {
     if (peers.length < 2) continue;
     peers.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
     const canonical = peers[0];
@@ -313,7 +314,7 @@ function build(files: readonly string[], root: string): Map<string, Finding[]> {
       const relative = path.relative(root, canonical.file).replaceAll(path.sep, "/");
       add(findings, {
         ...duplicate,
-        message: `Enum ${duplicate.name} is identical to ${canonical.name} in ${relative}. Reuse the existing enum. ${DOC}`,
+        message: `Enum ${duplicate.name} has the same complete value set as ${canonical.name} in ${relative}. Reuse the existing enum. ${DOC}`,
       });
     }
   }
