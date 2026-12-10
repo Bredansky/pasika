@@ -1118,8 +1118,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
-      "text": "Application source MUST NOT use the broad TypeScript `object` type, including nested generic positions such as `Record<string, object>`; declare the required fields with an explicit interface or a specific type instead. Object literals, `typeof value === \"object\"` runtime checks, and schema constructors such as `z.object(...)` are unaffected.",
-      "hash": "6448e00775",
+      "text": "Application source MUST NOT use the broad TypeScript `object` type; use an explicit interface or a more specific type instead.",
+      "hash": "238c8473fe",
       "note": "Enforced automatically by ESLint core no-restricted-syntax (TSObjectKeyword selector) in pasikaNextjsApp; regression tested in eslint/index.test.ts."
     },
     {

@@ -3,7 +3,7 @@
 Types and schemas are easy to bury in component files or scatter across the project. This rule keeps them close to one component and gives independently used ones a consistent location.
 
 - Application source MUST NOT use `as const` assertions; use an explicit type, `satisfies`, a named constant, or a TypeScript enum instead.
-- Application source MUST NOT use the broad TypeScript `object` type, including nested generic positions such as `Record<string, object>`; declare the required fields with an explicit interface or a specific type instead. Object literals, `typeof value === "object"` runtime checks, and schema constructors such as `z.object(...)` are unaffected.
+- Application source MUST NOT use the broad TypeScript `object` type; use an explicit interface or a more specific type instead.
 - A type alias MUST NOT derive a union from an object's values through `(typeof value)[keyof typeof value]`; use an existing enum type or `typeof` a single named constant instead.
 - A type or schema declared in a component MUST stay in that component file until another file imports it without the component where it is defined.
 - A type or schema declared outside a component MUST stay in its file until another file needs it without using the code in that file.
