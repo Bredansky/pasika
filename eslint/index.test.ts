@@ -48,6 +48,32 @@ function singleUseInlineSeverity(config: unknown): unknown {
 }
 
 void describe("pasika presets", () => {
+  it(
+    "rejects broad object types without rejecting object values or concrete interfaces",
+    async () => {
+      const eslint = new ESLint({
+        overrideConfigFile: true,
+        overrideConfig: [
+          ...pasikaNextjsApp,
+          { files: ["src/**/*.ts"], languageOptions: { parserOptions: { projectService: false } } },
+        ],
+      });
+      const rejected = await eslint.lintText(
+        "type Config = Record<string, object>; function inspect(value: object): object { return value; }",
+        { filePath: "src/config/sample/index.ts" },
+      );
+      const violations = rejected[0]?.messages.filter((message) => message.ruleId === "no-restricted-syntax") ?? [];
+      assert.equal(violations.length, 3, JSON.stringify(rejected[0]?.messages));
+
+      const accepted = await eslint.lintText(
+        "interface Account { username: string } const accounts: Record<string, Account> = {}; const isObject = typeof accounts === 'object';",
+        { filePath: "src/config/sample/index.ts" },
+      );
+      assert.equal(accepted[0]?.messages.filter((message) => message.ruleId === "no-restricted-syntax").length, 0);
+    },
+    presetAutoFixTestTimeoutMs,
+  );
+
   it("pasikaNextjsApp contains every pasikaApp block (pasikaApp is a subset)", () => {
     assert.ok(pasikaNextjsApp.length > pasikaApp.length);
     for (const repoBlock of pasikaApp) {

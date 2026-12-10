@@ -292,6 +292,14 @@ const pasikaNextjsAppConfig: Linter.Config = {
   rules: {
     ...Object.fromEntries(pasikaNextjsAppRuleIds.map((id) => [id, "error"])),
     "one-var": ["error", "never"],
+    "no-restricted-syntax": [
+      "error",
+      {
+        selector: "TSObjectKeyword",
+        message:
+          "Do not use the broad TypeScript object type; define an explicit interface or a specific value contract. See docs/next-codebase-guide/rules/types-and-schemas-rule.md",
+      },
+    ],
   },
 };
 
