@@ -32,7 +32,7 @@ function parentComponentName(dirPath: string, folderName: string): string | unde
   const componentFile = path.join(dirPath, `${folderName}.tsx`);
   if (!fs.existsSync(componentFile)) return undefined;
   try {
-    const exports = parseModule(componentFile).exports;
+    const exports = parseModule(componentFile, fs.readFileSync(componentFile, "utf8")).exports;
     const classifiedComponent = exports.find((moduleExport) => moduleExport.kind === "component")?.name;
     if (classifiedComponent) return classifiedComponent;
 

@@ -3,7 +3,6 @@
  * re-export barrels, and local const/cn chains. Reuse the JSX class-reuse
  * project's index rather than treating exported styling strings as components.
  */
-import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { resolveSpecifier, type ProjectIndex } from "./index";
 
@@ -56,14 +55,10 @@ function moduleInfo(
   cache: Map<string, ModuleInfo | undefined>,
 ): ModuleInfo | undefined {
   if (cache.has(file)) return cache.get(file);
+  const code = index.sources.get(file);
+  if (code === undefined) return undefined;
   try {
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, "utf8"),
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TSX,
-    );
+    const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const result: ModuleInfo = {
       source,
       values: new Map(),
@@ -112,7 +107,7 @@ function moduleInfo(
           result.exports.set(statement.name.text, statement.name.text);
         }
       } else if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
-        const target = resolveSpecifier(file, statement.moduleSpecifier.text, index.sourceRoot);
+        const target = resolveSpecifier(file, statement.moduleSpecifier.text, index);
         const named = statement.importClause?.namedBindings;
         if (!target || !named || !ts.isNamedImports(named)) continue;
         for (const element of named.elements) {
@@ -124,7 +119,7 @@ function moduleInfo(
       } else if (ts.isExportDeclaration(statement)) {
         const target =
           statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
-            ? resolveSpecifier(file, statement.moduleSpecifier.text, index.sourceRoot)
+            ? resolveSpecifier(file, statement.moduleSpecifier.text, index)
             : undefined;
         if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
           for (const element of statement.exportClause.elements) {

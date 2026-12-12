@@ -5,7 +5,7 @@ import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import ts from "typescript";
 import { afterAll, expect, it, vi } from "vitest";
-import { clearProjectIndex } from "../project/index";
+import { clearProjectIndex } from "../project/load-project";
 import { describe, ruleTester } from "../rule-tester";
 import { repeatedNumericValueRule } from "./repeated-numeric-value";
 

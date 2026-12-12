@@ -10,7 +10,8 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import { segmentsOf } from "../project/ccf";
-import { getProjectIndex, symbolKey } from "../project/index";
+import { symbolKey } from "../project/index";
+import { getProjectIndex } from "../project/load-project";
 import { sourceRootOf } from "./project-root";
 
 export const enumPlacementRule: Rule.RuleModule = {

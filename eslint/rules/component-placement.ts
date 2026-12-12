@@ -8,9 +8,7 @@
  * @see docs/next-codebase-guide/rules/component-placement-rule.md
  */
 
-import fs from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import {
   componentConsumers,
   describeConsumers,
@@ -22,9 +20,8 @@ import {
   segmentsOf,
 } from "../project/ccf";
 import { combinedFeatureFolders, isCompositionRoot } from "../project/composition-features";
-import { getProjectIndex } from "../project/index";
-import { resolveSpecifier } from "../project/index";
-import { sourceRootOf } from "./project-root";
+import { resolveSpecifier, type ProjectIndex } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const REASON_TEXT: Record<string, string> = {
   ccf: "that is the closest folder its consumers share",
@@ -42,7 +39,12 @@ const sameFolder = (left: string[], right: string[]): boolean =>
  * name. Child components do not get this exception; reuse outside the owner
  * folder moves them to their own CCF.
  */
-function isNestedInside(expectedFolder: string[], currentFolder: string[], componentFile: string): boolean {
+function isNestedInside(
+  expectedFolder: string[],
+  currentFolder: string[],
+  componentFile: string,
+  index: ProjectIndex,
+): boolean {
   if (currentFolder.length !== expectedFolder.length + 1) return false;
   if (!sameFolder(currentFolder.slice(0, -1), expectedFolder)) return false;
   const folderName = currentFolder[currentFolder.length - 1];
@@ -54,10 +56,10 @@ function isNestedInside(expectedFolder: string[], currentFolder: string[], compo
   const componentName = path.basename(componentFile, path.extname(componentFile));
   if (componentName !== folderName) return false;
 
-  return fs.existsSync(path.join(path.dirname(componentFile), `${folderName}.tsx`));
+  return index.files.has(path.join(path.dirname(componentFile), `${folderName}.tsx`));
 }
 
-export const componentPlacementRule: Rule.RuleModule = {
+export const componentPlacement: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -65,13 +67,12 @@ export const componentPlacementRule: Rule.RuleModule = {
       description: "Enforce that a component lives in the folder its consumers imply.",
     },
   },
-  create(context) {
+  create(context, index) {
     const filename = context.filename;
     if (!filename.endsWith(".tsx") && !filename.endsWith(".jsx")) return {};
 
-    const sourceRoot = sourceRootOf(context);
-    const index = getProjectIndex(sourceRoot);
     if (!index) return {};
+    const sourceRoot = index.sourceRoot;
 
     const componentFile = path.resolve(filename);
     const segments = segmentsOf(componentFile, sourceRoot);
@@ -103,7 +104,7 @@ export const componentPlacementRule: Rule.RuleModule = {
       exposedComposition || reusedComposition ? combinedFeatureFolders(componentFile, index) : [];
     const ownFeature = segments[0] === "features" ? segments[1] : undefined;
     const importsForeignFeature = module.imports.some((moduleImport) => {
-      const resolved = resolveSpecifier(componentFile, moduleImport.specifier, sourceRoot);
+      const resolved = resolveSpecifier(componentFile, moduleImport.specifier, index);
       const importedSegments = resolved ? segmentsOf(resolved, sourceRoot) : [];
       return importedSegments[0] === "features" && importedSegments[1] !== ownFeature;
     });
@@ -152,7 +153,7 @@ export const componentPlacementRule: Rule.RuleModule = {
         }
 
         if (sameFolder(currentFolder, placement.expectedFolder)) return;
-        if (isNestedInside(placement.expectedFolder, currentFolder, componentFile)) return;
+        if (isNestedInside(placement.expectedFolder, currentFolder, componentFile, index)) return;
 
         const explanation = REASON_TEXT[placement.reason] ?? "that is where its consumers place it";
 
@@ -168,3 +169,5 @@ export const componentPlacementRule: Rule.RuleModule = {
     };
   },
 };
+
+export const componentPlacementRule = projectRule(componentPlacement);

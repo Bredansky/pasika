@@ -1,19 +1,14 @@
-import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseModule, type ParsedModule } from "./parse-module";
 
 const MODULE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 const INDEX_BASENAMES = ["index.ts", "index.tsx", "index.mts", "index.cts", "index.js", "index.jsx"];
 
-/**
- * How long a built index is trusted before its inputs are re-checked. A long
- * lived ESLint server keeps this module in memory across edits, so the index has
- * to notice a changed tree without re-reading it on every single file.
- */
-const REVALIDATE_AFTER_MS = 2000;
-
 export interface ProjectIndex {
   sourceRoot: string;
+  sources: ReadonlyMap<string, string>;
+  files: ReadonlySet<string>;
+  directories: ReadonlySet<string>;
   /** Absolute file path to its parsed module. */
   modules: Map<string, ParsedModule>;
   /** Absolute file path to the files that import it. */
@@ -27,84 +22,69 @@ export const symbolKey = (file: string, name: string): string => `${file}\u0000$
 /** Tests observe a symbol but do not establish its production ownership. */
 export const isTestConsumer = (file: string): boolean => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path.basename(file));
 
-function listSourceFiles(dir: string): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return [];
-  }
+export const isModulePath = (file: string): boolean => MODULE_EXTENSIONS.includes(path.extname(file));
 
-  return entries.flatMap((entry) => {
-    if (entry.startsWith(".") || entry === "node_modules") return [];
-    const entryPath = path.join(dir, entry);
-    let stats;
-    try {
-      stats = statSync(entryPath);
-    } catch {
-      return [];
-    }
-    if (stats.isDirectory()) return listSourceFiles(entryPath);
-    return MODULE_EXTENSIONS.includes(path.extname(entry)) ? [entryPath] : [];
-  });
-}
-
-/** Cheap fingerprint of the tree, so an unchanged tree is never re-parsed. */
-function fingerprint(files: string[]): string {
-  let total = 0;
-  for (const file of files) {
-    try {
-      total += statSync(file).mtimeMs;
-    } catch {
-      /* A file removed between listing and stat just drops out of the fingerprint. */
-    }
-  }
-  return `${String(files.length)}:${String(total)}`;
-}
-
-/** Resolves an import specifier to a file inside the source tree, if it points at one. */
-export function resolveSpecifier(fromFile: string, specifier: string, sourceRoot: string): string | undefined {
+/** Ordered local candidates, independent of file existence. */
+export function specifierCandidates(fromFile: string, specifier: string, sourceRoot: string): string[] {
   let base: string;
   if (specifier.startsWith("@/")) {
     base = path.resolve(sourceRoot, specifier.slice(2));
   } else if (specifier.startsWith(".")) {
     base = path.resolve(path.dirname(fromFile), specifier);
   } else {
-    return undefined;
+    return [];
   }
 
-  const candidates = [
+  return [
     base,
     ...MODULE_EXTENSIONS.map((extension) => `${base}${extension}`),
     ...INDEX_BASENAMES.map((name) => path.join(base, name)),
   ];
-
-  for (const candidate of candidates) {
-    try {
-      if (statSync(candidate).isFile()) return candidate;
-    } catch {
-      /* Try the next candidate. */
-    }
-  }
-  return undefined;
 }
 
-function build(sourceRoot: string, files: string[]): ProjectIndex {
+/** Resolve against the captured inventory, never against the live filesystem. */
+export function resolveSpecifier(
+  fromFile: string,
+  specifier: string,
+  index: Pick<ProjectIndex, "sourceRoot" | "files">,
+): string | undefined {
+  return specifierCandidates(fromFile, specifier, index.sourceRoot).find((candidate) => index.files.has(candidate));
+}
+
+/** Build the complete module graph from captured source text. */
+export function buildProjectIndex(
+  sourceRoot: string,
+  input: ReadonlyMap<string, string>,
+  inventory: ReadonlySet<string> = new Set(input.keys()),
+  directoryInventory: ReadonlySet<string> = new Set(),
+): ProjectIndex {
+  const sources = new Map([...input].sort(([left], [right]) => left.localeCompare(right)));
+  const files = new Set([...inventory, ...sources.keys()]);
+  const directories = new Set([sourceRoot, ...directoryInventory]);
+  for (const file of files) {
+    let directory = path.dirname(file);
+    while (directory.startsWith(sourceRoot + path.sep) && !directories.has(directory)) {
+      directories.add(directory);
+      directory = path.dirname(directory);
+    }
+  }
   const modules = new Map<string, ParsedModule>();
   const consumers = new Map<string, Set<string>>();
   const symbolConsumers = new Map<string, Set<string>>();
+  const index = { sourceRoot, sources, files, directories, modules, consumers, symbolConsumers };
 
-  for (const file of files) {
+  for (const [file, text] of sources) {
+    if (!isModulePath(file)) continue;
     try {
-      modules.set(file, parseModule(file));
+      modules.set(file, parseModule(file, text));
     } catch {
-      /* A file that cannot be read or parsed contributes nothing to the graph. */
+      // A module that cannot be parsed contributes nothing to the graph.
     }
   }
 
   for (const [file, module] of modules) {
     for (const moduleImport of module.imports) {
-      const target = resolveSpecifier(file, moduleImport.specifier, sourceRoot);
+      const target = resolveSpecifier(file, moduleImport.specifier, index);
       if (!target || !modules.has(target)) continue;
 
       const fileConsumers = consumers.get(target) ?? new Set<string>();
@@ -129,7 +109,7 @@ function build(sourceRoot: string, files: string[]): ProjectIndex {
     changed = false;
     for (const [file, module] of modules) {
       for (const reexport of module.reexports) {
-        const target = resolveSpecifier(file, reexport.specifier, sourceRoot);
+        const target = resolveSpecifier(file, reexport.specifier, index);
         if (!target || !modules.has(target)) continue;
 
         const names =
@@ -150,42 +130,5 @@ function build(sourceRoot: string, files: string[]): ProjectIndex {
     }
   }
 
-  return { sourceRoot, modules, consumers, symbolConsumers };
-}
-
-let cache: { index: ProjectIndex; checkedAt: number; fingerprint: string } | undefined;
-
-/**
- * The project index for a source tree, rebuilt only when the tree changed.
- * Returns undefined when the tree does not exist, which is how a repository
- * without a `src/` folder opts out of every cross-file rule.
- */
-export function getProjectIndex(sourceRoot: string): ProjectIndex | undefined {
-  const now = Date.now();
-  if (cache?.index.sourceRoot === sourceRoot && now - cache.checkedAt < REVALIDATE_AFTER_MS) {
-    return cache.index;
-  }
-
-  try {
-    if (!statSync(sourceRoot).isDirectory()) return undefined;
-  } catch {
-    return undefined;
-  }
-
-  const files = listSourceFiles(sourceRoot).sort((left, right) => left.localeCompare(right));
-  const currentFingerprint = fingerprint(files);
-
-  if (cache?.index.sourceRoot === sourceRoot && cache.fingerprint === currentFingerprint) {
-    cache.checkedAt = now;
-    return cache.index;
-  }
-
-  const index = build(sourceRoot, files);
-  cache = { index, checkedAt: now, fingerprint: currentFingerprint };
   return index;
-}
-
-/** Drops the memoized index. Used by tests that write a fresh tree per case. */
-export function clearProjectIndex(): void {
-  cache = undefined;
 }

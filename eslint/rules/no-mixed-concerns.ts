@@ -11,7 +11,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
-import { getProjectIndex, resolveSpecifier, symbolKey, type ProjectIndex } from "../project/index";
+import { symbolKey, type ProjectIndex } from "../project/index";
+import { getProjectIndex, resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
 import type { ExportKind } from "../project/parse-module";
 import { parseComponentInfo } from "./component-conventions";
 import { sourceRootOf } from "./project-root";

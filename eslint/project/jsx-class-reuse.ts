@@ -3,10 +3,9 @@
  * Only native elements of the same tag with identical sets of at least
  * five classes qualify, regardless of class order or children.
  */
-import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { sharedClassReuses, type SharedClassReuse } from "./shared-class-compositions";
-import { getProjectIndex, type ProjectIndex } from "./index";
+import { type ProjectIndex } from "./index";
 
 const MIN_SHARED_CLASSES = 5;
 
@@ -56,8 +55,8 @@ function staticClassText(expression: ts.Expression): string | undefined {
   return chunks.join(" ");
 }
 
-function occurrencesInFile(file: string): JsxClassOccurrence[] {
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+function occurrencesInFile(file: string, code: string): JsxClassOccurrence[] {
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const result: JsxClassOccurrence[] = [];
 
   const visit = (node: ts.Node): void => {
@@ -102,8 +101,10 @@ function reuseIndex(index: ProjectIndex): JsxReuseAnalysis {
   const byTagAndClasses = new Map<string, JsxClassOccurrence[]>();
   for (const file of [...index.modules.keys()].sort()) {
     if (!/\.(?:tsx|jsx)$/.test(file) || /\.(?:test|spec)\.(?:tsx|jsx)$/.test(file)) continue;
+    const code = index.sources.get(file);
+    if (code === undefined) continue;
     try {
-      for (const occurrence of occurrencesInFile(file)) {
+      for (const occurrence of occurrencesInFile(file, code)) {
         const key = JSON.stringify([occurrence.tag, occurrence.classes]);
         const members = byTagAndClasses.get(key) ?? [];
         members.push(occurrence);
@@ -133,20 +134,10 @@ function reuseIndex(index: ProjectIndex): JsxReuseAnalysis {
 }
 
 /** Uses Pasika's file-index lifetime, so unchanged projects are only scanned once. */
-export function getJsxReuseAnalysis(sourceRoot: string): JsxReuseAnalysis {
-  const index = getProjectIndex(sourceRoot);
-  if (!index) return { matches: new Map(), groups: [], shared: new Map() };
+export function analyzeJsxReuse(index: ProjectIndex): JsxReuseAnalysis {
   const existing = cache.get(index);
   if (existing) return existing;
   const result = reuseIndex(index);
   cache.set(index, result);
   return result;
-}
-
-export function getJsxClassReuses(sourceRoot: string): Map<string, JsxClassReuse[]> {
-  return getJsxReuseAnalysis(sourceRoot).matches;
-}
-
-export function getSharedClassReuses(sourceRoot: string): Map<string, SharedClassReuse[]> {
-  return getJsxReuseAnalysis(sourceRoot).shared;
 }

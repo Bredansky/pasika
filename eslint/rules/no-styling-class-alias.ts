@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
-import { resolveSpecifier } from "../project/index";
+import { resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
 import { typedParserServices } from "./contract-ownership";
 import { sourceRootOf } from "./project-root";
 import { reactCreateElementClassValues } from "./react-create-element";

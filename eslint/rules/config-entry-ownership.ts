@@ -10,7 +10,7 @@ import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
 import { segmentsOf } from "../project/ccf";
-import { getProjectIndex, resolveSpecifier } from "../project/index";
+import { getProjectIndex, resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
 import { sourceRootOf } from "./project-root";
 
 export const configEntryOwnershipRule: Rule.RuleModule = {

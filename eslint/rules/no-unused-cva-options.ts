@@ -13,7 +13,8 @@ import type { Rule } from "eslint";
 import ts from "typescript";
 import { componentParameterDefaults, consumedOptions } from "../project/cva-consumers";
 import { cvaOptions, owningComponent } from "../project/cva-options";
-import { getProjectIndex, symbolKey } from "../project/index";
+import { symbolKey } from "../project/index";
+import { getProjectIndex } from "../project/load-project";
 import { isProductionSource } from "../project/source-kind";
 import { sourceRootOf } from "./project-root";
 

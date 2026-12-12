@@ -10,8 +10,11 @@
  */
 import path from "node:path";
 import type { Rule } from "eslint";
-import { hasComponentOwner, hasExactEntry } from "../project/ccf";
-import { resolveSpecifier } from "../project/index";
+import {
+  hasFileComponentOwner as hasComponentOwner,
+  hasExactFileEntry as hasExactEntry,
+} from "../project/load-project";
+import { resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
 import { sourceRootOf } from "./project-root";
 
 const rootSupportFolders = new Set(["config", "constants", "hooks", "locales", "schemas", "types", "utils"]);

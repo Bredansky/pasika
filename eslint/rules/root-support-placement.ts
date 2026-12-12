@@ -8,11 +8,10 @@
  */
 
 import path from "node:path";
-import type { Rule } from "eslint";
 import { folderSegmentsOf } from "../project/ccf";
-import { getProjectIndex, isTestConsumer, symbolKey } from "../project/index";
+import { isTestConsumer, symbolKey } from "../project/index";
 import type { ExportKind } from "../project/parse-module";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 type SupportFolder = "utils" | "types" | "schemas" | "constants" | "hooks";
 
@@ -39,7 +38,7 @@ const LABEL_FOR_SUPPORT_FOLDER: Record<SupportFolder, string> = {
 
 const EXPORTS_DOC = "docs/next-codebase-guide/rules/exports-and-imports-rule.md";
 
-export const rootSupportPlacementRule: Rule.RuleModule = {
+export const rootSupportPlacement: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -47,8 +46,9 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
       description: "Reject unconsumed support exports and orphaned support modules in every application scope.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     // Test/spec modules are executable test entrypoints, not unconsumed
     // production support modules. Their liveness cannot be inferred from
@@ -62,9 +62,6 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
 
     const expectedKind = KIND_FOR_SUPPORT_FOLDER[supportFolder];
     const label = LABEL_FOR_SUPPORT_FOLDER[supportFolder];
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     const module = index.modules.get(file);
     if (!module) return {};
@@ -107,3 +104,5 @@ export const rootSupportPlacementRule: Rule.RuleModule = {
     };
   },
 };
+
+export const rootSupportPlacementRule = projectRule(rootSupportPlacement);

@@ -24,7 +24,7 @@ export const utilFileNameRule: Rule.RuleModule = {
 
     let module;
     try {
-      module = parseModule(filename);
+      module = parseModule(filename, context.sourceCode.text);
     } catch {
       return {};
     }

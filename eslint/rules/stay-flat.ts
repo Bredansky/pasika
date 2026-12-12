@@ -10,12 +10,10 @@
  */
 
 import path from "node:path";
-import type { Rule } from "eslint";
 import { segmentsOf } from "../project/ccf";
-import { getProjectIndex } from "../project/index";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const stayFlatRule: Rule.RuleModule = {
+export const stayFlat: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -23,15 +21,13 @@ export const stayFlatRule: Rule.RuleModule = {
       description: "Require a component with exclusive children to be nested in a folder with the same name.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     const segments = segmentsOf(file, sourceRoot);
     // A component file directly inside a feature folder: src/features/<feature>/<file>
     if (segments.length !== 3 || segments[0] !== "features") return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     const module = index.modules.get(file);
     if (!module?.exports.some((exp) => exp.kind === "component")) return {};
@@ -79,3 +75,5 @@ export const stayFlatRule: Rule.RuleModule = {
     };
   },
 };
+
+export const stayFlatRule = projectRule(stayFlat);

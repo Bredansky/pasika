@@ -10,7 +10,7 @@ import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import type { JsxAttributeNode, JsxIdentifier, JsxMemberExpression } from "../ast-types";
-import { getProjectIndex } from "../project/index";
+import { getProjectIndex } from "../project/load-project";
 import { sourceRootOf } from "./project-root";
 
 function classCount(str: string): number {

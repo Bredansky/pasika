@@ -2,9 +2,9 @@
  * Parse locale modules for the locale-placement rule. The public dictionary
  * contains named imported dictionaries, not inline strings or spreads.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import type { ProjectIndex } from "../project/index";
 
 export interface LocaleDefinition {
   namespace: string;
@@ -60,13 +60,19 @@ function expectedPath(localesRoot: string, namespace: string): string {
   return path.join(localesRoot, `${kebab}.ts`);
 }
 
-function validateDictionary(file: string, namespace: string, errors: string[]): Map<string, string> {
+function validateDictionary(
+  file: string,
+  namespace: string,
+  errors: string[],
+  project: ProjectIndex,
+): Map<string, string> {
   const values = new Map<string, string>();
-  if (!existsSync(file)) {
+  const code = project.sources.get(file);
+  if (code === undefined) {
     errors.push(`Missing locale dictionary for ${namespace}.`);
     return values;
   }
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const dictionary = exportedDictionary(source, namespace);
   if (!dictionary || source.statements.length !== 1) {
     errors.push(`Locale module ${file} must contain only an exported const ${namespace} string dictionary.`);
@@ -93,13 +99,13 @@ function validateDictionary(file: string, namespace: string, errors: string[]): 
   return values;
 }
 
-export function readLocaleDefinitions(indexFile: string): LocaleDefinitions {
+export function analyzeLocaleDefinitions(indexFile: string, project: ProjectIndex): LocaleDefinitions {
   const definitions = new Map<string, LocaleDefinition>();
   const errors: string[] = [];
   const root = path.dirname(indexFile);
   const source = ts.createSourceFile(
     indexFile,
-    readFileSync(indexFile, "utf8"),
+    project.sources.get(indexFile) ?? "",
     ts.ScriptTarget.Latest,
     true,
     ts.ScriptKind.TS,
@@ -167,7 +173,7 @@ export function readLocaleDefinitions(indexFile: string): LocaleDefinitions {
       errors.push(`Locale namespace ${name} must import its dictionary from ${path.relative(root, expected)}.`);
       continue;
     }
-    const values = validateDictionary(expected, name, errors);
+    const values = validateDictionary(expected, name, errors, project);
     definitions.set(name, { namespace: name, file: expected, keys: new Set(values.keys()), values });
   }
 
@@ -181,21 +187,19 @@ export function readLocaleDefinitions(indexFile: string): LocaleDefinitions {
     }
   }
 
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      errors.push(
-        `Locale dictionaries must live directly in src/locales/; nested folder ${entry.name} is not allowed.`,
-      );
-    } else if (
-      entry.isFile() &&
-      entry.name.endsWith(".ts") &&
-      entry.name !== "index.ts" &&
-      !entry.name.endsWith(".test.ts") &&
-      !entry.name.endsWith(".d.ts")
-    ) {
-      const name = camelCase(entry.name.slice(0, -3));
-      if (!definitions.has(name) && !imports.has(name)) {
-        errors.push(`Locale module ${entry.name} is not exposed in locales.`);
+  for (const directory of project.directories) {
+    if (path.dirname(directory) !== root) continue;
+    errors.push(
+      `Locale dictionaries must live directly in src/locales/; nested folder ${path.basename(directory)} is not allowed.`,
+    );
+  }
+  for (const file of project.files) {
+    if (path.dirname(file) !== root) continue;
+    const name = path.basename(file);
+    if (name.endsWith(".ts") && name !== "index.ts" && !name.endsWith(".test.ts") && !name.endsWith(".d.ts")) {
+      const namespace = camelCase(name.slice(0, -3));
+      if (!definitions.has(namespace) && !imports.has(namespace)) {
+        errors.push(`Locale module ${name} is not exposed in locales.`);
       }
     }
   }

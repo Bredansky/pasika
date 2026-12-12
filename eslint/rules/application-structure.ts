@@ -12,7 +12,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
-import { hasComponentOwner, hasExactEntry, segmentsOf, SUPPORT_FOLDERS } from "../project/ccf";
+import { segmentsOf, SUPPORT_FOLDERS } from "../project/ccf";
+import {
+  hasFileComponentOwner as hasComponentOwner,
+  hasExactFileEntry as hasExactEntry,
+} from "../project/load-project";
 import { parseModule, type ExportKind } from "../project/parse-module";
 import { parseComponentInfo } from "./component-conventions";
 import { sourceRootOf } from "./project-root";
@@ -65,7 +69,9 @@ function isRootSupportFolder(folder: string): boolean {
 
 function exportedKinds(filename: string): Set<ExportKind> {
   try {
-    return new Set(parseModule(filename).exports.map((moduleExport) => moduleExport.kind));
+    return new Set(
+      parseModule(filename, fs.readFileSync(filename, "utf8")).exports.map((moduleExport) => moduleExport.kind),
+    );
   } catch {
     return new Set();
   }

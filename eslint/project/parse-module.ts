@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import ts from "typescript";
 
 /** What an exported name is, as far as the placement rules need to care. */
@@ -100,8 +98,7 @@ function classifyValue(name: string, initializer: ts.Node | undefined, isTsx: bo
  * rules only need the shape of the import and export statements, and parsing a
  * file in isolation keeps this fast enough to run over a whole tree.
  */
-export function parseModule(file: string): ParsedModule {
-  const text = readFileSync(file, "utf8");
+export function parseModule(file: string, text: string): ParsedModule {
   const isTsx = file.endsWith(".tsx") || file.endsWith(".jsx");
   const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
@@ -394,7 +391,7 @@ export function parseModule(file: string): ParsedModule {
   }
 
   return {
-    file: path.resolve(file),
+    file,
     imports,
     reexports,
     exports,

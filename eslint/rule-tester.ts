@@ -9,6 +9,7 @@ import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter, RuleTester } from "eslint";
 import { describe, it } from "vitest";
+import { buildProjectIndex, type ProjectIndex } from "./project/index";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -51,6 +52,14 @@ export const ruleTester = new CwdAwareRuleTester({
 /** Absolute path inside the repository's notional `src/`, which the path-based rules resolve against. */
 export function srcFile(relativePath: string): string {
   return path.resolve("src", relativePath);
+}
+
+/** Construct the same analysis input as production without creating files. */
+export function projectFixture(sourceRoot: string, files: Readonly<Record<string, string>>): ProjectIndex {
+  return buildProjectIndex(
+    sourceRoot,
+    new Map(Object.entries(files).map(([name, code]) => [path.join(sourceRoot, name), code])),
+  );
 }
 
 export { describe };

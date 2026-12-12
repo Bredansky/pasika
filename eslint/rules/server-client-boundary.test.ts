@@ -1,20 +1,18 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { serverClientBoundaryRule } from "./server-client-boundary";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { serverClientBoundary } from "./server-client-boundary";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-server-client-boundary-")));
+const root = path.resolve("/__pasika_fixture__");
+const files: Record<string, string> = {};
 const file = (rel: string): string => path.join(root, "src", rel);
 
 function write(rel: string, code: string): void {
-  const filename = file(rel);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files[rel] = code;
 }
 
 function fixture(rel: string): { filename: string; code: string } {
-  return { filename: file(rel), code: readFileSync(file(rel), "utf8") };
+  return { filename: file(rel), code: files[rel] ?? "" };
 }
 
 write("utils/private.ts", 'import "server-only";\nexport const privateValue = 1;');
@@ -91,7 +89,8 @@ write(
   '"use client";\nimport { ordinary as one } from "@/utils/arbitrary.server";\nimport { ordinary as two } from "@/utils/server";\nexport const value = one + two;',
 );
 
-process.chdir(root);
+const index = projectFixture(path.join(root, "src"), files);
+const serverClientBoundaryRule = projectRule(serverClientBoundary, () => index);
 
 void describe("A Client Component MUST NOT depend on a server-only module, directly or through any runtime imports, re-exports, dynamic imports, or require() (Next.js environment poisoning guidance).", () => {
   ruleTester.run("server-client-boundary", serverClientBoundaryRule, {

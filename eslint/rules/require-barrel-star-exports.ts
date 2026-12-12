@@ -64,7 +64,7 @@ export const requireBarrelStarExportsRule: Rule.RuleModule = {
         let replacement: string | undefined;
 
         try {
-          const siblingExports = parseModule(siblingFile).exports;
+          const siblingExports = parseModule(siblingFile, fs.readFileSync(siblingFile, "utf8")).exports;
           if (siblingExports.length > 0) {
             const reExportedNames = new Set<string>();
             let hasRename = false;

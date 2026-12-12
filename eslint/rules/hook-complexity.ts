@@ -24,7 +24,8 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import ts from "typescript";
 import type { FunctionDeclarationNode } from "../ast-types";
-import { getProjectIndex, symbolKey } from "../project/index";
+import { symbolKey } from "../project/index";
+import { getProjectIndex } from "../project/load-project";
 import { parseComponentInfo, type ComponentInfo } from "./component-conventions";
 import { sourceRootOf } from "./project-root";
 

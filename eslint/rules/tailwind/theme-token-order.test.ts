@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
 import { describe, tailwindRuleTester } from "./rule-tester";
-import { themeTokenOrderRule } from "./theme-token-order";
+import { themeTokenOrder } from "./theme-token-order";
 
 function check(
   files: Record<string, string>,
@@ -10,35 +10,26 @@ function check(
   output?: string,
   stylesheet = "app/styles/globals.css",
 ): void {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-css-groups-")));
-  for (const [name, content] of Object.entries(files)) {
-    const filename = path.join(root, "src", name);
-    mkdirSync(path.dirname(filename), { recursive: true });
-    writeFileSync(filename, content);
-  }
-  const previous = process.cwd();
-  process.chdir(root);
-  try {
-    const filename = path.join(root, "src", stylesheet);
-    const code = files[stylesheet];
-    if (code === undefined) throw new Error("CSS fixture missing");
-    tailwindRuleTester.run("theme-token-order", themeTokenOrderRule, {
-      valid: errors.length === 0 ? [{ filename, code }] : [],
-      invalid:
-        errors.length > 0
-          ? [
-              {
-                filename,
-                code,
-                errors: errors.map((message) => ({ message })),
-                ...(output === undefined ? {} : { output }),
-              },
-            ]
-          : [],
-    });
-  } finally {
-    process.chdir(previous);
-  }
+  const sourceRoot = path.resolve("/__pasika_fixture__/src");
+  const index = projectFixture(sourceRoot, files);
+  const filename = path.join(sourceRoot, stylesheet);
+  const code = files[stylesheet];
+  if (code === undefined) throw new Error("CSS fixture missing");
+  const rule = projectRule(themeTokenOrder, () => index);
+  tailwindRuleTester.run("theme-token-order", rule, {
+    valid: errors.length === 0 ? [{ filename, code }] : [],
+    invalid:
+      errors.length > 0
+        ? [
+            {
+              filename,
+              code,
+              errors: errors.map((message) => ({ message })),
+              ...(output === undefined ? {} : { output }),
+            },
+          ]
+        : [],
+  });
 }
 
 function utility(group: string, name = "effect"): string {

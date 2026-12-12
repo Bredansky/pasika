@@ -7,13 +7,12 @@
  * @see docs/next-tailwind-guide/rules/theme-and-utility-definition-rule.md
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { StyleSheetPlain } from "@eslint/css-tree";
 import { sourceRootOf } from "../project-root";
+import { projectRule, type CssProjectRule } from "../project-rule";
 import { inferCssConsumerPaths } from "./css-consumers";
-import { buildCssDependencyGraph, type CssSymbol } from "./css-dependency-graph";
+import { buildCssDependencyGraph, cssProjectSources, type CssSymbol } from "./css-dependency-graph";
 import { symbolId } from "./css-ownership";
-import { CSS_EXTENSIONS, MODULE_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 
 // Recognize legacy src/...tsx and extensionless group comments for diagnostics
 // and fixes; single-component labels keep their file extension, relative to src/.
@@ -83,7 +82,7 @@ function groupForConsumers(consumers: readonly string[]): string {
     .join(", ");
 }
 
-export const themeTokenOrderRule: CSSRuleDefinition = {
+export const themeTokenOrder: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -92,16 +91,13 @@ export const themeTokenOrderRule: CSSRuleDefinition = {
       description: "Group CSS definitions by the narrowest consumer paths and alphabetical order.",
     },
   },
-  create(context) {
-    const root = sourceRootOf(context);
+  create(context, project) {
+    const root = project?.sourceRoot ?? sourceRootOf(context);
     const current = path.normalize(path.resolve(context.filename));
-    const textOf = cachedTextReader();
-    const cssFiles = new Set([...findFiles(root, CSS_EXTENSIONS).map((file) => path.normalize(file)), current]);
-    const css = [...cssFiles].map((file) => ({
-      path: file,
-      content: path.normalize(file) === current ? context.sourceCode.text : textOf(file),
-    }));
-    const modules = findFiles(root, MODULE_EXTENSIONS).map((file) => ({ path: file, content: textOf(file) }));
+    const { css, modules } = cssProjectSources(project?.sources ?? new Map(), {
+      path: current,
+      content: context.sourceCode.text,
+    });
     const graph = buildCssDependencyGraph({ sourceRoot: root, css, modules });
     const consumers = inferCssConsumerPaths({ graph, css, modules, sourceRoot: root });
     const lines = context.sourceCode.text.split(/\r?\n/u);
@@ -252,3 +248,5 @@ export const themeTokenOrderRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const themeTokenOrderRule = projectRule(themeTokenOrder);

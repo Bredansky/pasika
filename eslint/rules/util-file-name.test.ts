@@ -6,23 +6,10 @@ import { noUtilBarrelRule } from "./no-util-barrel";
 import { utilFileNameRule } from "./util-file-name";
 
 void describe("A utility file that exports one function MUST have a name in that function's kebab-case form.", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-util-name-"));
-  const utils = path.join(root, "src", "utils");
-  mkdirSync(utils, { recursive: true });
+  const utils = path.resolve("src", "utils");
   const valid = path.join(utils, "format-date.ts");
   const destructuredExport = path.join(utils, "ai-text-edit-mock.ts");
   const invalid = path.join(utils, "formatDate.ts");
-  writeFileSync(valid, "export function formatDate() { return ''; }\n");
-  writeFileSync(
-    destructuredExport,
-    [
-      'const textEditApiContract = { path: "/api/text-edit" };',
-      "export const { path: apiRoutePath } = textEditApiContract;",
-      "export function handlePost() { return new Response(); }",
-      "",
-    ].join("\n"),
-  );
-  writeFileSync(invalid, "export function formatDate() { return ''; }\n");
   ruleTester.run("util-file-name", utilFileNameRule, {
     valid: [
       { code: "export function formatDate() { return ''; }", filename: valid },

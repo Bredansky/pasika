@@ -4,9 +4,8 @@
  * @see docs/next-codebase-guide/rules/client-boundary-rule.md
  */
 import path from "node:path";
-import type { Rule } from "eslint";
-import { getClientGraph, isRequiredClientCapability } from "../project/client-boundary-graph";
-import { sourceRootOf } from "./project-root";
+import { analyzeClientGraph, isRequiredClientCapability } from "../project/client-boundary-graph";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const RULE_DOC = "See docs/next-codebase-guide/rules/client-boundary-rule.md";
 
@@ -22,7 +21,7 @@ function isAppEntry(file: string, sourceRoot: string): boolean {
   );
 }
 
-export const requireClientBoundaryRule: Rule.RuleModule = {
+export const requireClientBoundary: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -30,12 +29,13 @@ export const requireClientBoundaryRule: Rule.RuleModule = {
       description: "Require a client boundary for server-reachable client-only behavior and Next.js error files.",
     },
   },
-  create(context) {
+  create(context, index) {
+    if (!index) return {};
     const file = path.resolve(context.filename);
-    const root = sourceRootOf(context);
-    const graph = getClientGraph(root);
-    const module = graph?.modules.get(file);
-    if (!graph || !module) return {};
+    const root = index.sourceRoot;
+    const graph = analyzeClientGraph(index);
+    const module = graph.modules.get(file);
+    if (!module) return {};
 
     return {
       Program(node) {
@@ -62,7 +62,7 @@ export const requireClientBoundaryRule: Rule.RuleModule = {
   },
 };
 
-export const noRedundantClientBoundaryRule: Rule.RuleModule = {
+export const noRedundantClientBoundary: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -71,12 +71,13 @@ export const noRedundantClientBoundaryRule: Rule.RuleModule = {
         "Disallow demonstrably redundant client directives inside an existing boundary or on server-compatible UI.",
     },
   },
-  create(context) {
+  create(context, index) {
+    if (!index) return {};
     const file = path.resolve(context.filename);
-    const root = sourceRootOf(context);
-    const graph = getClientGraph(root);
-    const module = graph?.modules.get(file);
-    if (!graph || !module?.client || isErrorBoundary(file, root)) return {};
+    const root = index.sourceRoot;
+    const graph = analyzeClientGraph(index);
+    const module = graph.modules.get(file);
+    if (!module?.client || isErrorBoundary(file, root)) return {};
 
     return {
       Program(node) {
@@ -118,3 +119,6 @@ export const noRedundantClientBoundaryRule: Rule.RuleModule = {
     };
   },
 };
+
+export const requireClientBoundaryRule = projectRule(requireClientBoundary);
+export const noRedundantClientBoundaryRule = projectRule(noRedundantClientBoundary);

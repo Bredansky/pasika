@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { rootSupportPlacementRule } from "./root-support-placement";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { rootSupportPlacement } from "./root-support-placement";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project.
- * Node runs each test file in its own process, which makes the `chdir` below
- * safe: the rule resolves its source root from the working directory.
- */
 const FIXTURE: Record<string, string> = {
   // A root utils/ function whose only consumer is a route.ts under app/.
   "utils/absolutize-media-urls.ts": "export function absolutizeMediaUrls(order: unknown) { return order; }\n",
@@ -97,19 +91,15 @@ const FIXTURE: Record<string, string> = {
     'import { maxUploadSize } from "@/shared/constants/max-upload-size";\nexport async function GET() { return maxUploadSize; }\n',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-root-support-placement-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(rootSupportPlacement, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 
 void describe("Unconsumed utility exports are rejected in root and feature support folders.", () => {
-  ruleTester.run("root-support-placement", rootSupportPlacementRule, {
+  ruleTester.run("root-support-placement", rule, {
     valid: [
       { code: read("utils/standalone.test.ts"), filename: file("utils/standalone.test.ts") },
       {
@@ -158,7 +148,7 @@ void describe("Unconsumed utility exports are rejected in root and feature suppo
 });
 
 void describe("Unconsumed type and schema exports are rejected in root and feature support folders.", () => {
-  ruleTester.run("root-support-placement", rootSupportPlacementRule, {
+  ruleTester.run("root-support-placement", rule, {
     valid: [
       { code: read("types/render-order.ts"), filename: file("types/render-order.ts") },
       {
@@ -206,7 +196,7 @@ void describe("Unconsumed type and schema exports are rejected in root and featu
 });
 
 void describe("Unconsumed constant exports are rejected in root and feature support folders.", () => {
-  ruleTester.run("root-support-placement", rootSupportPlacementRule, {
+  ruleTester.run("root-support-placement", rule, {
     valid: [
       { code: read("constants/max-render-jobs.ts"), filename: file("constants/max-render-jobs.ts") },
       { code: read("shared/constants/max-upload-size.ts"), filename: file("shared/constants/max-upload-size.ts") },

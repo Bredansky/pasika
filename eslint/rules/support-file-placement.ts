@@ -23,9 +23,9 @@ import {
   segmentsOf,
   SUPPORT_FOLDERS,
 } from "../project/ccf";
-import { getProjectIndex, type ProjectIndex, resolveSpecifier, symbolKey } from "../project/index";
+import { type ProjectIndex, resolveSpecifier, symbolKey } from "../project/index";
 import type { ExportKind } from "../project/parse-module";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 /**
  * Support folders a configuration module keeps regardless of who imports them: a
@@ -63,7 +63,7 @@ function importsConstant(consumer: string, target: string, name: string, index: 
       index.modules.get(file)?.reexports.some((entry) => {
         if (entry.names.length > 0 && !entry.names.includes(name)) return false;
         if (entry.typeOnlyNames?.includes(name)) return false;
-        const next = resolveSpecifier(file, entry.specifier, index.sourceRoot);
+        const next = resolveSpecifier(file, entry.specifier, index);
         return next !== undefined && reachesTarget(next);
       }) ?? false
     );
@@ -71,7 +71,7 @@ function importsConstant(consumer: string, target: string, name: string, index: 
   return (
     index.modules.get(consumer)?.imports.some((entry) => {
       if (!entry.names.includes(name) || entry.typeOnlyNames?.includes(name)) return false;
-      const imported = resolveSpecifier(consumer, entry.specifier, index.sourceRoot);
+      const imported = resolveSpecifier(consumer, entry.specifier, index);
       return imported !== undefined && reachesTarget(imported);
     }) ?? false
   );
@@ -109,7 +109,7 @@ function apiContractNames(context: Rule.RuleContext): Set<string> {
   return contracts;
 }
 
-export const supportFilePlacementRule: Rule.RuleModule = {
+export const supportFilePlacement: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -117,8 +117,9 @@ export const supportFilePlacementRule: Rule.RuleModule = {
       description: "Enforce that a support file lives in the folder its consumers imply.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const supportFile = path.resolve(context.filename);
     const currentFolder = folderSegmentsOf(supportFile, sourceRoot);
     const supportFolder = currentFolder[currentFolder.length - 1];
@@ -126,9 +127,6 @@ export const supportFilePlacementRule: Rule.RuleModule = {
     // Only a file already inside a support folder is placed by this rule; a
     // declaration still sitting beside its consumer is an extraction question.
     if (supportFolder === undefined || !SUPPORT_FOLDERS.has(supportFolder)) return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     // Inspect exported constants individually. A single source consumer
     // does not justify extraction, regardless of whether it is a component,
@@ -278,3 +276,5 @@ export const supportFilePlacementRule: Rule.RuleModule = {
     };
   },
 };
+
+export const supportFilePlacementRule = projectRule(supportFilePlacement);

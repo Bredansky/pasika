@@ -26,7 +26,7 @@ export function combinedFeatureFolders(componentFile: string, index: ProjectInde
     visited.add(file);
 
     for (const moduleImport of index.modules.get(file)?.imports ?? []) {
-      const target = resolveSpecifier(file, moduleImport.specifier, index.sourceRoot);
+      const target = resolveSpecifier(file, moduleImport.specifier, index);
       if (!target) continue;
       const segments = segmentsOf(target, index.sourceRoot);
       if (segments[0] === "features" && segments[1]) {

@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { localePlacementRule } from "./locale-placement";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { localePlacement } from "./locale-placement";
+import { projectRule } from "./project-rule";
 
-/**
- * The rule reads the whole tree from disk and reports on src/locales/index.ts,
- * so the fixture is a real project. Node runs each test file in its own
- * process, which makes the `chdir` below safe.
- */
 const FIXTURE: Record<string, string> = {
   // "watchLiveStream" is read only by the stream feature but lives at the top
   // level; "chatInput" is namespaced under the stream object, which is correct.
@@ -28,13 +22,9 @@ const FIXTURE: Record<string, string> = {
   "features/stream/unrelated.tsx": "export function Unrelated() { return <span />; }\n",
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-locale-namespaced-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(localePlacement, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -42,7 +32,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 const DOC = "See docs/next-codebase-guide/rules/locales-rule.md";
 
 void describe("Legacy inline and flattened locale declarations are rejected in favor of imported namespaces.", () => {
-  ruleTester.run("locale-placement", localePlacementRule, {
+  ruleTester.run("locale-placement", rule, {
     valid: [
       // A correctly namespaced key produces no report; the consumer file is
       // also untouched because the rule reports on the locales index.

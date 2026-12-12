@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { valueExtractionRule } from "./value-extraction";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { valueExtraction } from "./value-extraction";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project.
- * Node runs each test file in its own process, which makes the `chdir` below
- * safe: the rule resolves its source root from the working directory.
- */
 const FIXTURE: Record<string, string> = {
   // A value declared in src/app/ that a shared file imports independently.
   "app/pricing/limits.ts": "export const freeTierLimit = 10;\n",
@@ -19,13 +13,9 @@ const FIXTURE: Record<string, string> = {
   "app/dashboard/page.tsx": "export default function Page() { return <div />; }\n",
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-value-extraction-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(valueExtraction, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -33,7 +23,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 
 void describe("A constant or enum MUST remain in its declaring file until another file imports it; only then MUST it be extracted for sharing.", () => {
-  ruleTester.run("value-extraction", valueExtractionRule, {
+  ruleTester.run("value-extraction", rule, {
     valid: [
       {
         code: read("app/dashboard/page.tsx"),

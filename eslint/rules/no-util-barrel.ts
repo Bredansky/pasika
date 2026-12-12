@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Rule } from "eslint";
-import { resolveSpecifier } from "../project/index";
+import { resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
 
 export const noUtilBarrelRule: Rule.RuleModule = {
   meta: {

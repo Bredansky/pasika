@@ -11,12 +11,10 @@
  */
 
 import path from "node:path";
-import type { Rule } from "eslint";
 import { describeConsumers, segmentsOf } from "../project/ccf";
-import { getProjectIndex } from "../project/index";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const valueExtractionRule: Rule.RuleModule = {
+export const valueExtraction: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -24,14 +22,12 @@ export const valueExtractionRule: Rule.RuleModule = {
       description: "Require a value imported independently to be extracted as a constant.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     const segments = segmentsOf(file, sourceRoot);
     if (segments.length === 0 || segments[0] !== "app") return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     const consumers = [...(index.consumers.get(file) ?? [])];
     const outsideApp = consumers.filter((consumer) => segmentsOf(consumer, sourceRoot)[0] !== "app");
@@ -51,3 +47,5 @@ export const valueExtractionRule: Rule.RuleModule = {
     };
   },
 };
+
+export const valueExtractionRule = projectRule(valueExtraction);

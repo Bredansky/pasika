@@ -22,7 +22,7 @@ function forwardsTo(
   if (!module) return false;
   return module.reexports.some((exp) => {
     if (exp.names.length && !exp.names.includes(symbol)) return false;
-    const resolved = resolveSpecifier(file, exp.specifier, index.sourceRoot);
+    const resolved = resolveSpecifier(file, exp.specifier, index);
     return resolved ? forwardsTo(resolved, symbol, target, index, seen) : false;
   });
 }
@@ -54,7 +54,7 @@ export function consumedOptions(
     let namespaceAlias = false;
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const resolved = resolveSpecifier(file, statement.moduleSpecifier.text, index.sourceRoot);
+      const resolved = resolveSpecifier(file, statement.moduleSpecifier.text, index);
       if (!resolved || !forwardsTo(resolved, componentName, componentFile, index)) continue;
       const imports = statement.importClause?.namedBindings;
       if (imports && ts.isNamedImports(imports)) {

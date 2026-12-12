@@ -8,7 +8,8 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
-import { getProjectIndex, resolveSpecifier, symbolKey, type ProjectIndex } from "../project/index";
+import { symbolKey, type ProjectIndex } from "../project/index";
+import { getProjectIndex, resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
 import { sourceRootOf } from "./project-root";
 
 type Handler = ESTree.ArrowFunctionExpression | ESTree.FunctionExpression;
