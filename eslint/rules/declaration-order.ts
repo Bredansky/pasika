@@ -11,7 +11,7 @@ import ts from "typescript";
 import { sourceRootOf } from "./project-root";
 
 const MESSAGE =
-  "Order independent declarations as types (private then exported, alphabetically), enums, constants (alphabetically), functions, then local exports. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Order independent declarations as types (private then exported, alphabetically), enums, constants (private then exported, alphabetically), functions, then local exports. See docs/next-codebase-guide/rules/constants-rule.md";
 
 enum DeclarationKind {
   Type,
@@ -103,9 +103,9 @@ function entryFor(node: ts.Statement, overloadedNames: ReadonlySet<string>): Ent
   return undefined;
 }
 
-function isExportedType(entry: Entry): boolean {
+function isExportedDeclaration(entry: Entry): boolean {
   return (
-    entry.kind === DeclarationKind.Type &&
+    (entry.kind === DeclarationKind.Type || entry.kind === DeclarationKind.Constant) &&
     ts.canHaveModifiers(entry.node) &&
     Boolean(ts.getModifiers(entry.node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
   );
@@ -113,10 +113,10 @@ function isExportedType(entry: Entry): boolean {
 
 function compareEntries(first: Entry, second: Entry): number {
   if (first.kind !== second.kind) return first.kind - second.kind;
-  if (first.kind === DeclarationKind.Type) {
-    const visibility = Number(isExportedType(first)) - Number(isExportedType(second));
+  if (first.kind === DeclarationKind.Type || first.kind === DeclarationKind.Constant) {
+    const visibility = Number(isExportedDeclaration(first)) - Number(isExportedDeclaration(second));
     if (visibility) return visibility;
-  } else if (first.kind !== DeclarationKind.Constant) return 0;
+  } else return 0;
   if (first.name === second.name) return 0;
   return first.name < second.name ? -1 : 1;
 }
@@ -135,7 +135,8 @@ function checkGroup(context: Rule.RuleContext, file: ts.SourceFile, group: reado
   const replacement = ordered
     .map((entry, index) => {
       const previous = ordered[index - 1];
-      const sameGroup = previous?.kind === entry.kind && isExportedType(previous) === isExportedType(entry);
+      const sameGroup =
+        previous?.kind === entry.kind && isExportedDeclaration(previous) === isExportedDeclaration(entry);
       const interfaceBoundary =
         ts.isInterfaceDeclaration(entry.node) || Boolean(previous && ts.isInterfaceDeclaration(previous.node));
       const separator = sameGroup && !interfaceBoundary ? newline : newline + newline;
@@ -157,7 +158,8 @@ export const declarationOrderRule: Rule.RuleModule = {
     type: "layout",
     fixable: "code",
     docs: {
-      description: "Order safely movable module declarations and alphabetize types and independent literal constants.",
+      description:
+        "Order safely movable module declarations and alphabetize private and exported types and constants separately.",
     },
   },
   create(context) {

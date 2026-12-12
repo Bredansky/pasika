@@ -7,10 +7,10 @@ const ordinaryMessage =
   "Consecutive const declarations must not have blank lines between them. See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("config/app-url/index.ts");
 
-void describe("Export visibility separates otherwise contiguous module constants without changing declaration order.", () => {
+void describe("Export visibility separates module constants, with private constants ordered before exported constants.", () => {
   ruleTester.run("constant-casing:exported-spacing", constantCasingRule, {
     valid: [
-      { code: "const a = 1;\n\nexport const b = 2;\nexport const c = 3;\n\nconst d = 4;", filename },
+      { code: "const a = 1;\nconst d = 4;\n\nexport const b = 2;\nexport const c = 3;", filename },
       { code: "export const a = 1;\nexport const b =\n  load(a);", filename },
       { code: "const a = 1;\n// Public API\nexport const b = a;", filename },
       { code: "export const a = 1;\n/* Internal */\nconst b = a;", filename },
@@ -22,9 +22,9 @@ void describe("Export visibility separates otherwise contiguous module constants
     invalid: [
       {
         code: "const a = 1;\nexport const b = 2;\nexport const c = 3;\nconst d = 4;",
-        output: "const a = 1;\n\nexport const b = 2;\nexport const c = 3;\n\nconst d = 4;",
+        output: "const a = 1;\nconst d = 4;\n\nexport const b = 2;\nexport const c = 3;",
         filename,
-        errors: [{ message }, { message }],
+        errors: [{ message: /Order independent declarations/u }, { message }, { message }],
       },
       {
         code: "export const a = 1;\n\nexport const b = 2;",
