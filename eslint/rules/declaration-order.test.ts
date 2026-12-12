@@ -3,9 +3,9 @@ import { declarationOrderRule } from "./declaration-order";
 
 const filename = srcFile("features/credentials/SettingsPage/badge.tsx");
 const MESSAGE =
-  "Order independent declarations as types (private then exported, alphabetically), enums, constants (alphabetically), functions, then local exports. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Order independent declarations as types (private then exported, alphabetically), enums, constants (private then exported, alphabetically), functions, then local exports. See docs/next-codebase-guide/rules/constants-rule.md";
 
-void describe("Order safely movable module declarations, grouping private and exported types alphabetically.", () => {
+void describe("Order safely movable module declarations, grouping private and exported types and constants alphabetically.", () => {
   ruleTester.run("declaration-order", declarationOrderRule, {
     valid: [
       { code: "type A = Z;\ntype Z = string;\n\nexport type B = A;\nexport type C = Z;", filename },
@@ -13,6 +13,10 @@ void describe("Order safely movable module declarations, grouping private and ex
       { code: "interface A { first: string }\n\ninterface A { second: number }", filename },
       { code: "type Z = string;\nsetup();\ntype A = number;", filename },
       { code: "const alpha = 1;\nconst beta = 2;", filename },
+      {
+        code: "const alpha = 1;\nconst beta = 2;\n\nexport const alphaExport = 3;\nexport const betaExport = 4;",
+        filename,
+      },
       { code: "type T = string;\nenum E { A, B }\nconst a = 1;\nfunction f() {}\nexport { f };", filename },
       { code: "const z = load();\nconst a = load();", filename },
       { code: "const z = 1;\nconst a = z;", filename },
@@ -37,6 +41,19 @@ void describe("Order safely movable module declarations, grouping private and ex
       { code: "const z = 1;\nconst a = 2;", filename: "scripts/build.ts" },
     ],
     invalid: [
+      {
+        code: "export const zExport = 1;\nconst zPrivate = 2;\nexport const aExport = 3;\nconst aPrivate = 4;",
+        output: "const aPrivate = 4;\nconst zPrivate = 2;\n\nexport const aExport = 3;\nexport const zExport = 1;",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "export const zExport = 1;\r\nconst aPrivate = 2;\r\nconst derived = load(zExport);\r\nexport const bExport = 3;\r\nconst cPrivate = 4;",
+        output:
+          "const aPrivate = 2;\r\n\r\nexport const zExport = 1;\r\nconst derived = load(zExport);\r\nconst cPrivate = 4;\r\n\r\nexport const bExport = 3;",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
       {
         code: 'import type { TelegramPost } from "@/types";\n\ntype TelegramApiPayload = TelegramPost["apiPayload"];\n\nexport type TelegramPhotoParams = Extract<TelegramApiPayload, { photo: string }>;\nexport type TelegramVideoParams = Extract<TelegramApiPayload, { video: string }>;\nexport type TelegramTextParams = Extract<TelegramApiPayload, { text: string }>;\nexport type TelegramMediaGroupParams = Extract<TelegramApiPayload, { media: unknown[] }>;\n\ntype InputMedia = TelegramMediaGroupParams["media"][number];\n\nexport type InputMediaPhoto = Extract<InputMedia, { type: "photo" }>;\nexport type InputMediaVideo = Extract<InputMedia, { type: "video" }>;',
         output:
@@ -78,7 +95,7 @@ void describe("Order safely movable module declarations, grouping private and ex
       },
       {
         code: "export const z = 1;\r\nconst a = 2;",
-        output: "const a = 2;\r\nexport const z = 1;",
+        output: "const a = 2;\r\n\r\nexport const z = 1;",
         filename,
         errors: [{ message: MESSAGE }],
       },
