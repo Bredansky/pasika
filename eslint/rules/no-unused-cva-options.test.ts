@@ -1,15 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { noUnusedCvaOptionsRule } from "./no-unused-cva-options";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { noUnusedCvaOptions } from "./no-unused-cva-options";
+import { projectRule } from "./project-rule";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-cva-options-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const files: Record<string, string> = {};
 function fixture(name: string, code: string): { filename: string; code: string } {
   const filename = path.join(root, "src", name);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files[name] = code;
   return { filename, code };
 }
 
@@ -252,8 +250,10 @@ export function Consumer({ active }: { active: boolean }) {
 }`,
 );
 
+const rule = projectRule(noUnusedCvaOptions, () => projectFixture(path.join(root, "src"), files));
+
 void describe("A statically unused CVA choice MUST NOT remain in an application component.", () => {
-  ruleTester.run("no-unused-cva-options", noUnusedCvaOptionsRule, {
+  ruleTester.run("no-unused-cva-options", rule, {
     valid: [
       fullyUsed,
       defaultedBrand,

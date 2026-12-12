@@ -1,19 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
 import { describe, tailwindRuleTester } from "./rule-tester";
-import { normalizedColor, uniqueCssTokenValueRule } from "./unique-css-token-value";
-
-function fixture(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-css-token-values-")));
-  for (const [name, content] of Object.entries(files)) {
-    const filename = path.join(root, "src", "app", "styles", name);
-    mkdirSync(path.dirname(filename), { recursive: true });
-    writeFileSync(filename, content);
-  }
-  return root;
-}
+import { normalizedColor, uniqueCssTokenValue } from "./unique-css-token-value";
 
 const files = {
   "a.css": "@theme { --color-page-canvas: #ffffff; --spacing-card: 1rem; }",
@@ -39,15 +29,19 @@ const files = {
     "@theme inline { --primary: 290 80% 65%; --color-primary-canvas: hsl(var(--primary)); --color-primary-edge: hsl(var(--primary)); --color-primary-solid-ink: hsl(var(--primary)); }",
   "p.css": "@theme inline { --color-primary: hsl(290 80% 65%); }",
 };
-const root = fixture(files);
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(
+  path.join(root, "src"),
+  Object.fromEntries(Object.entries(files).map(([name, text]) => [path.join("app", "styles", name), text])),
+);
+const rule = projectRule(uniqueCssTokenValue, () => index);
 
 function atFile(name: keyof typeof files): { code: string; filename: string } {
   return { code: files[name], filename: path.join(root, "src", "app", "styles", name) };
 }
 
 void describe("Distinct `@theme inline` tokens and default `:root` properties MUST NOT share equivalent static CSS values. Equivalent HEX, RGB, HSL, and named colors MUST be compared without rounding or changing precision.", () => {
-  tailwindRuleTester.run("unique-css-token-value", uniqueCssTokenValueRule, {
+  tailwindRuleTester.run("unique-css-token-value", rule, {
     valid: [atFile("a.css"), atFile("e.css"), atFile("f.css"), atFile("g.css")],
     invalid: [
       {
@@ -93,7 +87,7 @@ void describe("Distinct `@theme inline` tokens and default `:root` properties MU
 });
 
 void describe("Distinct `@theme inline` tokens and default `:root` properties MUST NOT share equivalent static CSS values. Equivalent HEX, RGB, HSL, and named colors MUST be compared without rounding or changing precision.", () => {
-  tailwindRuleTester.run("unique-css-token-value:root", uniqueCssTokenValueRule, {
+  tailwindRuleTester.run("unique-css-token-value:root", rule, {
     valid: [atFile("e.css")],
     invalid: [
       {
@@ -109,7 +103,7 @@ void describe("Distinct `@theme inline` tokens and default `:root` properties MU
 });
 
 void describe("Distinct `@theme inline` tokens and default `:root` properties MUST NOT share equivalent static CSS values. Equivalent HEX, RGB, HSL, and named colors MUST be compared without rounding or changing precision.", () => {
-  tailwindRuleTester.run("unique-css-token-value-colors", uniqueCssTokenValueRule, {
+  tailwindRuleTester.run("unique-css-token-value-colors", rule, {
     valid: [atFile("j.css"), atFile("k.css")],
     invalid: [
       {
@@ -144,7 +138,7 @@ void describe("Distinct `@theme inline` tokens and default `:root` properties MU
 });
 
 void describe("Fixed HSL palette primitives must not be wrapped by redundant Tailwind color tokens.", () => {
-  tailwindRuleTester.run("unique-css-token-value:wrapped-hsl", uniqueCssTokenValueRule, {
+  tailwindRuleTester.run("unique-css-token-value:wrapped-hsl", rule, {
     valid: [atFile("p.css")],
     invalid: [
       {

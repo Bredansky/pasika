@@ -7,24 +7,12 @@
  *
  * @see docs/next-codebase-guide/rules/exports-and-imports-rule.md
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import ts from "typescript";
 import { symbolKey } from "../project/index";
-import { getProjectIndex } from "../project/load-project";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const DOC = "See docs/next-codebase-guide/rules/exports-and-imports-rule.md";
-
-function isApplication(sourceRoot: string): boolean {
-  try {
-    const manifest: unknown = JSON.parse(readFileSync(path.resolve(sourceRoot, "..", "package.json"), "utf8"));
-    return !(typeof manifest === "object" && manifest !== null && "exports" in manifest);
-  } catch {
-    return true;
-  }
-}
 
 function isInternalFile(file: string, sourceRoot: string): boolean {
   if (!/\.[cm]?[jt]sx?$/u.test(file) || /\.(?:test|spec|stories)\.[jt]sx?$/u.test(file)) return false;
@@ -90,18 +78,17 @@ function exportedDeclarations(source: ts.SourceFile): Candidate[] {
   return result;
 }
 
-export const noUnusedAppExportsRule: Rule.RuleModule = {
+export const noUnusedAppExports: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
     docs: { description: "Remove unused internal application exports regardless of their type or naming." },
   },
-  create(context) {
+  create(context, index) {
+    if (!index || index.hasPackageExports) return {};
     const file = path.resolve(context.filename);
-    const sourceRoot = sourceRootOf(context);
-    if (!isInternalFile(file, sourceRoot) || !isApplication(sourceRoot)) return {};
-    const index = getProjectIndex(sourceRoot);
-    if (!index?.modules.has(file)) return {};
+    const sourceRoot = index.sourceRoot;
+    if (!isInternalFile(file, sourceRoot) || !index.modules.has(file)) return {};
 
     return {
       Program() {
@@ -142,3 +129,5 @@ export const noUnusedAppExportsRule: Rule.RuleModule = {
     };
   },
 };
+
+export const noUnusedAppExportsRule = projectRule(noUnusedAppExports);

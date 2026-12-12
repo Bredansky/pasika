@@ -1,16 +1,14 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { noUnusedAppExportsRule } from "./no-unused-app-exports";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { noUnusedAppExports } from "./no-unused-app-exports";
+import { projectRule } from "./project-rule";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-unused-app-exports-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const files: Record<string, string> = {};
 
 function fixture(name: string, code: string): { filename: string; code: string } {
   const filename = path.join(root, "src", name);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files[name] = code;
   return { filename, code };
 }
 
@@ -96,8 +94,10 @@ const unused = (name: string): { message: string } => ({
   message: `Unused application export "${name}": it has no external consumers. Keep the declaration private. See docs/next-codebase-guide/rules/exports-and-imports-rule.md`,
 });
 
+const rule = projectRule(noUnusedAppExports, () => projectFixture(path.join(root, "src"), files));
+
 void describe("An internal application export with no consumers MUST be removed or kept private when locally used.", () => {
-  ruleTester.run("no-unused-app-exports", noUnusedAppExportsRule, {
+  ruleTester.run("no-unused-app-exports", rule, {
     valid: [
       usedImport,
       usedBarrel,

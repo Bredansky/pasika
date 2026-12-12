@@ -11,10 +11,9 @@ import path from "node:path";
 import type { Rule } from "eslint";
 import { segmentsOf } from "../project/ccf";
 import { symbolKey } from "../project/index";
-import { getProjectIndex } from "../project/load-project";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const enumPlacementRule: Rule.RuleModule = {
+export const enumPlacement: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -22,23 +21,23 @@ export const enumPlacementRule: Rule.RuleModule = {
       description: "Keep file-local enums local and place shared enums in constants/ except under config/<name>/.",
     },
   },
-  create(context) {
+  create(context, index) {
+    if (!index) return {};
     const filename = path.resolve(context.filename);
-    const sourceRoot = sourceRootOf(context);
+    const sourceRoot = index.sourceRoot;
     if (!filename.startsWith(sourceRoot + path.sep)) return {};
     const inConstantsFolder = path.basename(path.dirname(filename)) === "constants";
     const segments = segmentsOf(filename, sourceRoot);
     const inConfigModule = segments[0] === "config" && segments.length === 3;
-    const index = getProjectIndex(sourceRoot);
-    const component = index?.modules.get(filename)?.exports.find((entry) => entry.kind === "component");
-    const componentConsumers = component ? index?.symbolConsumers.get(symbolKey(filename, component.name)) : undefined;
+    const component = index.modules.get(filename)?.exports.find((entry) => entry.kind === "component");
+    const componentConsumers = component ? index.symbolConsumers.get(symbolKey(filename, component.name)) : undefined;
 
     return {
       TSEnumDeclaration(node: Rule.Node) {
         const enumId = "id" in node ? node.id : undefined;
         const enumName = enumId && typeof enumId === "object" && "name" in enumId ? enumId.name : undefined;
         if (typeof enumName !== "string") return;
-        const consumers = index?.symbolConsumers.get(symbolKey(filename, enumName));
+        const consumers = index.symbolConsumers.get(symbolKey(filename, enumName));
         if (inConstantsFolder || inConfigModule || !consumers || consumers.size === 0) return;
         if (component && [...consumers].every((consumer) => componentConsumers?.has(consumer))) return;
         context.report({
@@ -50,3 +49,5 @@ export const enumPlacementRule: Rule.RuleModule = {
     };
   },
 };
+
+export const enumPlacementRule = projectRule(enumPlacement);

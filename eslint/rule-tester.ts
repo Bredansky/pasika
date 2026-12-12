@@ -55,10 +55,17 @@ export function srcFile(relativePath: string): string {
 }
 
 /** Construct the same analysis input as production without creating files. */
-export function projectFixture(sourceRoot: string, files: Readonly<Record<string, string>>): ProjectIndex {
+export function projectFixture(
+  sourceRoot: string,
+  files: Readonly<Record<string, string>>,
+  packageManifest?: string,
+): ProjectIndex {
   return buildProjectIndex(
     sourceRoot,
     new Map(Object.entries(files).map(([name, code]) => [path.join(sourceRoot, name), code])),
+    undefined,
+    undefined,
+    packageManifest,
   );
 }
 

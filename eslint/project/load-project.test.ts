@@ -41,6 +41,26 @@ describe("project loader integration", () => {
     expect(resolveFileSpecifier(path.join(sourceRoot, "value.ts"), "./missing", sourceRoot)).toBeUndefined();
   });
 
+  it("refreshes package API metadata independently of changes in the source tree", () => {
+    const root = fixture();
+    const sourceRoot = path.join(root, "src");
+    const manifest = path.join(root, "package.json");
+    mkdirSync(sourceRoot);
+    writeFileSync(path.join(sourceRoot, "index.ts"), "export const value = 1;");
+    vi.useFakeTimers();
+    const first = getProjectIndex(sourceRoot);
+    expect(first?.hasPackageExports).toBe(false);
+    writeFileSync(manifest, JSON.stringify({ exports: { ".": "./dist/index.js" } }));
+    vi.advanceTimersByTime(2001);
+    const published = getProjectIndex(sourceRoot);
+    expect(published).not.toBe(first);
+    expect(published?.hasPackageExports).toBe(true);
+    expect(first?.hasPackageExports).toBe(false);
+    writeFileSync(manifest, "{ invalid JSON");
+    vi.advanceTimersByTime(2001);
+    expect(getProjectIndex(sourceRoot)?.hasPackageExports).toBe(false);
+  });
+
   it("reuses unchanged snapshots and refreshes the captured text when the tree changes", () => {
     const sourceRoot = fixture();
     const file = path.join(sourceRoot, "value.ts");

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
 import { describe, tailwindRuleTester } from "./rule-tester";
-import { unusedCssDefinitionRule } from "./unused-css-definition";
+import { unusedCssDefinition } from "./unused-css-definition";
 
 const GLOBALS = [
   '@import "tailwindcss";',
@@ -48,13 +48,9 @@ const FIXTURE: Record<string, string> = {
   ].join("\n"),
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-unused-css-definition-")));
-for (const [relativePath, content] of Object.entries(FIXTURE)) {
-  const filename = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, content);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(unusedCssDefinition, () => index);
 
 const globalsPath = path.join(root, "src", "app", "styles", "globals.css");
 const featurePath = path.join(root, "src", "app", "styles", "feature.css");
@@ -68,7 +64,7 @@ const removeUnused = (code: string): string =>
     .replace("@keyframes unused-slide { to { transform: translateX(1px); } }", "");
 
 void describe("Custom `@utility` declarations, non-foundational `@theme inline` tokens, and custom `@keyframes` MUST have a static reference in project CSS or source; unused definitions MUST be removed.", () => {
-  tailwindRuleTester.run("unused-css-definition", unusedCssDefinitionRule, {
+  tailwindRuleTester.run("unused-css-definition", rule, {
     valid: [{ code: removeUnused(GLOBALS), filename: globalsPath }],
     invalid: [
       {

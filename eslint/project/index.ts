@@ -6,6 +6,7 @@ const INDEX_BASENAMES = ["index.ts", "index.tsx", "index.mts", "index.cts", "ind
 
 export interface ProjectIndex {
   sourceRoot: string;
+  hasPackageExports: boolean;
   sources: ReadonlyMap<string, string>;
   files: ReadonlySet<string>;
   directories: ReadonlySet<string>;
@@ -51,12 +52,23 @@ export function resolveSpecifier(
   return specifierCandidates(fromFile, specifier, index.sourceRoot).find((candidate) => index.files.has(candidate));
 }
 
+function hasExports(manifest: string | undefined): boolean {
+  if (manifest === undefined) return false;
+  try {
+    const parsed: unknown = JSON.parse(manifest);
+    return typeof parsed === "object" && parsed !== null && "exports" in parsed;
+  } catch {
+    return false;
+  }
+}
+
 /** Build the complete module graph from captured source text. */
 export function buildProjectIndex(
   sourceRoot: string,
   input: ReadonlyMap<string, string>,
   inventory: ReadonlySet<string> = new Set(input.keys()),
   directoryInventory: ReadonlySet<string> = new Set(),
+  packageManifest?: string,
 ): ProjectIndex {
   const sources = new Map([...input].sort(([left], [right]) => left.localeCompare(right)));
   const files = new Set([...inventory, ...sources.keys()]);
@@ -71,7 +83,16 @@ export function buildProjectIndex(
   const modules = new Map<string, ParsedModule>();
   const consumers = new Map<string, Set<string>>();
   const symbolConsumers = new Map<string, Set<string>>();
-  const index = { sourceRoot, sources, files, directories, modules, consumers, symbolConsumers };
+  const index = {
+    sourceRoot,
+    sources,
+    files,
+    directories,
+    modules,
+    consumers,
+    symbolConsumers,
+    hasPackageExports: hasExports(packageManifest),
+  };
 
   for (const [file, text] of sources) {
     if (!isModulePath(file)) continue;

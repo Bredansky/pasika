@@ -9,13 +9,12 @@
  * @see docs/next-tailwind-guide/rules/theme-and-utility-definition-rule.md
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import { parse, walk, type CssNode, type CssNodePlain, type StyleSheetPlain } from "@eslint/css-tree";
 import { sourceRootOf } from "../project-root";
-import { buildCssDependencyGraph } from "./css-dependency-graph";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { buildCssDependencyGraph, cssProjectSources } from "./css-dependency-graph";
 import { externalMapping } from "./external-mapping";
 import { atrulesNamed, blockChildren, preludeIdentifiers } from "./helpers";
-import { CSS_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 
 const INLINE_ONLY_MESSAGE = "Define all Tailwind theme tokens in @theme inline, including fixed values and resets.";
 const INLINE_MAPPING_MESSAGE = (name: string): string =>
@@ -63,7 +62,7 @@ function noOpCalcAlias(value: string): string | undefined {
   return aliasFrom(outer);
 }
 
-export const rootVariablesRule: CSSRuleDefinition = {
+export const rootVariables: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -72,22 +71,16 @@ export const rootVariablesRule: CSSRuleDefinition = {
         "Require @theme inline for fixed tokens, variant-driven same-name mappings, and external CSS variables with optional fallbacks.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, project) {
+    const sourceRoot = project?.sourceRoot ?? sourceRootOf(context);
     const current = path.normalize(path.resolve(context.filename));
-    const textOf = cachedTextReader();
-    const stylesheets = findFiles(sourceRoot, CSS_EXTENSIONS);
-    const graph = buildCssDependencyGraph({
-      sourceRoot,
-      css: [
-        ...stylesheets
-          .filter((file) => path.normalize(file) !== current)
-          .map((file) => ({ path: file, content: textOf(file) })),
-        { path: current, content: context.sourceCode.text },
-      ],
-      modules: [],
-      includeReferences: false,
+    const { css: projectStyles } = cssProjectSources(project?.sources ?? new Map(), {
+      path: current,
+      content: context.sourceCode.text,
     });
+    const stylesheets = projectStyles.map((source) => source.path);
+    const textOf = (file: string): string => project?.sources.get(file) ?? "";
+    const graph = buildCssDependencyGraph({ sourceRoot, css: projectStyles, modules: [], includeReferences: false });
     const themeValues = new Map(
       graph.definitions
         .filter((symbol) => symbol.kind === "theme-token" && symbol.value !== undefined)
@@ -296,3 +289,5 @@ export const rootVariablesRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const rootVariablesRule = projectRule(rootVariables);

@@ -6,13 +6,11 @@
  *
  * @see docs/next-tailwind-guide/rules/theme-and-utility-definition-rule.md
  */
-import { statSync } from "node:fs";
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { StyleSheetPlain } from "@eslint/css-tree";
-import { sourceRootOf } from "../project-root";
-import { buildCssDependencyGraph, type CssSymbol } from "./css-dependency-graph";
-import { CSS_EXTENSIONS, MODULE_EXTENSIONS, cachedTextReader, escapeRegExp, findFiles } from "./source-files";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { buildCssDependencyGraph, cssProjectSources, type CssSymbol } from "./css-dependency-graph";
+import { escapeRegExp } from "./source-files";
 
 // These are Tailwind defaults or design-system primitives that can be used
 // implicitly by generated CSS, rather than through a named class in source.
@@ -76,7 +74,7 @@ function unusedMessage(symbol: CssSymbol): string {
   return `Theme token "${symbol.name}" is never referenced by project CSS or source.`;
 }
 
-export const unusedCssDefinitionRule: CSSRuleDefinition = {
+export const unusedCssDefinition: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -85,29 +83,15 @@ export const unusedCssDefinitionRule: CSSRuleDefinition = {
         "Report unused @utility, @keyframes and non-foundational @theme tokens across project CSS and modules.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
-    try {
-      if (!statSync(sourceRoot).isDirectory()) return {};
-    } catch {
-      return {};
-    }
-
+  create(context, project) {
+    if (!project) return {};
+    const sourceRoot = project.sourceRoot;
     const current = path.normalize(path.resolve(context.filename));
-    const textOf = cachedTextReader();
-    const cssFiles = findFiles(sourceRoot, CSS_EXTENSIONS);
-    const moduleContents = findFiles(sourceRoot, MODULE_EXTENSIONS).map((file) => ({
-      path: file,
-      content: textOf(file),
-    }));
-    const graph = buildCssDependencyGraph({
-      sourceRoot,
-      css: cssFiles.map((file) => ({
-        path: file,
-        content: path.normalize(file) === current ? context.sourceCode.text : textOf(file),
-      })),
-      modules: moduleContents,
+    const { css, modules: moduleContents } = cssProjectSources(project.sources, {
+      path: current,
+      content: context.sourceCode.text,
     });
+    const graph = buildCssDependencyGraph({ sourceRoot, css, modules: moduleContents });
     const sourceTexts = moduleContents.map((module) => module.content);
     const unused = graph.definitions.filter(
       (symbol) => symbol.file === current && isUnused(symbol, graph.references, sourceTexts),
@@ -129,3 +113,5 @@ export const unusedCssDefinitionRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const unusedCssDefinitionRule = projectRule(unusedCssDefinition);

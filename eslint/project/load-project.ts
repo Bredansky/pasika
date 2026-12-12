@@ -62,7 +62,14 @@ export function getProjectIndex(sourceRoot: string): ProjectIndex | undefined {
 
   const directories = new Set<string>();
   const files = listFiles(sourceRoot, directories).sort((left, right) => left.file.localeCompare(right.file));
+  let packageManifest: string | undefined;
+  try {
+    packageManifest = readFileSync(path.resolve(sourceRoot, "..", "package.json"), "utf8");
+  } catch {
+    // Missing or unreadable manifests do not establish a public package API.
+  }
   const fingerprint = JSON.stringify([
+    packageManifest,
     [...directories].sort(),
     files.map(({ file, modified, size }) => [file, modified, size]),
   ]);
@@ -81,7 +88,13 @@ export function getProjectIndex(sourceRoot: string): ProjectIndex | undefined {
     }
   }
 
-  const index = buildProjectIndex(sourceRoot, sources, new Set(files.map(({ file }) => file)), directories);
+  const index = buildProjectIndex(
+    sourceRoot,
+    sources,
+    new Set(files.map(({ file }) => file)),
+    directories,
+    packageManifest,
+  );
   cache = { index, checkedAt: now, fingerprint };
   return index;
 }

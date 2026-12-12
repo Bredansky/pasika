@@ -7,13 +7,12 @@
  * @see docs/next-codebase-guide/rules/configuration-rule.md
  */
 import path from "node:path";
-import type { Rule } from "eslint";
 import ts from "typescript";
 import { segmentsOf } from "../project/ccf";
-import { getProjectIndex, resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
-import { sourceRootOf } from "./project-root";
+import { resolveSpecifier } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const configEntryOwnershipRule: Rule.RuleModule = {
+export const configEntryOwnership: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -21,8 +20,9 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
       description: "Define exported configuration constants and enums in their public entry point.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const filename = path.resolve(context.filename);
     const segments = segmentsOf(filename, sourceRoot);
     if (segments[0] !== "config" || segments.length !== 3 || path.basename(filename) !== "index.ts") {
@@ -31,8 +31,6 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
 
     return {
       Program(node) {
-        const index = getProjectIndex(sourceRoot);
-        if (!index) return;
         const source = ts.createSourceFile(filename, context.sourceCode.text, ts.ScriptTarget.Latest, true);
         const isOwnedFile = (file: string): boolean => {
           const owner = segmentsOf(file, sourceRoot);
@@ -44,7 +42,7 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
           if (statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
           const bindings = statement.importClause?.namedBindings;
           if (!bindings || !ts.isNamedImports(bindings)) continue;
-          const target = resolveSpecifier(filename, statement.moduleSpecifier.text, sourceRoot);
+          const target = resolveSpecifier(filename, statement.moduleSpecifier.text, index);
           if (!target) continue;
           const names = imports.get(target) ?? [];
           for (const element of bindings.elements) {
@@ -58,7 +56,7 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
           if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
           const target =
             statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
-              ? resolveSpecifier(filename, statement.moduleSpecifier.text, sourceRoot)
+              ? resolveSpecifier(filename, statement.moduleSpecifier.text, index)
               : undefined;
           if (target && isOwnedFile(target) && !statement.exportClause) {
             for (const definition of index.modules.get(target)?.exports ?? []) {
@@ -98,3 +96,5 @@ export const configEntryOwnershipRule: Rule.RuleModule = {
     };
   },
 };
+
+export const configEntryOwnershipRule = projectRule(configEntryOwnership);

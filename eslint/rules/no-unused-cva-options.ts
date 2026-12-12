@@ -7,43 +7,28 @@
  *
  * @see docs/next-tailwind-guide/rules/component-variant-rule.md
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import ts from "typescript";
 import { componentParameterDefaults, consumedOptions } from "../project/cva-consumers";
 import { cvaOptions, owningComponent } from "../project/cva-options";
 import { symbolKey } from "../project/index";
-import { getProjectIndex } from "../project/load-project";
 import { isProductionSource } from "../project/source-kind";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const DOC = "See docs/next-tailwind-guide/rules/component-variant-rule.md";
 
-/** Published packages have external consumers that cannot be counted from the local app tree. */
-function hasExternalPackageConsumers(sourceRoot: string): boolean {
-  try {
-    const packageFile = path.resolve(sourceRoot, "..", "package.json");
-    const manifest: unknown = JSON.parse(readFileSync(packageFile, "utf8"));
-    return typeof manifest === "object" && manifest !== null && "exports" in manifest && manifest.exports !== undefined;
-  } catch {
-    return false;
-  }
-}
-
-export const noUnusedCvaOptionsRule: Rule.RuleModule = {
+export const noUnusedCvaOptions: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
     docs: { description: "Disallow provably unused CVA variant choices in closed application components." },
   },
-  create(context) {
-    const root = sourceRootOf(context);
-    if (hasExternalPackageConsumers(root)) return {};
+  create(context, project) {
+    if (!project || project.hasPackageExports) return {};
+    const root = project.sourceRoot;
     const filename = path.resolve(context.filename);
     if (!filename.endsWith(".tsx") || !isProductionSource(filename, root)) return {};
-    const project = getProjectIndex(root);
-    if (!project?.modules.has(filename)) return {};
+    if (!project.modules.has(filename)) return {};
     return {
       "Program:exit"() {
         const source = ts.createSourceFile(
@@ -83,3 +68,5 @@ export const noUnusedCvaOptionsRule: Rule.RuleModule = {
     };
   },
 };
+
+export const noUnusedCvaOptionsRule = projectRule(noUnusedCvaOptions);

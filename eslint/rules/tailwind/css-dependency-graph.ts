@@ -27,7 +27,7 @@ export function cssProjectSources(
   const css: CssSource[] = [];
   const modules: CssSource[] = [];
   for (const [file, content] of texts) {
-    if (path.extname(file) === ".css") css.push({ path: file, content });
+    if (file === current.path || path.extname(file) === ".css") css.push({ path: file, content });
     else if (isModulePath(file)) modules.push({ path: file, content });
   }
   return { css, modules };
