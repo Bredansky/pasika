@@ -6,17 +6,15 @@
  *
  * @see docs/next-tailwind-guide/rules/global-stylesheet-rule.md
  */
-import { existsSync } from "node:fs";
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { StyleSheetPlain } from "@eslint/css-tree";
 import { sourceRootOf } from "../project-root";
-import { CSS_EXTENSIONS, findFiles } from "./source-files";
+import { projectRule, type CssProjectRule } from "../project-rule";
 
 const MISSING_REGISTRATION = 'Global stylesheet must register Tailwind with @import "tailwindcss".';
 const MISSING_ENTRYPOINT = "Project CSS must have a canonical global stylesheet at src/app/styles/globals.css.";
 
-export const globalStylesheetRule: CSSRuleDefinition = {
+export const globalStylesheet: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -25,18 +23,19 @@ export const globalStylesheetRule: CSSRuleDefinition = {
       description: "Require the canonical global CSS entry point to register Tailwind, not every imported partial.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, project) {
+    const sourceRoot = project?.sourceRoot ?? sourceRootOf(context);
     const entryPoint = path.normalize(path.join(sourceRoot, "app", "styles", "globals.css"));
     const current = path.normalize(path.resolve(context.filename));
     const isEntryPoint = current === entryPoint;
 
     // When globals.css does not exist, report once on the first stylesheet
     // instead of silently accepting a tree consisting only of CSS partials.
-    const hasEntryPoint = existsSync(entryPoint);
+    const hasEntryPoint = project?.files.has(entryPoint) === true;
     const isFirstStylesheet =
       !hasEntryPoint &&
-      [current, ...findFiles(sourceRoot, CSS_EXTENSIONS).map((file) => path.normalize(file))].sort()[0] === current;
+      [current, ...[...(project?.sources.keys() ?? [])].filter((file) => path.extname(file) === ".css")].sort()[0] ===
+        current;
     if (!isEntryPoint && !isFirstStylesheet) return {};
 
     return {
@@ -65,3 +64,5 @@ export const globalStylesheetRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const globalStylesheetRule = projectRule(globalStylesheet);

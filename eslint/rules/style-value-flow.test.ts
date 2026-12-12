@@ -1,60 +1,59 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import ts from "typescript";
 import { expect, test } from "vitest";
+import { fixtureProgram } from "../project/fixture-program";
 import { noArbitraryTailwindRule } from "./no-arbitrary-tailwind";
 import { noStylingClassAliasRule } from "./no-styling-class-alias";
 
 function lint(code: string, extra = ""): Linter.LintMessage[] {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-style-flow-"));
-  const previous = process.cwd();
-  try {
-    process.chdir(root);
-    mkdirSync(path.join(root, "src"), { recursive: true });
-    const file = path.join(root, "src", "card.tsx");
-    const shared = path.join(root, "src", "styles.ts");
-    writeFileSync(file, code);
-    writeFileSync(shared, extra);
-    if (code.includes('from "zod"')) {
-      const zod = path.join(root, "node_modules", "zod");
-      mkdirSync(zod, { recursive: true });
-      writeFileSync(path.join(zod, "index.d.ts"), "export declare const homeFeedSchema: { parse<T>(value: T): T };");
-    }
-    const program = ts.createProgram([file, shared], {
+  const root = path.resolve("/__pasika_fixture__");
+  const file = path.join(root, "src", "card.tsx");
+  const shared = path.join(root, "src", "styles.ts");
+  const files = new Map([
+    [file, code],
+    [shared, extra],
+  ]);
+  if (code.includes('from "zod"')) {
+    files.set(
+      path.join(root, "node_modules", "zod", "index.d.ts"),
+      "export declare const homeFeedSchema: { parse<T>(value: T): T };",
+    );
+  }
+  const program = fixtureProgram(
+    root,
+    files,
+    {
       jsx: ts.JsxEmit.Preserve,
       lib: ["lib.es2022.d.ts"],
       types: [],
       strict: true,
       module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
-    });
-    const linter = new Linter({ configType: "flat", cwd: root });
-    return linter.verify(
-      code,
-      [
-        {
-          files: ["**/*.tsx"],
-          languageOptions: { parser: tsParser, parserOptions: { programs: [program] } },
-          plugins: {
-            pasika: {
-              rules: {
-                "no-arbitrary-tailwind": noArbitraryTailwindRule,
-                "no-styling-class-alias": noStylingClassAliasRule,
-              },
+    },
+    [file, shared],
+  );
+  const linter = new Linter({ configType: "flat", cwd: root });
+  return linter.verify(
+    code,
+    [
+      {
+        files: ["**/*.tsx"],
+        languageOptions: { parser: tsParser, parserOptions: { programs: [program] } },
+        plugins: {
+          pasika: {
+            rules: {
+              "no-arbitrary-tailwind": noArbitraryTailwindRule,
+              "no-styling-class-alias": noStylingClassAliasRule,
             },
           },
-          rules: { "pasika/no-arbitrary-tailwind": "error", "pasika/no-styling-class-alias": "error" },
         },
-      ],
-      { filename: file },
-    );
-  } finally {
-    process.chdir(previous);
-    rmSync(root, { recursive: true, force: true });
-  }
+        rules: { "pasika/no-arbitrary-tailwind": "error", "pasika/no-styling-class-alias": "error" },
+      },
+    ],
+    { filename: file },
+  );
 }
 
 test("rejects class-name enums selected through a Zod-parsed config and array mapping", () => {

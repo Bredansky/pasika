@@ -1,11 +1,9 @@
-import { mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
+import { describe, fixtureRuleTester } from "../rule-tester";
 import { preferEnumRule } from "./prefer-enum";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-prefer-enum-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const ruleTester = fixtureRuleTester(root);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 

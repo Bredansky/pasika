@@ -28,26 +28,39 @@ RuleTester.it = it;
 export class CwdAwareRuleTester extends RuleTester {
   // The base RuleTester constructor creates this Linter; the public type omits it.
   declare linter: Linter;
+  private readonly fixtureCwd: string | undefined;
+
+  constructor(config: ConstructorParameters<typeof RuleTester>[0], fixtureCwd?: string) {
+    super(config);
+    this.fixtureCwd = fixtureCwd;
+  }
 
   override run(...args: Parameters<RuleTester["run"]>): void {
     const [ruleName, rule, tests] = args;
     // A fresh Linter captures the current process.cwd() (our fixture root) on
     // every run, instead of the one frozen at import time before the chdir.
-    this.linter = new Linter({ configType: "flat" });
+    this.linter = new Linter({ configType: "flat", cwd: this.fixtureCwd });
     super.run(ruleName, rule, tests);
   }
 }
 
-export const ruleTester = new CwdAwareRuleTester({
-  languageOptions: {
-    parser: tsParser,
-    ecmaVersion: 2022,
-    sourceType: "module",
-    parserOptions: {
-      ecmaFeatures: { jsx: true },
+export function fixtureRuleTester(root?: string): CwdAwareRuleTester {
+  return new CwdAwareRuleTester(
+    {
+      languageOptions: {
+        parser: tsParser,
+        ecmaVersion: 2022,
+        sourceType: "module",
+        parserOptions: {
+          ecmaFeatures: { jsx: true },
+        },
+      },
     },
-  },
-});
+    root,
+  );
+}
+
+export const ruleTester = fixtureRuleTester();
 
 /** Absolute path inside the repository's notional `src/`, which the path-based rules resolve against. */
 export function srcFile(relativePath: string): string {

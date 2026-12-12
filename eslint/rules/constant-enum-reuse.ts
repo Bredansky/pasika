@@ -8,10 +8,11 @@
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
-import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
+import { getRepositorySources } from "../project/load-project";
+import type { RepositorySources } from "../project/repository-sources";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
 
@@ -42,75 +43,13 @@ interface Finding {
   message: string;
 }
 
-const SOURCE_EXTENSIONS = /\.[cm]?[jt]sx?$/u;
-const IGNORED_DIRECTORIES = new Set([
-  ".git",
-  ".next",
-  ".turbo",
-  ".cache",
-  ".tmp",
-  ".vercel",
-  ".vulyk",
-  "node_modules",
-  "coverage",
-  "dist",
-  "build",
-  "out",
-]);
-const REVALIDATE_AFTER_MS = 2_000;
+const cache = new WeakMap<RepositorySources, Map<string, Finding[]>>();
 
-interface CachedFindings {
-  checkedAt: number;
-  fingerprint: string;
-  findings: Map<string, Finding[]>;
-}
-
-const cache = new Map<string, CachedFindings>();
-
-/** Runtime source files throughout this repository, excluding generated/dependency trees. */
-function projectSources(root: string): { files: string[]; fingerprint: string } {
-  const files: string[] = [];
-  function visit(directory: string): void {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(directory, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        if (!IGNORED_DIRECTORIES.has(entry.name)) visit(path.join(directory, entry.name));
-      } else if (entry.isFile() && SOURCE_EXTENSIONS.test(entry.name) && !/\.d\.[cm]?ts$/u.test(entry.name)) {
-        files.push(path.join(directory, entry.name));
-      }
-    }
-  }
-  visit(root);
-  files.sort((a, b) => a.localeCompare(b));
-  const fingerprint = files
-    .map((file) => {
-      try {
-        const stat = fs.statSync(file);
-        return `${path.relative(root, file)}:${String(stat.mtimeMs)}:${String(stat.size)}`;
-      } catch {
-        return `${path.relative(root, file)}:missing`;
-      }
-    })
-    .join("|");
-  return { files, fingerprint };
-}
-
-function findingsFor(root: string): Map<string, Finding[]> {
-  const now = Date.now();
-  const cached = cache.get(root);
-  if (cached && now - cached.checkedAt < REVALIDATE_AFTER_MS) return cached.findings;
-  const { files, fingerprint } = projectSources(root);
-  if (cached?.fingerprint === fingerprint) {
-    cached.checkedAt = now;
-    return cached.findings;
-  }
-  const findings = build(files, root);
-  cache.set(root, { checkedAt: Date.now(), fingerprint, findings });
+function findingsFor(repository: RepositorySources): Map<string, Finding[]> {
+  const cached = cache.get(repository);
+  if (cached) return cached;
+  const findings = build(repository.sources, repository.root);
+  cache.set(repository, findings);
   return findings;
 }
 
@@ -196,10 +135,10 @@ function isFrameworkOwnedMetadata(file: string, name: string): boolean {
   );
 }
 
-function scan(file: string): { definitions: Definition[]; enums: EnumDefinition[] } {
+function scan(file: string, text: string): { definitions: Definition[]; enums: EnumDefinition[] } {
   const source = ts.createSourceFile(
     file,
-    fs.readFileSync(file, "utf8"),
+    text,
     ts.ScriptTarget.Latest,
     true,
     /\.[jt]sx$/iu.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
@@ -281,13 +220,13 @@ function add(findings: Map<string, Finding[]>, item: Finding & { file: string })
   findings.set(item.file, entries);
 }
 
-function build(files: readonly string[], root: string): Map<string, Finding[]> {
+function build(sources: ReadonlyMap<string, string>, root: string): Map<string, Finding[]> {
   const findings = new Map<string, Finding[]>();
   const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
-  for (const file of files) {
+  for (const [file, text] of sources) {
     try {
-      const result = scan(file);
+      const result = scan(file, text);
       definitions.push(...result.definitions);
       enums.push(...result.enums);
     } catch {
@@ -370,31 +309,36 @@ function build(files: readonly string[], root: string): Map<string, Finding[]> {
   return findings;
 }
 
-export const constantEnumReuseRule: Rule.RuleModule = {
-  meta: {
-    schema: [],
-    type: "problem",
-    docs: {
-      description: "Reuse identical string constants and reject any string const that duplicates an enum member value.",
-    },
-  },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
-    const root = path.dirname(sourceRoot);
-    const file = path.resolve(context.filename);
-    if (!file.startsWith(root + path.sep)) return {};
-    const current = findingsFor(root).get(file) ?? [];
-    return {
-      Program(node) {
-        if (file.startsWith(sourceRoot + path.sep)) reportRepeatedCssTransforms(context, sourceRoot);
-        for (const finding of current) {
-          context.report({
-            node,
-            loc: { line: finding.line, column: finding.column },
-            message: finding.message,
-          });
-        }
+export function createConstantEnumReuseRule(repositoryFor: (root: string) => RepositorySources): Rule.RuleModule {
+  return {
+    meta: {
+      schema: [],
+      type: "problem",
+      docs: {
+        description:
+          "Reuse identical string constants and reject any string const that duplicates an enum member value.",
       },
-    };
-  },
-};
+    },
+    create(context) {
+      const sourceRoot = sourceRootOf(context);
+      const root = path.dirname(sourceRoot);
+      const file = path.resolve(context.filename);
+      if (!file.startsWith(root + path.sep)) return {};
+      const current = findingsFor(repositoryFor(root)).get(file) ?? [];
+      return {
+        Program(node) {
+          if (file.startsWith(sourceRoot + path.sep)) reportRepeatedCssTransforms(context, sourceRoot);
+          for (const finding of current) {
+            context.report({
+              node,
+              loc: { line: finding.line, column: finding.column },
+              message: finding.message,
+            });
+          }
+        },
+      };
+    },
+  };
+}
+
+export const constantEnumReuseRule = createConstantEnumReuseRule(getRepositorySources);

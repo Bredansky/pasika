@@ -1,5 +1,11 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import {
+  buildRepositorySources,
+  isRepositorySourceDirectory,
+  isRepositorySourceFile,
+  type RepositorySources,
+} from "./repository-sources";
 import { buildProjectIndex, isModulePath, specifierCandidates, type ProjectIndex } from "./index";
 
 const REVALIDATE_AFTER_MS = 2000;
@@ -114,4 +120,52 @@ export function hasExactFileEntry(directory: string, entryName: string): boolean
 
 export function hasFileComponentOwner(directory: string, name: string): boolean {
   return hasExactFileEntry(directory, `${name}.tsx`);
+}
+
+const repositoryCache = new Map<string, { checkedAt: number; fingerprint: string; snapshot: RepositorySources }>();
+
+/** Capture repository-wide runtime sources without following generated or dependency directories. */
+export function getRepositorySources(root: string): RepositorySources {
+  const now = Date.now();
+  const cached = repositoryCache.get(root);
+  if (cached && now - cached.checkedAt < REVALIDATE_AFTER_MS) return cached.snapshot;
+  const files: string[] = [];
+  function visit(directory: string): void {
+    try {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory() && isRepositorySourceDirectory(entry.name)) visit(file);
+        else if (entry.isFile() && isRepositorySourceFile(root, file)) files.push(file);
+      }
+    } catch {
+      // An inaccessible directory cannot contribute source text.
+    }
+  }
+  visit(root);
+  files.sort((a, b) => a.localeCompare(b));
+  const fingerprint = JSON.stringify(
+    files.map((file) => {
+      try {
+        const stat = statSync(file);
+        return [file, stat.mtimeMs, stat.size];
+      } catch {
+        return [file];
+      }
+    }),
+  );
+  if (cached?.fingerprint === fingerprint) {
+    cached.checkedAt = now;
+    return cached.snapshot;
+  }
+  const sources = new Map<string, string>();
+  for (const file of files) {
+    try {
+      sources.set(file, readFileSync(file, "utf8"));
+    } catch {
+      // A file that disappears during loading cannot contribute to analysis.
+    }
+  }
+  const snapshot = buildRepositorySources(root, sources);
+  repositoryCache.set(root, { checkedAt: now, fingerprint, snapshot });
+  return snapshot;
 }

@@ -1,5 +1,3 @@
-import { mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -7,7 +5,7 @@ import { isProjectSourceFile } from "./source-file-scope";
 
 describe("The semantic source index treats production, test, spec and mock modules identically.", () => {
   it("includes each source filename role but excludes declarations and other trees", () => {
-    const project = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-source-scope-")));
+    const project = path.resolve("/__pasika_fixture__");
     const root = path.join(project, "src");
     function source(relative: string): ts.SourceFile {
       return ts.createSourceFile(path.join(project, relative), "", ts.ScriptTarget.Latest, true);

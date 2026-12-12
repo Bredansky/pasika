@@ -1,16 +1,16 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
+import ts from "typescript";
 import { vi } from "vitest";
-import { CwdAwareRuleTester, describe, ruleTester } from "../rule-tester";
+import { fixtureProgram } from "../project/fixture-program";
+import { CwdAwareRuleTester, describe, fixtureRuleTester } from "../rule-tester";
 import { preferEnumRule } from "./prefer-enum";
 
 // Typed parser-service fixture initialization can exceed 5 seconds under CI coverage.
 vi.setConfig({ testTimeout: 20_000 });
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-prefer-enum-tuples-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const ruleTester = fixtureRuleTester(root);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const diagnostic =
@@ -72,21 +72,12 @@ void describe("A reusable, closed set of two or more related string or numeric v
 
   // An imported tuple, including one re-exported through a constants barrel,
   // is the real-world M02 pattern. Typed parser services resolve that symbol.
-  mkdirSync(path.join(root, "src", "constants"), { recursive: true });
-  mkdirSync(path.join(root, "src", "schemas"), { recursive: true });
-  mkdirSync(path.join(root, "src", "types"), { recursive: true });
-  writeFileSync(
-    path.join(root, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: { noEmit: true, strict: true, target: "ES2022", module: "ESNext", moduleResolution: "Bundler" },
-      include: ["src/**/*.ts"],
-    }),
-  );
-  writeFileSync(
+  const files = new Map<string, string>();
+  files.set(
     file("constants/media-statuses.ts"),
     'export const mediaStatuses = ["pending", "stored", "too_large"] as const;',
   );
-  writeFileSync(file("constants/index.ts"), 'export { mediaStatuses } from "./media-statuses";');
+  files.set(file("constants/index.ts"), 'export { mediaStatuses } from "./media-statuses";');
 
   const importSchema = 'import { mediaStatuses } from "../constants"; const schema = z.enum(mediaStatuses);';
   const importAliasedSchema =
@@ -94,19 +85,28 @@ void describe("A reusable, closed set of two or more related string or numeric v
   const importedType =
     'import { mediaStatuses } from "../constants"; export type Status = (typeof mediaStatuses)[number];';
   const harmlessImport = 'import { mediaStatuses } from "../constants"; mediaStatuses.map((status) => status);';
-  writeFileSync(file("schemas/imported.ts"), importSchema);
-  writeFileSync(file("schemas/aliased.ts"), importAliasedSchema);
-  writeFileSync(file("types/imported.ts"), importedType);
-  writeFileSync(file("schemas/harmless.ts"), harmlessImport);
+  files.set(file("schemas/imported.ts"), importSchema);
+  files.set(file("schemas/aliased.ts"), importAliasedSchema);
+  files.set(file("types/imported.ts"), importedType);
+  files.set(file("schemas/harmless.ts"), harmlessImport);
 
-  const typedTester = new CwdAwareRuleTester({
-    languageOptions: {
-      parser: tsParser,
-      ecmaVersion: 2022,
-      sourceType: "module",
-      parserOptions: { projectService: true },
-    },
+  const program = fixtureProgram(root, files, {
+    strict: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
   });
+  const typedTester = new CwdAwareRuleTester(
+    {
+      languageOptions: {
+        parser: tsParser,
+        ecmaVersion: 2022,
+        sourceType: "module",
+        parserOptions: { programs: [program], tsconfigRootDir: root },
+      },
+    },
+    root,
+  );
 
   typedTester.run("prefer-enum: imported domain tuples", preferEnumRule, {
     valid: [{ code: harmlessImport, filename: file("schemas/harmless.ts") }],

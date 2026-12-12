@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearProjectIndex, getProjectIndex, resolveFileSpecifier } from "./load-project";
+import { clearProjectIndex, getProjectIndex, getRepositorySources, resolveFileSpecifier } from "./load-project";
 
 const tempDirs: string[] = [];
 
@@ -39,6 +39,32 @@ describe("project loader integration", () => {
       path.join(sourceRoot, "theme.css"),
     );
     expect(resolveFileSpecifier(path.join(sourceRoot, "value.ts"), "./missing", sourceRoot)).toBeUndefined();
+  });
+
+  it("captures repository-wide runtime sources and refreshes the snapshot without admitting dependencies or build output", () => {
+    const root = fixture();
+    const src = path.join(root, "src");
+    const entry = path.join(root, "settings.ts");
+    mkdirSync(src);
+    mkdirSync(path.join(root, "node_modules"));
+    mkdirSync(path.join(root, "dist"));
+    writeFileSync(entry, "export const settings = 1;");
+    writeFileSync(path.join(src, "index.ts"), "export const app = 1;");
+    writeFileSync(path.join(src, "types.d.ts"), "declare const ignored: string;");
+    writeFileSync(path.join(root, "node_modules", "vendor.ts"), "export const ignored = 1;");
+    writeFileSync(path.join(root, "dist", "build.js"), "export const ignored = 2;");
+    vi.useFakeTimers();
+    const first = getRepositorySources(root);
+    expect([...first.sources.keys()].sort()).toEqual([entry, path.join(src, "index.ts")].sort());
+    expect(getRepositorySources(root)).toBe(first);
+    vi.advanceTimersByTime(2001);
+    expect(getRepositorySources(root)).toBe(first);
+    writeFileSync(entry, "export const settings = 123;");
+    vi.advanceTimersByTime(2001);
+    const updated = getRepositorySources(root);
+    expect(updated).not.toBe(first);
+    expect(updated.sources.get(entry)).toBe("export const settings = 123;");
+    expect(first.sources.get(entry)).toBe("export const settings = 1;");
   });
 
   it("refreshes package API metadata independently of changes in the source tree", () => {
