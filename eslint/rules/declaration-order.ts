@@ -11,12 +11,23 @@ import ts from "typescript";
 import { sourceRootOf } from "./project-root";
 
 const MESSAGE =
-  "Order independent declarations as types (private then exported, alphabetically), enums, constants (private then exported, alphabetically), functions, then local exports. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Order independent declarations as types, private enums and constants, exported enums and constants, functions, then local exports. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
 
 enum DeclarationKind {
   Type,
   Enum,
   Constant,
+  Function,
+  Export,
+}
+
+enum DeclarationOrder {
+  PrivateType,
+  ExportedType,
+  PrivateEnum,
+  PrivateConstant,
+  ExportedEnum,
+  ExportedConstant,
   Function,
   Export,
 }
@@ -105,18 +116,40 @@ function entryFor(node: ts.Statement, overloadedNames: ReadonlySet<string>): Ent
 
 function isExportedDeclaration(entry: Entry): boolean {
   return (
-    (entry.kind === DeclarationKind.Type || entry.kind === DeclarationKind.Constant) &&
+    (entry.kind === DeclarationKind.Type ||
+      entry.kind === DeclarationKind.Enum ||
+      entry.kind === DeclarationKind.Constant) &&
     ts.canHaveModifiers(entry.node) &&
     Boolean(ts.getModifiers(entry.node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
   );
 }
 
+function declarationRank(entry: Entry): number {
+  const exported = isExportedDeclaration(entry);
+  switch (entry.kind) {
+    case DeclarationKind.Type:
+      return exported ? DeclarationOrder.ExportedType : DeclarationOrder.PrivateType;
+    case DeclarationKind.Enum:
+      return exported ? DeclarationOrder.ExportedEnum : DeclarationOrder.PrivateEnum;
+    case DeclarationKind.Constant:
+      return exported ? DeclarationOrder.ExportedConstant : DeclarationOrder.PrivateConstant;
+    case DeclarationKind.Function:
+      return DeclarationOrder.Function;
+    case DeclarationKind.Export:
+      return DeclarationOrder.Export;
+  }
+}
+
 function compareEntries(first: Entry, second: Entry): number {
-  if (first.kind !== second.kind) return first.kind - second.kind;
-  if (first.kind === DeclarationKind.Type || first.kind === DeclarationKind.Constant) {
-    const visibility = Number(isExportedDeclaration(first)) - Number(isExportedDeclaration(second));
-    if (visibility) return visibility;
-  } else return 0;
+  const groupOrder = declarationRank(first) - declarationRank(second);
+  if (groupOrder) return groupOrder;
+  if (
+    first.kind === DeclarationKind.Enum ||
+    first.kind === DeclarationKind.Function ||
+    first.kind === DeclarationKind.Export
+  ) {
+    return 0;
+  }
   if (first.name === second.name) return 0;
   return first.name < second.name ? -1 : 1;
 }
@@ -159,7 +192,7 @@ export const declarationOrderRule: Rule.RuleModule = {
     fixable: "code",
     docs: {
       description:
-        "Order safely movable module declarations and alphabetize private and exported types and constants separately.",
+        "Group private and exported enums separately, and alphabetize private and exported types and constants.",
     },
   },
   create(context) {
