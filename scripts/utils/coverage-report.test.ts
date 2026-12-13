@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, describe, it } from "vitest";
+import { describe, it } from "vitest";
 import type { Requirement } from "../types";
-import { buildCoverageReport, type CoverageIssue } from "./coverage-report";
+import { analyzeCoverage, type CoverageIssue } from "./coverage-report";
 import { hashRequirement, normalizeRequirement } from "./normalize";
+import { parseCapturedDocs } from "./parse-docs";
 
 /** A Rule whose bullets give every branch of the report one requirement to hang off. */
 const DOC = `# Example Rule
@@ -20,21 +19,9 @@ A rule the fixture records.
 - A module MUST NOT call fetch directly.
 `;
 
-/** Titles the rules tree carries, so one requirement has a test behind it and one does not. */
-const TEST_FILE = `void describe("A module MUST use named exports.", () => {});\nvoid describe("An unrelated title.", () => {});\n`;
-
-const root = mkdtempSync(path.join(tmpdir(), "pasika-coverage-report-"));
+const root = path.resolve("/__pasika_coverage_report_fixture__");
 const docsRoot = path.join(root, "docs");
-const rulesDir = path.join(root, "eslint", "rules");
-
-mkdirSync(path.join(docsRoot, "rules"), { recursive: true });
-mkdirSync(path.join(rulesDir, "package-json"), { recursive: true });
-writeFileSync(path.join(docsRoot, "rules", "example-rule.md"), DOC);
-writeFileSync(path.join(rulesDir, "package-json", "example-rule.test.ts"), TEST_FILE);
-
-afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
-});
+const docs = parseCapturedDocs(docsRoot, new Map([[path.join(docsRoot, "rules", "example-rule.md"), DOC]]));
 
 /** A registry entry for a bullet of the fixture doc. */
 function recorded(bullet: string, ref?: string): Requirement {
@@ -55,7 +42,11 @@ const REGISTRY = {
   ],
 };
 
-const report = buildCoverageReport({ docsRoot, registry: REGISTRY, rulesDir });
+const report = analyzeCoverage({
+  docs,
+  registry: REGISTRY,
+  testTitles: new Set(["A module MUST use named exports.", "An unrelated title."]),
+});
 
 function issuesOf(kind: CoverageIssue["kind"]): CoverageIssue[] {
   return report.issues.filter((issue) => issue.kind === kind);

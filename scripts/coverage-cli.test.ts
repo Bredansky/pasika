@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { physicalFixture } from "../test-utils/physical-fixture";
 
 const mocks = vi.hoisted(() => ({
   log: vi.fn(),
@@ -19,7 +19,8 @@ vi.mock("./utils/classify", () => ({ classifyRequirement: mocks.classify }));
 
 const originalCwd = process.cwd();
 const originalArgv = process.argv;
-const project = mkdtempSync(path.join(tmpdir(), "pasika-cli-"));
+const projectFixture = physicalFixture("coverage-cli");
+const project = projectFixture.root;
 const registry = path.join(project, "scripts", "registry.json");
 const docs = path.join(project, "docs");
 mkdirSync(path.dirname(registry), { recursive: true });
@@ -64,7 +65,7 @@ afterEach(() => {
 });
 
 afterAll((): void => {
-  rmSync(project, { recursive: true, force: true });
+  projectFixture.cleanup();
 });
 
 void describe("coverage CLI", () => {
@@ -142,7 +143,8 @@ void describe("coverage CLI", () => {
   });
 
   it("rejects a project with no documentation directory", async () => {
-    const emptyDocs = mkdtempSync(path.join(tmpdir(), "pasika-cli-no-docs-"));
+    const emptyDocsFixture = physicalFixture("coverage-no-docs");
+    const emptyDocs = emptyDocsFixture.root;
     try {
       mkdirSync(path.join(emptyDocs, "scripts"), { recursive: true });
       writeFileSync(path.join(emptyDocs, "scripts", "registry.json"), "{}");
@@ -150,18 +152,19 @@ void describe("coverage CLI", () => {
       expect(mocks.logError).toHaveBeenCalledWith(expect.stringContaining("No documentation folder"));
     } finally {
       process.chdir(originalCwd);
-      rmSync(emptyDocs, { recursive: true, force: true });
+      emptyDocsFixture.cleanup();
     }
   });
 
   it("rejects a location with no registry in its ancestor tree", async () => {
-    const missing = mkdtempSync(path.join(tmpdir(), "pasika-cli-missing-"));
+    const missingFixture = physicalFixture("coverage-missing");
+    const missing = missingFixture.root;
     try {
       await invoke([], missing);
       expect(mocks.logError).toHaveBeenCalledWith(expect.stringContaining("No scripts"));
     } finally {
       process.chdir(originalCwd);
-      rmSync(missing, { recursive: true, force: true });
+      missingFixture.cleanup();
     }
   });
 });

@@ -1,12 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { withPhysicalFixture } from "../../../test-utils/physical-fixture";
 import { loadHuskyConfiguration } from "./configuration";
 
 it("loads hook configuration from a real repository at the I/O boundary", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-hook-loader-"));
-  try {
+  withPhysicalFixture("husky-config", (root) => {
     expect(loadHuskyConfiguration(root)).toEqual({ preCommit: undefined, usesVulyk: false, tracksSuppressions: false });
     mkdirSync(path.join(root, ".husky"));
     writeFileSync(path.join(root, ".husky", "pre-commit"), "npm run typecheck");
@@ -17,7 +16,5 @@ it("loads hook configuration from a real repository at the I/O boundary", () => 
       usesVulyk: true,
       tracksSuppressions: true,
     });
-  } finally {
-    rmSync(root, { force: true, recursive: true });
-  }
+  });
 });

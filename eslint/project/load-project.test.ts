@@ -1,24 +1,24 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { physicalFixture, type PhysicalFixture } from "../../test-utils/physical-fixture";
 import { loadRootConfigFiles, loadVitestConfig, loadWorkflowInputs } from "../rules/package-json/project-config-files";
 import { loadTailwindDefaults } from "../rules/tailwind/tailwind-defaults";
 import { loadUnknownUtilityStyles } from "../rules/unknown-utility-sources";
 import { clearProjectIndex, getProjectIndex, getRepositorySources, resolveFileSpecifier } from "./load-project";
 
-const tempDirs: string[] = [];
+const fixtures: PhysicalFixture[] = [];
 
 afterEach(() => {
   vi.useRealTimers();
   clearProjectIndex();
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { force: true, recursive: true });
+  for (const created of fixtures.splice(0)) created.cleanup();
 });
 
 function fixture(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-project-loader-"));
-  tempDirs.push(root);
-  return root;
+  const created = physicalFixture("project-loader");
+  fixtures.push(created);
+  return created.root;
 }
 
 describe("project loader integration", () => {

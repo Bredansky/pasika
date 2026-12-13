@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { withPhysicalFixture } from "../../../test-utils/physical-fixture";
 import { buildDocsSnapshot } from "./docs-snapshot";
 import { loadDocsSnapshot } from "./docs-snapshot-loader";
 
@@ -38,8 +38,7 @@ describe("documentation snapshots", () => {
   });
 
   it("captures added, edited, and removed documents across successive physical loads", () => {
-    const sandbox = mkdtempSync(path.join(tmpdir(), "pasika-docs-loader-"));
-    try {
+    withPhysicalFixture("docs-loader", (sandbox) => {
       const root = path.join(sandbox, "docs");
       const guide = path.join(root, "sample-guide", "sample-guide.md");
       const reference = path.join(root, "sample-guide", "references", "terms-reference.md");
@@ -59,8 +58,6 @@ describe("documentation snapshots", () => {
       const changed = loadDocsSnapshot(guide);
       expect(changed?.docs.map((doc) => [doc.fileName, doc.title])).toEqual([["sample-guide.md", "Updated Guide"]]);
       expect(changed?.sources.has(reference)).toBe(false);
-    } finally {
-      rmSync(sandbox, { recursive: true, force: true });
-    }
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { allPasikaRuleIds } from "../../eslint/index";
 import type { Registry, Requirement } from "../types";
-import { parseDocs } from "./parse-docs";
+import { parseDocs, type ParsedDoc } from "./parse-docs";
 
 export interface ClassifyInput {
   /** Hash of the requirement, as `coverage` prints it. */
@@ -36,11 +36,22 @@ export function classifyRequirement(options: {
   registry: Registry;
   input: ClassifyInput;
 }): ClassifyResult {
-  const { docsRoot, registry, input } = options;
+  return classifyCapturedRequirement({
+    docs: parseDocs(options.docsRoot),
+    registry: options.registry,
+    input: options.input,
+  });
+}
 
-  const parsed = parseDocs(docsRoot).flatMap((doc) =>
-    doc.requirements.map((requirement) => ({ doc: doc.doc, requirement })),
-  );
+/** Pure classification against a captured docs snapshot. */
+export function classifyCapturedRequirement(options: {
+  docs: readonly ParsedDoc[];
+  registry: Registry;
+  input: ClassifyInput;
+}): ClassifyResult {
+  const { docs, registry, input } = options;
+
+  const parsed = docs.flatMap((doc) => doc.requirements.map((requirement) => ({ doc: doc.doc, requirement })));
   const match = parsed.find((entry) => entry.requirement.hash === input.hash);
   if (!match) {
     throw new Error(`No requirement in the documentation has hash "${input.hash}". Run coverage to list them.`);

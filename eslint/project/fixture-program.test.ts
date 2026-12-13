@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
+import { withPhysicalFixture } from "../../test-utils/physical-fixture";
 import { preferEnumRule } from "../rules/prefer-enum";
 import { fixtureProgram } from "./fixture-program";
 
@@ -76,8 +76,7 @@ describe("in-memory TypeScript compiler host", () => {
   });
 
   it("matches the real ESLint project service for semantic rule diagnostics", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "pasika-parser-integration-"));
-    try {
+    withPhysicalFixture("parser-integration", (root) => {
       const sourceRoot = path.join(root, "src");
       mkdirSync(sourceRoot);
       const filename = path.join(sourceRoot, "example.ts");
@@ -121,8 +120,6 @@ describe("in-memory TypeScript compiler host", () => {
       expect(physical).toHaveLength(1);
       expect(physical[0]?.message).toContain("parameter name receives multiple distinct fixed values");
       expect(lint({ programs: [program], tsconfigRootDir: root })).toEqual(physical);
-    } finally {
-      rmSync(root, { force: true, recursive: true });
-    }
+    });
   });
 });

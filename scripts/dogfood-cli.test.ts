@@ -1,8 +1,8 @@
 import type * as fsNative from "node:fs";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { physicalFixture } from "../test-utils/physical-fixture";
 
 const mocks = vi.hoisted(() => ({
   log: vi.fn(),
@@ -28,10 +28,11 @@ vi.mock("node:fs", async (importOriginal) => {
 
 const initialCwd = process.cwd();
 const initialArgv = process.argv;
-const target = mkdtempSync(path.join(tmpdir(), "pasika-dogfood-test-"));
+const targetFixture = physicalFixture("dogfood-cli");
+const target = targetFixture.root;
 mkdirSync(path.join(target, "src"), { recursive: true });
 afterAll((): void => {
-  rmSync(target, { recursive: true, force: true });
+  targetFixture.cleanup();
 });
 
 async function run(args: string[]): Promise<void> {

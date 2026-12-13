@@ -89,8 +89,8 @@ function findDocLinks(line: string): string[] {
   return [...line.matchAll(/\]\((?<target>[^)]*\.md[^)]*)\)/g)].map((match) => match.groups?.target ?? "");
 }
 
-export function parseDoc(filePath: string, docsRoot: string): ParsedDoc {
-  const body = readFileSync(filePath, "utf8");
+/** Parse one already-captured Markdown source without filesystem access. */
+export function parseDocSource(filePath: string, docsRoot: string, body: string): ParsedDoc {
   const sourceLines = body.split("\n");
   const prose = toProse(body, "$<content>");
   const proseWithoutCode = toProse(body, "");
@@ -147,6 +147,25 @@ export function parseDoc(filePath: string, docsRoot: string): ParsedDoc {
     docLinks,
     sectionHeadings,
   };
+}
+
+/** Analyze a captured documentation tree, independent of how it was loaded. */
+export function parseCapturedDocs(docsRoot: string, sources: ReadonlyMap<string, string>): ParsedDoc[] {
+  return [...sources]
+    .filter(([file]) => {
+      const relative = path.relative(docsRoot, file);
+      if (!relative || relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative)) {
+        return false;
+      }
+      const parts = relative.split(path.sep);
+      return relative.endsWith(".md") && parts.slice(0, -1).every((part) => !part.startsWith("_"));
+    })
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([file, body]) => parseDocSource(file, docsRoot, body));
+}
+
+export function parseDoc(filePath: string, docsRoot: string): ParsedDoc {
+  return parseDocSource(filePath, docsRoot, readFileSync(filePath, "utf8"));
 }
 
 export function parseDocs(docsRoot: string): ParsedDoc[] {

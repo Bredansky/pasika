@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "vitest";
 import type { Registry, Requirement } from "./types";
-import { classifyRequirement } from "./utils/classify";
-import { parseDocs } from "./utils/parse-docs";
-import { readRegistry, writeRegistry } from "./utils/registry";
+import { classifyCapturedRequirement } from "./utils/classify";
+import { parseCapturedDocs } from "./utils/parse-docs";
+import { sortRegistry } from "./utils/registry";
 
 const DOC = `# Example Rule
 
@@ -32,18 +30,18 @@ export function sum() {}
 Why: the export is named.
 `;
 
-const docsRoot = mkdtempSync(path.join(tmpdir(), "pasika-coverage-"));
-mkdirSync(path.join(docsRoot, "rules"), { recursive: true });
-writeFileSync(path.join(docsRoot, "rules", "example-rule.md"), DOC);
-
-const requirements = parseDocs(docsRoot).flatMap((doc) => doc.requirements);
+const docsRoot = path.resolve("/__pasika_coverage_fixture__/docs");
+const docs = parseCapturedDocs(docsRoot, new Map([[path.join(docsRoot, "rules", "example-rule.md"), DOC]]));
+const requirements = docs.flatMap((doc) => doc.requirements);
 const [mustRequirement, mayRequirement] = requirements;
 if (!mustRequirement || !mayRequirement) throw new Error("fixture did not parse two requirements");
 
 const emptyRegistry: Registry = { requirements: [] };
 
-const classify = (input: Parameters<typeof classifyRequirement>[0]["input"]): ReturnType<typeof classifyRequirement> =>
-  classifyRequirement({ docsRoot, registry: emptyRegistry, input });
+const classify = (
+  input: Parameters<typeof classifyCapturedRequirement>[0]["input"],
+): ReturnType<typeof classifyCapturedRequirement> =>
+  classifyCapturedRequirement({ docs, registry: emptyRegistry, input });
 
 void describe("classifyRequirement", () => {
   it("rejects a hash that no requirement in the documentation has", () => {
@@ -100,8 +98,8 @@ void describe("classifyRequirement", () => {
 
   it("replaces rather than duplicates when the same requirement is classified again", () => {
     const first = classify({ hash: mustRequirement.hash, note: "applied by judgment" });
-    const second = classifyRequirement({
-      docsRoot,
+    const second = classifyCapturedRequirement({
+      docs,
       registry: first.registry,
       input: { hash: mustRequirement.hash, ref: "pasika/filename-case", note: "reports a default export" },
     });
@@ -126,26 +124,24 @@ function toEntry(parsed: { doc: string; raw: string; hash: string }): Requiremen
 
 void describe("writeRegistry", () => {
   it("writes entries in document order, then line order within each doc", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "pasika-write-"));
-    mkdirSync(path.join(root, "rules"), { recursive: true });
+    const root = path.resolve("/__pasika_write_fixture__/docs");
     // Two docs whose path order and requirement order both matter.
-    writeFileSync(
-      path.join(root, "rules", "b-rule.md"),
-      "# B Rule\n\n- A b-first requirement MUST hold.\n- A b-second requirement MUST hold too.\n",
+    const captured = parseCapturedDocs(
+      root,
+      new Map([
+        [
+          path.join(root, "rules", "b-rule.md"),
+          "# B Rule\n\n- A b-first requirement MUST hold.\n- A b-second requirement MUST hold too.\n",
+        ],
+        [
+          path.join(root, "rules", "a-rule.md"),
+          "# A Rule\n\n- An a-first requirement MUST hold.\n- An a-second requirement MUST hold too.\n",
+        ],
+      ]),
     );
-    writeFileSync(
-      path.join(root, "rules", "a-rule.md"),
-      "# A Rule\n\n- An a-first requirement MUST hold.\n- An a-second requirement MUST hold too.\n",
-    );
-
-    const parsed = parseDocs(root).flatMap((doc) =>
-      doc.requirements.map((requirement) => ({ doc: doc.doc, ...requirement })),
-    );
+    const parsed = captured.flatMap((doc) => doc.requirements.map((requirement) => ({ doc: doc.doc, ...requirement })));
     // Deliberately shuffled: reverse of the doc order.
-    const registryPath = path.join(root, "registry.json");
-    writeRegistry(registryPath, { requirements: parsed.map(toEntry).reverse() }, root);
-
-    const written = readRegistry(registryPath);
+    const written = sortRegistry({ requirements: parsed.map(toEntry).reverse() }, captured);
     assert.deepEqual(
       written.requirements.map((entry) => entry.hash),
       parsed.map((entry) => entry.hash),
@@ -154,12 +150,12 @@ void describe("writeRegistry", () => {
   });
 
   it("places an entry whose hash the docs no longer contain after the parsed ones", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "pasika-write-"));
-    writeFileSync(path.join(root, "only-rule.md"), "# Only Rule\n\n- The one requirement MUST hold.\n");
-
-    const parsed = parseDocs(root).flatMap((doc) =>
-      doc.requirements.map((requirement) => ({ doc: doc.doc, ...requirement })),
+    const root = path.resolve("/__pasika_write_fixture__/docs");
+    const captured = parseCapturedDocs(
+      root,
+      new Map([[path.join(root, "only-rule.md"), "# Only Rule\n\n- The one requirement MUST hold.\n"]]),
     );
+    const parsed = captured.flatMap((doc) => doc.requirements.map((requirement) => ({ doc: doc.doc, ...requirement })));
     const stale: Requirement = {
       doc: "only-rule.md",
       text: "A removed requirement MUST be gone.",
@@ -167,10 +163,7 @@ void describe("writeRegistry", () => {
       note: "the bullet was deleted from the doc",
     };
 
-    const registryPath = path.join(root, "registry.json");
-    writeRegistry(registryPath, { requirements: [stale, ...parsed.map(toEntry)] }, root);
-
-    const written = readRegistry(registryPath);
+    const written = sortRegistry({ requirements: [stale, ...parsed.map(toEntry)] }, captured);
     assert.deepEqual(
       written.requirements.map((entry) => entry.hash),
       [...parsed.map((entry) => entry.hash), stale.hash],
