@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDocsSnapshot } from "./docs-snapshot";
@@ -33,5 +35,32 @@ describe("documentation snapshots", () => {
     expect(snapshot?.sources.has(guide)).toBe(true);
     expect(snapshot?.docs.some((doc) => doc.fileName === "glossary-reference.md")).toBe(true);
     expect(snapshot?.docs.every((doc) => !doc.doc.includes("/_templates/"))).toBe(true);
+  });
+
+  it("captures added, edited, and removed documents across successive physical loads", () => {
+    const sandbox = mkdtempSync(path.join(tmpdir(), "pasika-docs-loader-"));
+    try {
+      const root = path.join(sandbox, "docs");
+      const guide = path.join(root, "sample-guide", "sample-guide.md");
+      const reference = path.join(root, "sample-guide", "references", "terms-reference.md");
+      mkdirSync(path.dirname(guide), { recursive: true });
+      writeFileSync(guide, "# First Guide");
+
+      expect(loadDocsSnapshot(guide)?.docs.map((doc) => doc.fileName)).toEqual(["sample-guide.md"]);
+
+      mkdirSync(path.dirname(reference));
+      writeFileSync(reference, "# Terms Reference");
+      const added = loadDocsSnapshot(guide);
+      expect(added?.docs.map((doc) => doc.fileName)).toEqual(["terms-reference.md", "sample-guide.md"]);
+      expect(added?.sources.get(reference)).toBe("# Terms Reference");
+
+      writeFileSync(guide, "# Updated Guide");
+      unlinkSync(reference);
+      const changed = loadDocsSnapshot(guide);
+      expect(changed?.docs.map((doc) => [doc.fileName, doc.title])).toEqual([["sample-guide.md", "Updated Guide"]]);
+      expect(changed?.sources.has(reference)).toBe(false);
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true });
+    }
   });
 });

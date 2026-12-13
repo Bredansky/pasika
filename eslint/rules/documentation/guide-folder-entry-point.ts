@@ -38,13 +38,17 @@ export function createGuideFolderEntryPointRule(
               .filter((folder) => path.resolve(folder) !== path.resolve(docsRoot)),
           );
 
-          // Check if current file is in a guide folder that needs an entry point
+          // A missing entry point has no source file for ESLint to visit.
+          // Report on actual support documents as well as root-level files.
           const currentDir = path.dirname(filename);
+          const guideDir = ["rules", "references"].includes(path.basename(currentDir))
+            ? path.dirname(currentDir)
+            : currentDir;
 
-          if (guideFolders.has(currentDir)) {
-            const expectedEntryPoint = `${path.basename(currentDir)}.md`;
+          if (guideFolders.has(guideDir)) {
+            const expectedEntryPoint = `${path.basename(guideDir)}.md`;
             const hasEntryPoint = docs.some(
-              (doc) => path.dirname(doc.filePath) === currentDir && doc.fileName === expectedEntryPoint,
+              (doc) => path.dirname(doc.filePath) === guideDir && doc.fileName === expectedEntryPoint,
             );
 
             if (!hasEntryPoint) {

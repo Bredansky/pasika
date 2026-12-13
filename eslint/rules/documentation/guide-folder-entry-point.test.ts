@@ -6,6 +6,7 @@ import { describe, documentationRuleTester } from "./rule-tester";
 
 const root = path.resolve("/__pasika_guide_fixture__", "docs");
 const guide = path.join(root, "feature");
+const sourceFile = path.join(guide, "rules", "sample-rule.md");
 const message = "folder holds support documents but has no feature.md entry point";
 
 function fixture(files: Record<string, string>): MarkdownRuleDefinition {
@@ -19,7 +20,7 @@ void describe("A Guide with support files MUST become a folder named the same as
       { filename: path.join(root, "rules", "top-rule.md"), code: "# Top level" },
       { filename: path.join(root, "unrelated.md"), code: "# Unrelated" },
     ],
-    invalid: [{ filename: path.join(guide, "feature.md"), code: "# Feature", errors: [{ message }] }],
+    invalid: [{ filename: sourceFile, code: "# Rule", errors: [{ message }] }],
   });
 
   documentationRuleTester.run(
@@ -29,7 +30,13 @@ void describe("A Guide with support files MUST become a folder named the same as
       "feature/feature-guide.md": "# Feature guide",
       "feature/feature.md": "# Feature",
     }),
-    { valid: [{ filename: path.join(guide, "feature.md"), code: "# Feature" }], invalid: [] },
+    {
+      valid: [
+        { filename: path.join(guide, "feature.md"), code: "# Feature" },
+        { filename: sourceFile, code: "# Rule" },
+      ],
+      invalid: [],
+    },
   );
 
   documentationRuleTester.run(
@@ -38,6 +45,15 @@ void describe("A Guide with support files MUST become a folder named the same as
       "feature/references/example-reference.md": "# Reference",
       "feature/feature-guide.md": "# Feature Guide",
     }),
-    { valid: [], invalid: [{ filename: path.join(guide, "feature.md"), code: "# Feature", errors: [{ message }] }] },
+    {
+      valid: [],
+      invalid: [
+        {
+          filename: path.join(guide, "references", "example-reference.md"),
+          code: "# Reference",
+          errors: [{ message }],
+        },
+      ],
+    },
   );
 });

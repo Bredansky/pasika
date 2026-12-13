@@ -1,5 +1,12 @@
 import path from "node:path";
-import type { DocMeta } from "./project-index";
+
+export interface DocMeta {
+  filePath: string;
+  doc: string;
+  fileName: string;
+  kind?: "guide" | "rule" | "reference" | "policy";
+  title: string;
+}
 
 export interface DocsSnapshot {
   docsRoot: string;
