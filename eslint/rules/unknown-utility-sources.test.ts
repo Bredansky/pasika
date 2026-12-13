@@ -11,6 +11,35 @@ function resolve(importName: string, packages: ReadonlyMap<string, string>): Rea
 }
 
 describe("npm stylesheet imports use an explicit read-only package boundary", () => {
+  it("ignores absent, malformed, non-CSS and escaping package exports using only virtual manifests", () => {
+    const installedCss = path.join(packageRoot("@fixture/css"), "colors.css");
+    const ignoredJavaScript = path.join(packageRoot("no-styles"), "index.js");
+    const outsideCss = path.join(root, "node_modules", "other.css");
+    const packageFiles = new Map([
+      [path.join(packageRoot("@fixture/css"), "package.json"), JSON.stringify({ style: "./colors.css" })],
+      [installedCss, "@theme { --color-primary-canvas: red; }"],
+      [path.join(packageRoot("no-styles"), "package.json"), JSON.stringify({ main: "./index.js" })],
+      [ignoredJavaScript, "export const ignored = true;"],
+      [path.join(packageRoot("bad-manifest"), "package.json"), "{ invalid JSON"],
+      [path.join(packageRoot("missing-style"), "package.json"), JSON.stringify({ style: "./absent.css" })],
+      [path.join(packageRoot("unsafe-style"), "package.json"), JSON.stringify({ style: "../other.css" })],
+      [outsideCss, "@theme { --color-unsafe: red; }"],
+    ]);
+    const imports = [
+      '@import "@fixture/css";',
+      '@import "no-styles";',
+      '@import "bad-manifest";',
+      '@import "missing-style";',
+      '@import "unsafe-style";',
+      '@import "missing-package";',
+    ].join("\n");
+    const sources = resolveImportedStylesheets(new Map([[entry, imports]]), (file) => packageFiles.get(file));
+    expect([...sources.keys()].sort()).toEqual([entry, installedCss].sort());
+    expect(sources.get(installedCss)).toBe("@theme { --color-primary-canvas: red; }");
+    expect(sources.has(ignoredJavaScript)).toBe(false);
+    expect(sources.has(outsideCss)).toBe(false);
+  });
+
   it("resolves the selected exports subpath rather than an unrelated root style condition", () => {
     const pkg = packageRoot("@fixture/theme");
     const rootCss = path.join(pkg, "root.css");
