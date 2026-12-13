@@ -4,12 +4,12 @@
  * every block of a shared glossary must be read by one of them, so a split
  * belongs to a workflow rather than to an author's taxonomy.
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { MarkdownRuleDefinition } from "@eslint/markdown";
 import type { Heading, Nodes, Root } from "mdast";
+import type { DocsSnapshot } from "./docs-snapshot";
+import { loadDocsSnapshot } from "./docs-snapshot-loader";
 import { getFilename, getTextContent, headingAnchor, isDocLink, linkTarget } from "./helpers";
-import { findDocsRoot, getProjectDocs } from "./project-index";
 
 /** Whether a reference document is the guide's glossary, the only kind that defines terms. */
 function isGlossary(filePath: string): boolean {
@@ -53,10 +53,9 @@ function extractTableTerms(content: string): GlossaryTerm[] {
  * under `## <Group> Terms` headings — contributes the term column of those
  * tables; one without tables falls back to its `## Term` headings.
  */
-function extractGlossaryTerms(filePath: string): GlossaryTerm[] {
+function extractGlossaryTerms(filePath: string, content: string): GlossaryTerm[] {
   if (!isGlossary(filePath)) return [];
 
-  const content = readFileSync(filePath, "utf8");
   const tableTerms = extractTableTerms(content);
   if (tableTerms.length > 0) return tableTerms;
 
@@ -75,11 +74,11 @@ function extractGlossaryTerms(filePath: string): GlossaryTerm[] {
  * The block headings a glossary groups its tables under. A glossary that keeps
  * one table has none, which is what its single block requires.
  */
-function extractBlockHeadings(filePath: string): string[] {
+function extractBlockHeadings(content: string): string[] {
   const headings: string[] = [];
   let fenced = false;
 
-  for (const line of readFileSync(filePath, "utf8").split("\n")) {
+  for (const line of content.split("\n")) {
     if (/^\s*(?:```|~~~)/.test(line)) {
       fenced = !fenced;
       continue;
@@ -161,93 +160,99 @@ function collectDocLinks(node: Nodes, out: string[]): void {
   }
 }
 
-export const glossaryTermLinkingRule: MarkdownRuleDefinition = {
-  meta: {
-    type: "problem",
-    docs: {
-      description:
-        "A How To section whose steps use glossary terms must link that Reference from the first step, and every block of a shared glossary must be read by one of them.",
-      recommended: true,
+export function createGlossaryTermLinkingRule(
+  snapshotFor: (file: string) => DocsSnapshot | undefined,
+): MarkdownRuleDefinition {
+  return {
+    meta: {
+      type: "problem",
+      docs: {
+        description:
+          "A How To section whose steps use glossary terms must link that Reference from the first step, and every block of a shared glossary must be read by one of them.",
+        recommended: true,
+      },
     },
-  },
-  create(context) {
-    return {
-      root(node: Root) {
-        const filename = getFilename(context);
-        if (!filename.endsWith("-guide.md")) return;
+    create(context) {
+      return {
+        root(node: Root) {
+          const filename = getFilename(context);
+          if (!filename.endsWith("-guide.md")) return;
 
-        const docsRoot = findDocsRoot(filename);
-        if (!docsRoot) return;
+          const snapshot = snapshotFor(filename);
+          if (!snapshot) return;
 
-        const docs = getProjectDocs(docsRoot);
-        const guideDir = path.dirname(filename);
-        const referencesDir = path.join(guideDir, "references");
+          const docs = snapshot.docs;
+          const guideDir = path.dirname(filename);
+          const referencesDir = path.join(guideDir, "references");
 
-        // The reference documents owned by this guide, and the glossary among them.
-        const guideReferences = docs.filter(
-          (doc) => doc.kind === "reference" && path.dirname(doc.filePath) === referencesDir,
-        );
-        const glossaryReferences = guideReferences.filter((doc) => isGlossary(doc.filePath));
+          // The reference documents owned by this guide, and the glossary among them.
+          const guideReferences = docs.filter(
+            (doc) => doc.kind === "reference" && path.dirname(doc.filePath) === referencesDir,
+          );
+          const glossaryReferences = guideReferences.filter((doc) => isGlossary(doc.filePath));
 
-        if (glossaryReferences.length === 0) return;
+          if (glossaryReferences.length === 0) return;
 
-        const glossaryTerms: GlossaryTerm[] = [];
-        for (const ref of glossaryReferences) {
-          glossaryTerms.push(...extractGlossaryTerms(ref.filePath));
-        }
+          const glossaryTerms: GlossaryTerm[] = [];
+          for (const ref of glossaryReferences) {
+            glossaryTerms.push(...extractGlossaryTerms(ref.filePath, snapshot.sources.get(ref.filePath) ?? ""));
+          }
 
-        if (glossaryTerms.length === 0) return;
+          if (glossaryTerms.length === 0) return;
 
-        const sections = collectSections(node);
+          const sections = collectSections(node);
 
-        // Every block a glossary is split into has to be read by a section, so
-        // a group with no owning workflow is reported where it is declared.
-        for (const ref of glossaryReferences) {
-          for (const heading of extractBlockHeadings(ref.filePath)) {
-            const anchor = headingAnchor(heading);
-            const anchored = sections.some((section) =>
-              section.firstStepLinks.some((link) => {
-                const fragment = link.split("#")[1] ?? "";
-                if (fragment.toLowerCase() !== anchor) return false;
-                return path.resolve(guideDir, linkTarget(link)) === path.resolve(ref.filePath);
-              }),
+          // Every block a glossary is split into has to be read by a section, so
+          // a group with no owning workflow is reported where it is declared.
+          for (const ref of glossaryReferences) {
+            for (const heading of extractBlockHeadings(snapshot.sources.get(ref.filePath) ?? "")) {
+              const anchor = headingAnchor(heading);
+              const anchored = sections.some((section) =>
+                section.firstStepLinks.some((link) => {
+                  const fragment = link.split("#")[1] ?? "";
+                  if (fragment.toLowerCase() !== anchor) return false;
+                  return path.resolve(guideDir, linkTarget(link)) === path.resolve(ref.filePath);
+                }),
+              );
+
+              if (!anchored) {
+                context.report({
+                  node,
+                  message: `shared glossary block "${heading}" is not read by any How To section's first step`,
+                });
+              }
+            }
+          }
+
+          for (const section of sections) {
+            const normalizedStepTexts = section.stepTexts.map(normalize);
+            const usedTerms = glossaryTerms
+              .filter((entry) =>
+                entry.names.some((name) => {
+                  const needle = normalize(name);
+                  return normalizedStepTexts.some((text) => text.includes(needle));
+                }),
+              )
+              .map((entry) => entry.term);
+
+            if (usedTerms.length === 0) continue;
+
+            // The link has to be the glossary itself, in the section's own first step.
+            const hasGlossaryLink = section.firstStepLinks.some((link) =>
+              glossaryReferences.some((ref) => link.includes(ref.fileName)),
             );
 
-            if (!anchored) {
+            if (!hasGlossaryLink) {
               context.report({
-                node,
-                message: `shared glossary block "${heading}" is not read by any How To section's first step`,
+                node: section.heading,
+                message: `guide section "${section.title}" uses glossary terms (${usedTerms.join(", ")}) but its first step does not link the glossary reference`,
               });
             }
           }
-        }
+        },
+      };
+    },
+  };
+}
 
-        for (const section of sections) {
-          const normalizedStepTexts = section.stepTexts.map(normalize);
-          const usedTerms = glossaryTerms
-            .filter((entry) =>
-              entry.names.some((name) => {
-                const needle = normalize(name);
-                return normalizedStepTexts.some((text) => text.includes(needle));
-              }),
-            )
-            .map((entry) => entry.term);
-
-          if (usedTerms.length === 0) continue;
-
-          // The link has to be the glossary itself, in the section's own first step.
-          const hasGlossaryLink = section.firstStepLinks.some((link) =>
-            glossaryReferences.some((ref) => link.includes(ref.fileName)),
-          );
-
-          if (!hasGlossaryLink) {
-            context.report({
-              node: section.heading,
-              message: `guide section "${section.title}" uses glossary terms (${usedTerms.join(", ")}) but its first step does not link the glossary reference`,
-            });
-          }
-        }
-      },
-    };
-  },
-};
+export const glossaryTermLinkingRule = createGlossaryTermLinkingRule(loadDocsSnapshot);

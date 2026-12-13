@@ -1,15 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { glossarySharedTermsRule } from "./glossary-shared-terms";
+import { buildDocsSnapshot } from "./docs-snapshot";
+import { createGlossarySharedTermsRule } from "./glossary-shared-terms";
 import { describe, documentationRuleTester } from "./rule-tester";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-glossary-shared-")));
+const root = path.resolve("/__pasika_fixture__");
 const file = (relative: string): string => path.join(root, "docs", relative);
+const sources = new Map<string, string>();
 const write = (relative: string, content: string): void => {
-  const filename = file(relative);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, content);
+  sources.set(file(relative), content);
 };
 
 function table(term: string): string {
@@ -75,10 +73,11 @@ write("prefix-guide/references/glossary-reference.md", table("Box"));
 write("prefix-guide/prefix-guide.md", "# Prefix Guide\n\nA box is stored here.");
 write("prefix-guide/rules/boxing-rule.md", "# Boxing Rule\n\nBoxing does not reuse the term.");
 
-process.chdir(root);
+const snapshot = buildDocsSnapshot(path.join(root, "docs"), sources);
+const rule = createGlossarySharedTermsRule(() => snapshot);
 
 void describe("A Glossary Reference MUST NOT define a term appearing in fewer than two other documentation files belonging to the same guide.", () => {
-  documentationRuleTester.run("glossary-shared-terms", glossarySharedTermsRule, {
+  documentationRuleTester.run("glossary-shared-terms", rule, {
     valid: [
       { filename: file("shared-guide/references/glossary-reference.md"), code: table("Shared state") },
       {
