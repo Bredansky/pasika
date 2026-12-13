@@ -69,6 +69,7 @@ export function buildProjectIndex(
   inventory: ReadonlySet<string> = new Set(input.keys()),
   directoryInventory: ReadonlySet<string> = new Set(),
   packageManifest?: string,
+  previous?: ProjectIndex,
 ): ProjectIndex {
   const sources = new Map([...input].sort(([left], [right]) => left.localeCompare(right)));
   const files = new Set([...inventory, ...sources.keys()]);
@@ -96,6 +97,14 @@ export function buildProjectIndex(
 
   for (const [file, text] of sources) {
     if (!isModulePath(file)) continue;
+    const parsed =
+      previous?.sourceRoot === sourceRoot && previous.sources.get(file) === text
+        ? previous.modules.get(file)
+        : undefined;
+    if (parsed) {
+      modules.set(file, parsed);
+      continue;
+    }
     try {
       modules.set(file, parseModule(file, text));
     } catch {

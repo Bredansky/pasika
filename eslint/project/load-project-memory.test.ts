@@ -120,7 +120,18 @@ describe("project source loader with an in-memory filesystem and clock", () => {
     expect(changed?.sources.get(one)).toBe("export const one = 10;");
     expect(changed?.sources.get(two)).toBe("export const two = 2;");
     expect(changed?.modules.get(one)).toBeDefined();
+    expect(changed?.modules.get(two)).toBe(first?.modules.get(two));
+    expect(changed?.modules.get(one)).not.toBe(first?.modules.get(one));
     expect(readCalls.get(one)).toBe(2);
+    expect(readCalls.get(two)).toBe(1);
+
+    tree.write(one, "export const one = 10;");
+    now += 2001;
+    const touched = loader.getProjectIndex(sourceRoot);
+    expect(touched).not.toBe(changed);
+    expect(touched?.modules.get(one)).toBe(changed?.modules.get(one));
+    expect(touched?.modules.get(two)).toBe(changed?.modules.get(two));
+    expect(readCalls.get(one)).toBe(3);
     expect(readCalls.get(two)).toBe(1);
 
     tree.write(three, "export const three = 3;");
@@ -128,7 +139,9 @@ describe("project source loader with an in-memory filesystem and clock", () => {
     const added = loader.getProjectIndex(sourceRoot);
     expect(added?.files.has(three)).toBe(true);
     expect(added?.modules.has(three)).toBe(true);
-    expect(readCalls.get(one)).toBe(2);
+    expect(added?.modules.get(two)).toBe(touched?.modules.get(two));
+    expect(added?.modules.get(one)).toBe(touched?.modules.get(one));
+    expect(readCalls.get(one)).toBe(3);
     expect(readCalls.get(two)).toBe(1);
     expect(readCalls.get(three)).toBe(1);
 
@@ -137,6 +150,7 @@ describe("project source loader with an in-memory filesystem and clock", () => {
     const removed = loader.getProjectIndex(sourceRoot);
     expect(removed?.files.has(one)).toBe(false);
     expect(removed?.modules.has(one)).toBe(false);
+    expect(removed?.modules.get(two)).toBe(added?.modules.get(two));
     expect(readCalls.get(two)).toBe(1);
     expect(readCalls.get(three)).toBe(1);
 
@@ -144,6 +158,7 @@ describe("project source loader with an in-memory filesystem and clock", () => {
     now += 2001;
     const published = loader.getProjectIndex(sourceRoot);
     expect(published?.hasPackageExports).toBe(true);
+    expect(published?.modules.get(two)).toBe(removed?.modules.get(two));
     expect(readCalls.get(two)).toBe(1);
     expect(readCalls.get(three)).toBe(1);
     expect(readCalls.get(manifest)).toBeGreaterThan(0);

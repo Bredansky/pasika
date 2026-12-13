@@ -149,6 +149,7 @@ export function createProjectSourceLoader(
       new Set(files.map(({ file }) => file)),
       directories,
       packageManifest,
+      previous?.index,
     );
     cache = { index, checkedAt: now, fingerprint, signatures, complete: scan.complete };
     return index;
