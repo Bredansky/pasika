@@ -19,13 +19,12 @@
  * @see docs/next-tailwind-guide/rules/theme-and-utility-definition-rule.md
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import { colorRoleUsageMessage } from "./color-role";
 import { sourceRootOf } from "./project-root";
+import { loadUnknownUtilityStyles } from "./unknown-utility-sources";
 
 /** The theme-variable namespaces Tailwind turns into utilities, and the utility prefixes that consume each one. */
 const PREFIX_NAMESPACES: Record<string, string[]> = {
@@ -364,83 +363,6 @@ interface Inventory {
   plainClasses: Set<string>;
 }
 
-/** Every `.css` file under `dir`, recursively, skipping dot-directories and node_modules. */
-function stylesheetFiles(dir: string): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return [];
-  }
-  return entries.flatMap((entry) => {
-    if (entry.startsWith(".") || entry === "node_modules") return [];
-    const entryPath = path.join(dir, entry);
-    let stats;
-    try {
-      stats = statSync(entryPath);
-    } catch {
-      return [];
-    }
-    if (stats.isDirectory()) return stylesheetFiles(entryPath);
-    return path.extname(entry) === ".css" ? [entryPath] : [];
-  });
-}
-
-/** The package name at the start of a bare CSS import specifier. */
-function packageNameOf(specifier: string): string | undefined {
-  if (specifier.startsWith(".") || specifier.startsWith("/")) return undefined;
-  const segments = specifier.split("/");
-  return specifier.startsWith("@") ? segments.slice(0, 2).join("/") : segments[0];
-}
-
-/** Resolve the root stylesheet exported by a CSS package imported from a project stylesheet. */
-function resolvePackageStylesheet(fromFile: string, specifier: string): string | undefined {
-  const packageName = packageNameOf(specifier);
-  if (!packageName || packageName === "tailwindcss") return undefined;
-
-  let directory = path.dirname(fromFile);
-  while (directory !== path.dirname(directory)) {
-    const packageRoot = path.join(directory, "node_modules", packageName);
-    const manifestPath = path.join(packageRoot, "package.json");
-    if (existsSync(manifestPath)) {
-      try {
-        const manifest = readFileSync(manifestPath, "utf8");
-        const stylesheet = /"style"\s*:\s*"(?<file>[^"]+\.css)"/.exec(manifest)?.groups?.file;
-        const main = /"main"\s*:\s*"(?<file>[^"]+\.css)"/.exec(manifest)?.groups?.file;
-        const target = stylesheet ?? main;
-        if (!target) return undefined;
-        const resolved = path.resolve(packageRoot, target);
-        return existsSync(resolved) ? resolved : undefined;
-      } catch {
-        return undefined;
-      }
-    }
-
-    directory = path.dirname(directory);
-  }
-  return undefined;
-}
-
-/** Project stylesheets plus root CSS files exported by the packages they import. */
-function inventoryStylesheetFiles(projectFiles: string[]): string[] {
-  const files = new Set(projectFiles);
-  for (const file of projectFiles) {
-    let css: string;
-    try {
-      css = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
-    for (const match of css.matchAll(/@import\s+(?:url\(\s*)?["'](?<specifier>[^"']+)["']/gi)) {
-      const specifier = match.groups?.specifier;
-      if (!specifier) continue;
-      const imported = resolvePackageStylesheet(file, specifier);
-      if (imported) files.add(imported);
-    }
-  }
-  return [...files];
-}
-
 /** The raw contents of every `@theme` / `@theme inline` block, brace-matched. */
 function themeBlocks(css: string): string[] {
   const blocks: string[] = [];
@@ -494,7 +416,7 @@ function classSelectors(css: string): string[] {
 }
 
 /** Builds the repository's custom-utility and theme-token inventory from its stylesheets. */
-function readInventory(files: string[]): Inventory {
+function readInventory(stylesheets: Iterable<string>): Inventory {
   const utilities = new Set<string>();
   const wildcardUtilities = new Set<string>();
   const utilityPrefixes = new Set<string>();
@@ -502,13 +424,7 @@ function readInventory(files: string[]): Inventory {
   const plainClasses = new Set<string>();
   let defaultsReset = false;
   let baseSpacing = false;
-  for (const file of files) {
-    let css: string;
-    try {
-      css = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
+  for (const css of stylesheets) {
     for (const name of css.matchAll(/@utility\s+(?<utilityName>[a-zA-Z0-9_*-]+)/g)) {
       const utilityName = name.groups?.utilityName;
       if (!utilityName) continue;
@@ -649,117 +565,119 @@ type JsxAttributeNode = Rule.Node & {
 
 const CLASS_HELPERS = new Set(["cn", "clsx", "twMerge", "twJoin"]);
 
-export const unknownUtilityRule: Rule.RuleModule = {
-  meta: {
-    schema: [],
-    type: "problem",
-    docs: {
-      description: "Require component class names to be a custom utility, theme-generated utility, or built-in.",
+export function createUnknownUtilityRule(
+  sourcesFor: (context: Rule.RuleContext) => ReadonlyMap<string, string> | undefined,
+): Rule.RuleModule {
+  return {
+    meta: {
+      schema: [],
+      type: "problem",
+      docs: {
+        description: "Require component class names to be a custom utility, theme-generated utility, or built-in.",
+      },
     },
-  },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
-    let inventory: Inventory;
-    try {
-      if (!statSync(sourceRoot).isDirectory()) return {};
-      inventory = readInventory(inventoryStylesheetFiles(stylesheetFiles(sourceRoot)));
-    } catch {
-      // No src/ tree: the rule is inert, like the other cross-file rules.
-      return {};
-    }
+    create(context) {
+      const sources = sourcesFor(context);
+      if (!sources) return {};
+      const inventory = readInventory(sources.values());
 
-    function reportUnknownClasses(node: Rule.Node, value: string): void {
-      const seen = new Set<string>();
-      for (const candidate of value.split(/\s+/)) {
-        if (!candidate || seen.has(candidate)) continue;
-        seen.add(candidate);
-        if (isKnown(candidate, inventory)) {
-          const roleError = colorRoleUsageMessage(candidate);
-          if (roleError) context.report({ node, message: roleError });
-          continue;
-        }
-        // A class defined as a plain CSS selector is real but not registered as
-        // an @utility/theme utility. Give it an actionable message instead of the
-        // unknown-verdict that reads like a typo; the framework requires the
-        // utility be defined with @utility (or a @theme variable).
-        const plainBase = candidate.replace(/!+$/, "").split(":").pop() ?? "";
-        if (inventory.plainClasses.has(plainBase)) {
+      function reportUnknownClasses(node: Rule.Node, value: string): void {
+        const seen = new Set<string>();
+        for (const candidate of value.split(/\s+/)) {
+          if (!candidate || seen.has(candidate)) continue;
+          seen.add(candidate);
+          if (isKnown(candidate, inventory)) {
+            const roleError = colorRoleUsageMessage(candidate);
+            if (roleError) context.report({ node, message: roleError });
+            continue;
+          }
+          // A class defined as a plain CSS selector is real but not registered as
+          // an @utility/theme utility. Give it an actionable message instead of the
+          // unknown-verdict that reads like a typo; the framework requires the
+          // utility be defined with @utility (or a @theme variable).
+          const plainBase = candidate.replace(/!+$/, "").split(":").pop() ?? "";
+          if (inventory.plainClasses.has(plainBase)) {
+            context.report({
+              node,
+              message:
+                `Utility class "${candidate}" is defined as a plain CSS selector in a stylesheet, not as an ` +
+                "@utility (or @theme variable). Define it with @utility so the framework can own and validate it.",
+            });
+            continue;
+          }
           context.report({
             node,
-            message:
-              `Utility class "${candidate}" is defined as a plain CSS selector in a stylesheet, not as an ` +
-              "@utility (or @theme variable). Define it with @utility so the framework can own and validate it.",
+            message: `Utility class "${candidate}" is not a custom @utility, a theme-generated utility, or a built-in Tailwind utility.`,
           });
-          continue;
-        }
-        context.report({
-          node,
-          message: `Utility class "${candidate}" is not a custom @utility, a theme-generated utility, or a built-in Tailwind utility.`,
-        });
-      }
-    }
-
-    /** Walks every expression a class name can hide in: conditionals, arrays, and object keys. */
-    function checkExpression(node: Rule.Node, expression: ESTree.Node | null | undefined): void {
-      if (!expression) return;
-
-      if (expression.type === "Literal") {
-        if (typeof expression.value === "string") reportUnknownClasses(node, expression.value);
-        return;
-      }
-
-      if (expression.type === "TemplateLiteral") {
-        const lastQuasi = expression.quasis.length - 1;
-        for (const [index, quasi] of expression.quasis.entries()) {
-          let value = quasi.value.raw;
-          if (index > 0) value = value.replace(/^\S*/, "");
-          if (index < lastQuasi) value = value.replace(/\S*$/, "");
-          reportUnknownClasses(node, value);
-        }
-        return;
-      }
-
-      if (expression.type === "LogicalExpression") {
-        checkExpression(node, expression.left);
-        checkExpression(node, expression.right);
-        return;
-      }
-
-      if (expression.type === "ConditionalExpression") {
-        checkExpression(node, expression.consequent);
-        checkExpression(node, expression.alternate);
-        return;
-      }
-
-      if (expression.type === "ArrayExpression") {
-        for (const element of expression.elements) checkExpression(node, element);
-        return;
-      }
-
-      if (expression.type === "ObjectExpression") {
-        // clsx and cn accept `{ "px-3": isActive }`, so the keys carry classes.
-        for (const property of expression.properties) {
-          if (property.type === "Property") checkExpression(node, property.key);
         }
       }
-    }
 
-    return {
-      JSXAttribute(node: JsxAttributeNode) {
-        const attributeName = node.name?.name;
-        if (attributeName !== "className" && attributeName !== "class") return;
+      /** Walks every expression a class name can hide in: conditionals, arrays, and object keys. */
+      function checkExpression(node: Rule.Node, expression: ESTree.Node | null | undefined): void {
+        if (!expression) return;
 
-        const value = node.value;
-        if (!value) return;
-        checkExpression(node, value.type === "JSXExpressionContainer" ? value.expression : value);
-      },
-
-      CallExpression(node) {
-        if (node.callee.type !== "Identifier" || !CLASS_HELPERS.has(node.callee.name)) return;
-        for (const argument of node.arguments) {
-          checkExpression(node, argument);
+        if (expression.type === "Literal") {
+          if (typeof expression.value === "string") reportUnknownClasses(node, expression.value);
+          return;
         }
-      },
-    };
-  },
-};
+
+        if (expression.type === "TemplateLiteral") {
+          const lastQuasi = expression.quasis.length - 1;
+          for (const [index, quasi] of expression.quasis.entries()) {
+            let value = quasi.value.raw;
+            if (index > 0) value = value.replace(/^\S*/, "");
+            if (index < lastQuasi) value = value.replace(/\S*$/, "");
+            reportUnknownClasses(node, value);
+          }
+          return;
+        }
+
+        if (expression.type === "LogicalExpression") {
+          checkExpression(node, expression.left);
+          checkExpression(node, expression.right);
+          return;
+        }
+
+        if (expression.type === "ConditionalExpression") {
+          checkExpression(node, expression.consequent);
+          checkExpression(node, expression.alternate);
+          return;
+        }
+
+        if (expression.type === "ArrayExpression") {
+          for (const element of expression.elements) checkExpression(node, element);
+          return;
+        }
+
+        if (expression.type === "ObjectExpression") {
+          // clsx and cn accept `{ "px-3": isActive }`, so the keys carry classes.
+          for (const property of expression.properties) {
+            if (property.type === "Property") checkExpression(node, property.key);
+          }
+        }
+      }
+
+      return {
+        JSXAttribute(node: JsxAttributeNode) {
+          const attributeName = node.name?.name;
+          if (attributeName !== "className" && attributeName !== "class") return;
+
+          const value = node.value;
+          if (!value) return;
+          checkExpression(node, value.type === "JSXExpressionContainer" ? value.expression : value);
+        },
+
+        CallExpression(node) {
+          if (node.callee.type !== "Identifier" || !CLASS_HELPERS.has(node.callee.name)) return;
+          for (const argument of node.arguments) {
+            checkExpression(node, argument);
+          }
+        },
+      };
+    },
+  };
+}
+
+export const unknownUtilityRule = createUnknownUtilityRule((context) =>
+  loadUnknownUtilityStyles(sourceRootOf(context)),
+);

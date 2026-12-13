@@ -1,9 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll } from "vitest";
-import { describe, ruleTester } from "../rule-tester";
-import { httpErrorUsageRule } from "./http-error-usage";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { httpErrorUsage } from "./http-error-usage";
+import { projectRule } from "./project-rule";
 
 const DOC = "docs/next-codebase-guide/rules/route-handler-rule.md";
 
@@ -122,47 +120,16 @@ const PIPELINE: Record<string, string> = {
   ].join("\n"),
 };
 
-const originalCwd = process.cwd();
-const temps: string[] = [];
-afterAll(() => {
-  process.chdir(originalCwd);
-  for (const temp of temps) rmSync(temp, { recursive: true, force: true });
-});
-
-// realpath: on macOS the temp dir is a symlink, and the rule resolves its source
-// root from the working directory, so the two spellings have to agree.
-/** A tree with no `src/` at all: nothing to reach, so nothing is delegated. */
-function makeBareTree(): { file: string } {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-http-error-usage-bare-")));
-  temps.push(root);
-  process.chdir(root);
-  return { file: path.join(root, "module.ts") };
-}
-
-function makeTree(files: Record<string, string>): {
-  file: (relativePath: string) => string;
-  read: (relativePath: string) => string;
-} {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-http-error-usage-")));
-  temps.push(root);
-  for (const [relativePath, contents] of Object.entries(files)) {
-    const filePath = path.join(root, "src", relativePath);
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    writeFileSync(filePath, contents);
-  }
-  // The rule resolves its source root from the working directory, exactly as it
-  // does in a repository, so this tree becomes the project for the cases below.
-  process.chdir(root);
-  return {
-    file: (relativePath) => path.join(root, "src", relativePath),
-    read: (relativePath) => files[relativePath] ?? "",
-  };
-}
+const root = path.resolve("/__pasika_fixture__");
+const file = (relative: string): string => path.join(root, "src", relative);
+const read = (relative: string): string => PIPELINE[relative] ?? "";
+const index = projectFixture(path.join(root, "src"), PIPELINE);
+const rule = projectRule(httpErrorUsage, () => index);
+const bare = { file: path.resolve("/__pasika_bare_fixture__/module.ts") };
+const noProjectRule = projectRule(httpErrorUsage, () => undefined);
 
 void describe("A delegated module MUST report a failure by throwing an `HttpError` — never another error type, never a returned value.", () => {
-  const { file, read } = makeTree(PIPELINE);
-
-  ruleTester.run("http-error-usage", httpErrorUsageRule, {
+  ruleTester.run("http-error-usage", rule, {
     valid: [
       // HttpError itself, plus a class extending it through the module that
       // declares the parent.
@@ -271,8 +238,7 @@ void describe("A delegated module MUST report a failure by throwing an `HttpErro
 
   // A repository with no src/ has no route to reach anything, so the rule has no
   // pipeline to judge and stays quiet either way.
-  const bare = makeBareTree();
-  ruleTester.run("http-error-usage", httpErrorUsageRule, {
+  ruleTester.run("http-error-usage", noProjectRule, {
     valid: [
       {
         code: `export function publishLater(id: string) {

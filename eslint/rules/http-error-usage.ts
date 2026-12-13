@@ -23,14 +23,11 @@
  * @see docs/next-codebase-guide/rules/route-handler-rule.md
  */
 
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import ts from "typescript";
-import { type ProjectIndex } from "../project/index";
-import { getProjectIndex, resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
-import { sourceRootOf } from "./project-root";
+import { resolveSpecifier, type ProjectIndex } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const HTTP_ERROR = "HttpError";
 const ROUTE_FILE = "route.ts";
@@ -74,13 +71,9 @@ function constructedErrorName(node: ESTree.Expression | ESTree.SpreadElement | u
 }
 
 /** The name a class in this file extends, undefined when the file declares no such class. */
-function parentClassOf(file: string, name: string): string | undefined {
-  let text: string;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return undefined;
-  }
+function parentClassOf(file: string, name: string, index: ProjectIndex): string | undefined {
+  const text = index.sources.get(file);
+  if (text === undefined) return undefined;
 
   const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   for (const statement of sourceFile.statements) {
@@ -93,28 +86,28 @@ function parentClassOf(file: string, name: string): string | undefined {
 }
 
 /** The file this module's imports bring `name` from, if they bring it at all. */
-function importedFrom(file: string, name: string, sourceRoot: string, index: ProjectIndex): string | undefined {
+function importedFrom(file: string, name: string, index: ProjectIndex): string | undefined {
   const module = index.modules.get(path.resolve(file));
   const moduleImport = module?.imports.find((entry) => entry.names.includes(name));
   if (!moduleImport) return undefined;
-  return resolveSpecifier(file, moduleImport.specifier, sourceRoot);
+  return resolveSpecifier(file, moduleImport.specifier, index);
 }
 
 /** Whether `name`, declared in or imported by `file`, is an HttpError or extends one. */
-function isHttpErrorClass(file: string, name: string, sourceRoot: string, index: ProjectIndex): boolean {
+function isHttpErrorClass(file: string, name: string, index: ProjectIndex): boolean {
   let currentFile = path.resolve(file);
   let currentName = name;
 
   for (let depth = 0; depth <= HERITAGE_DEPTH; depth += 1) {
     if (currentName === HTTP_ERROR) return true;
 
-    const parent = parentClassOf(currentFile, currentName);
+    const parent = parentClassOf(currentFile, currentName, index);
     if (parent) {
       currentName = parent;
       continue;
     }
 
-    const imported = importedFrom(currentFile, currentName, sourceRoot, index);
+    const imported = importedFrom(currentFile, currentName, index);
     if (!imported) return false;
     currentFile = imported;
     // The name is unchanged: the same class, now read where it is declared.
@@ -130,8 +123,7 @@ let pipelineCache: { index: ProjectIndex; files: Set<string> } | undefined;
  * glossary defines, which is what makes a module delegated rather than free
  * standing. Memoized per index, since ESLint asks once per linted file.
  */
-function pipelineFiles(sourceRoot: string): Set<string> | undefined {
-  const index = getProjectIndex(sourceRoot);
+function pipelineFiles(index: ProjectIndex | undefined): Set<string> | undefined {
   if (!index) return undefined;
   if (pipelineCache?.index === index) return pipelineCache.files;
 
@@ -144,7 +136,7 @@ function pipelineFiles(sourceRoot: string): Set<string> | undefined {
     files.add(file);
 
     for (const moduleImport of index.modules.get(file)?.imports ?? []) {
-      const target = resolveSpecifier(file, moduleImport.specifier, index.sourceRoot);
+      const target = resolveSpecifier(file, moduleImport.specifier, index);
       if (target && index.modules.has(target) && !files.has(target)) queue.push(target);
     }
   }
@@ -153,7 +145,7 @@ function pipelineFiles(sourceRoot: string): Set<string> | undefined {
   return files;
 }
 
-export const httpErrorUsageRule: Rule.RuleModule = {
+export const httpErrorUsage: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -162,15 +154,14 @@ export const httpErrorUsageRule: Rule.RuleModule = {
         "Require a delegated module to report a failure by throwing an HttpError, never another error type and never a returned value.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
     const file = path.resolve(context.filename);
 
     // Resolved once per file: the answer is the same for every node in it, and
     // the index scan behind it is shared across the whole lint run.
     let delegated: boolean | undefined;
     function inPipeline(): boolean {
-      delegated ??= pipelineFiles(sourceRoot)?.has(file) ?? false;
+      delegated ??= pipelineFiles(index)?.has(file) ?? false;
       return delegated;
     }
 
@@ -196,12 +187,13 @@ export const httpErrorUsageRule: Rule.RuleModule = {
         const name = thrown.callee.name;
         if (name === HTTP_ERROR) return;
 
-        const index = getProjectIndex(sourceRoot);
         if (!index || !inPipeline()) return;
-        if (isHttpErrorClass(file, name, sourceRoot, index)) return;
+        if (isHttpErrorClass(file, name, index)) return;
 
         context.report({ node, message: delegatedModuleMessage(name) });
       },
     };
   },
 };
+
+export const httpErrorUsageRule = projectRule(httpErrorUsage);

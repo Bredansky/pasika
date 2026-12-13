@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadUnknownUtilityStyles } from "../rules/unknown-utility-sources";
 import { clearProjectIndex, getProjectIndex, getRepositorySources, resolveFileSpecifier } from "./load-project";
 
 const tempDirs: string[] = [];
@@ -39,6 +40,35 @@ describe("project loader integration", () => {
       path.join(sourceRoot, "theme.css"),
     );
     expect(resolveFileSpecifier(path.join(sourceRoot, "value.ts"), "./missing", sourceRoot)).toBeUndefined();
+  });
+
+  it("loads imported npm CSS from package manifests without adding unrelated dependency sources", () => {
+    const root = fixture();
+    const sourceRoot = path.join(root, "src");
+    const styles = path.join(sourceRoot, "app", "styles");
+    const packageRoot = path.join(root, "node_modules", "@fixture", "css");
+    const plainRoot = path.join(root, "node_modules", "no-styles");
+    mkdirSync(styles, { recursive: true });
+    mkdirSync(packageRoot, { recursive: true });
+    mkdirSync(plainRoot, { recursive: true });
+    const mainFile = path.join(styles, "globals.css");
+    const importedFile = path.join(packageRoot, "colors.css");
+    writeFileSync(
+      mainFile,
+      '@import "tailwindcss";\n@import "@fixture/css";\n@import "no-styles";\n@import "missing-package";',
+    );
+    writeFileSync(
+      path.join(packageRoot, "package.json"),
+      JSON.stringify({ exports: { ".": { style: "./colors.css" } } }),
+    );
+    writeFileSync(importedFile, "@theme { --color-primary-canvas: red; }");
+    writeFileSync(path.join(packageRoot, "index.js"), "export const ignored = true;");
+    writeFileSync(path.join(plainRoot, "package.json"), JSON.stringify({ main: "./index.js" }));
+    const captured = loadUnknownUtilityStyles(sourceRoot);
+    expect(captured?.get(mainFile)).toContain('@import "@fixture/css"');
+    expect(captured?.get(importedFile)).toBe("@theme { --color-primary-canvas: red; }");
+    expect([...(captured?.keys() ?? [])].sort()).toEqual([mainFile, importedFile].sort());
+    expect(loadUnknownUtilityStyles(path.join(root, "missing"))).toBeUndefined();
   });
 
   it("captures repository-wide runtime sources and refreshes the snapshot without admitting dependencies or build output", () => {

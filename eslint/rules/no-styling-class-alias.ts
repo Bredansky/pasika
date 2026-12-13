@@ -7,13 +7,12 @@
  *
  * @see docs/next-tailwind-guide/rules/tailwind-class-reuse-rule.md
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import ts from "typescript";
-import { resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
+import { resolveSpecifier } from "../project/index";
 import { typedParserServices } from "./contract-ownership";
 import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 import { reactCreateElementClassValues } from "./react-create-element";
 import { inspectStyleValueFlows } from "./style-value-flow";
 import { tiptapEditorClassValues } from "./tiptap-editor";
@@ -45,7 +44,7 @@ function isSourceFile(file: string, root: string): boolean {
   return file.startsWith(root + path.sep) && /\.[cm]?[jt]sx?$/.test(file);
 }
 
-export const noStylingClassAliasRule: Rule.RuleModule = {
+export const noStylingClassAlias: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -53,9 +52,9 @@ export const noStylingClassAliasRule: Rule.RuleModule = {
       description: "Do not style JSX or cn/CVA compositions through standalone class-name aliases.",
     },
   },
-  create(context) {
+  create(context, index) {
     const typed = typedParserServices(context.sourceCode.parserServices);
-    const root = sourceRootOf(context);
+    const root = index?.sourceRoot ?? sourceRootOf(context);
     const file = path.resolve(context.filename);
     if (!isSourceFile(file, root)) return {};
 
@@ -118,18 +117,11 @@ export const noStylingClassAliasRule: Rule.RuleModule = {
 
     function loadSource(target: string): ts.SourceFile | undefined {
       if (sourceCache.has(target)) return sourceCache.get(target);
-      let parsed: ts.SourceFile | undefined;
-      try {
-        parsed = ts.createSourceFile(
-          target,
-          readFileSync(target, "utf8"),
-          ts.ScriptTarget.Latest,
-          true,
-          ts.ScriptKind.TSX,
-        );
-      } catch {
-        // Unresolved import: do not guess whether it is a styling alias.
-      }
+      const text = index?.sources.get(target);
+      const parsed =
+        text === undefined
+          ? undefined
+          : ts.createSourceFile(target, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
       sourceCache.set(target, parsed);
       return parsed;
     }
@@ -167,7 +159,7 @@ export const noStylingClassAliasRule: Rule.RuleModule = {
         if (found) break;
 
         if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
-          const targetModule = resolveSpecifier(target, statement.moduleSpecifier.text, root);
+          const targetModule = index && resolveSpecifier(target, statement.moduleSpecifier.text, index);
           if (!targetModule) continue;
           const elements = statement.importClause?.namedBindings;
           if (!elements || !ts.isNamedImports(elements)) continue;
@@ -183,7 +175,7 @@ export const noStylingClassAliasRule: Rule.RuleModule = {
           statement.moduleSpecifier &&
           ts.isStringLiteral(statement.moduleSpecifier)
         ) {
-          const targetModule = resolveSpecifier(target, statement.moduleSpecifier.text, root);
+          const targetModule = index && resolveSpecifier(target, statement.moduleSpecifier.text, index);
           if (!targetModule) continue;
           if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
             for (const specifier of statement.exportClause.elements) {
@@ -401,3 +393,5 @@ export const noStylingClassAliasRule: Rule.RuleModule = {
     };
   },
 };
+
+export const noStylingClassAliasRule = projectRule(noStylingClassAlias);
