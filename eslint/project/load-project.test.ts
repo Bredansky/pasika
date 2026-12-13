@@ -122,6 +122,10 @@ describe("project loader integration", () => {
     const inputs = loadWorkflowInputs(root);
     expect(inputs?.files.size).toBe(0);
     expect(inputs?.errors).toEqual([expect.stringContaining("workflows")]);
+    // The physical source-root boundary still refuses a file masquerading as a directory.
+    const sourceRoot = path.join(root, "src");
+    writeFileSync(sourceRoot, "not a directory");
+    expect(getProjectIndex(sourceRoot)).toBeUndefined();
   });
 
   it("captures repository-wide runtime sources and refreshes the snapshot without admitting dependencies or build output", () => {

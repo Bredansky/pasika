@@ -1,14 +1,28 @@
 import type * as fsNative from "node:fs";
-import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { physicalFixture } from "../test-utils/physical-fixture";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   log: vi.fn(),
   logError: vi.fn(),
   lintFiles: vi.fn(),
   built: { exists: true },
+  config: { contents: "", cleaned: false },
+}));
+
+const target = path.resolve("/__pasika_virtual_dogfood_target__");
+const configDir = path.resolve("/__pasika_virtual_dogfood_config__");
+const configFile = path.join(configDir, "eslint.config.mjs");
+
+vi.mock("./utils/dogfood-config", () => ({
+  withDogfoodConfig: async (contents: string, execute: (file: string) => Promise<unknown>) => {
+    mocks.config.contents = contents;
+    try {
+      return await execute(configFile);
+    } finally {
+      mocks.config.cleaned = true;
+    }
+  },
 }));
 
 vi.mock("./utils/logger", () => ({ log: mocks.log, logError: mocks.logError }));
@@ -23,22 +37,20 @@ vi.mock("node:fs", async (importOriginal) => {
     ...fs,
     existsSync: (file: string) =>
       file.endsWith(path.join("dist", "eslint", "pasika", "index.js")) ? mocks.built.exists : fs.existsSync(file),
+    statSync: (file: string, options: { throwIfNoEntry?: boolean }) =>
+      file === target ? { isDirectory: () => true } : fs.statSync(file, options),
   };
 });
 
 const initialCwd = process.cwd();
 const initialArgv = process.argv;
-const targetFixture = physicalFixture("dogfood-cli");
-const target = targetFixture.root;
-mkdirSync(path.join(target, "src"), { recursive: true });
-afterAll((): void => {
-  targetFixture.cleanup();
-});
-
 async function run(args: string[]): Promise<void> {
   vi.resetModules();
   process.argv = ["node", "dogfood.ts", ...args];
   process.chdir(initialCwd);
+  vi.spyOn(process, "chdir").mockImplementation(() => {
+    // The target path is virtual: production behavior is verified through mocked ESLint.
+  });
   vi.spyOn(process, "exit").mockImplementation((code) => {
     throw new Error(`EXIT:${String(code)}`);
   });
@@ -56,6 +68,8 @@ afterEach(() => {
   mocks.logError.mockReset();
   mocks.lintFiles.mockReset();
   mocks.built.exists = true;
+  mocks.config.contents = "";
+  mocks.config.cleaned = false;
   vi.restoreAllMocks();
 });
 
@@ -108,6 +122,8 @@ void describe("dogfood CLI", () => {
       tally: [["pasika/no-redundant-alias", 2]],
       filesLinted: 2,
     });
+    expect(mocks.config.contents).toContain("pasikaApp");
+    expect(mocks.config.cleaned).toBe(true);
   });
 
   it("prints a sorted human summary with optional findings", async () => {
