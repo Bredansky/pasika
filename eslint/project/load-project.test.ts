@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadRootConfigFiles, loadVitestConfig, loadWorkflowInputs } from "../rules/package-json/project-config-files";
 import { loadUnknownUtilityStyles } from "../rules/unknown-utility-sources";
 import { clearProjectIndex, getProjectIndex, getRepositorySources, resolveFileSpecifier } from "./load-project";
 
@@ -69,6 +70,33 @@ describe("project loader integration", () => {
     expect(captured?.get(importedFile)).toBe("@theme { --color-primary-canvas: red; }");
     expect([...(captured?.keys() ?? [])].sort()).toEqual([mainFile, importedFile].sort());
     expect(loadUnknownUtilityStyles(path.join(root, "missing"))).toBeUndefined();
+  });
+
+  it("loads CI workflow and Vitest config text at the filesystem boundary", () => {
+    const root = fixture();
+    expect(loadWorkflowInputs(root)).toBeUndefined();
+    expect(loadVitestConfig(root)).toBeUndefined();
+    const workflows = path.join(root, ".github", "workflows");
+    mkdirSync(workflows, { recursive: true });
+    writeFileSync(path.join(workflows, "quality.yaml"), "on: [push, pull_request]");
+    writeFileSync(path.join(workflows, "notes.txt"), "not YAML");
+    expect(loadWorkflowInputs(root)).toEqual({
+      files: new Map([["quality.yaml", "on: [push, pull_request]"]]),
+      errors: [],
+    });
+    writeFileSync(path.join(root, "vitest.config.mjs"), "export default { test: {} };");
+    expect(loadVitestConfig(root)).toEqual({ name: "vitest.config.mjs", content: "export default { test: {} };" });
+    writeFileSync(path.join(root, "vitest.config.ts"), "export default { test: { coverage: {} } };");
+    expect(loadVitestConfig(root)).toEqual({
+      name: "vitest.config.ts",
+      content: "export default { test: { coverage: {} } };",
+    });
+    expect(loadRootConfigFiles(root, ["vitest.config.ts", "vitest.config.mjs", "missing.config.ts"])).toEqual(
+      new Map([
+        [path.join(root, "vitest.config.ts"), "export default { test: { coverage: {} } };"],
+        [path.join(root, "vitest.config.mjs"), "export default { test: {} };"],
+      ]),
+    );
   });
 
   it("captures repository-wide runtime sources and refreshes the snapshot without admitting dependencies or build output", () => {

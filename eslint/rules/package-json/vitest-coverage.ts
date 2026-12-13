@@ -15,10 +15,10 @@
  * @see docs/pasika-adoption-guide/rules/vitest-coverage-rule.md
  */
 
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { JSONRuleDefinition } from "@eslint/json";
 import type { DocumentNode, MemberNode, ValueNode } from "@humanwhocodes/momoa";
+import { loadVitestConfig, type VitestConfigText } from "./project-config-files";
 
 function memberName(member: MemberNode): string {
   return member.name.type === "String" ? member.name.value : member.name.name;
@@ -34,16 +34,6 @@ function stringValues(value: ValueNode): string[] {
   return value.elements.flatMap((element) => (element.value.type === "String" ? [element.value.value] : []));
 }
 
-/** Config file names Vitest resolves, in the order Vitest itself tries them. */
-const VITEST_CONFIG_NAMES = [
-  "vitest.config.ts",
-  "vitest.config.mts",
-  "vitest.config.cts",
-  "vitest.config.js",
-  "vitest.config.mjs",
-  "vitest.config.cjs",
-] as const;
-
 /** Coverage metrics a threshold must cover. */
 const THRESHOLD_METRICS = ["lines", "functions", "branches", "statements"] as const;
 const SOURCE_GLOB_PATTERN = /(?:^|[^a-z])(?:[cm]?[jt]sx?)(?:[^a-z]|$)/i;
@@ -52,111 +42,123 @@ const RELATED_PATTERN = /\brelated\b/;
 const AUTO_UPDATE_TRUE_PATTERN = /autoUpdate\s*:\s*true\b/;
 const BUFFERED_AUTO_UPDATE_PATTERN =
   /autoUpdate\s*:\s*\(\s*newThreshold\s*,\s*previousThreshold\s*\)\s*=>\s*Math\.max\(\s*Number\(\s*String\(\s*previousThreshold\s*\)\s*\)\s*,\s*Math\.floor\(\s*\(\s*newThreshold\s*-\s*0\.1\s*\)\s*\*\s*10\s*\)\s*\/\s*10\s*\)/;
-export const vitestCoverageRule: JSONRuleDefinition = {
-  meta: {
-    schema: [],
-    type: "problem",
-    docs: {
-      description:
-        "Require Vitest unit-test scripts, the V8 provider, a platform-stable rising aggregate coverage threshold, and related tests via lint-staged.",
-    },
-  },
-  create(context) {
-    return {
-      Document(node: DocumentNode) {
-        const root = node.body;
-        if (root.type !== "Object") return;
-
-        const devDependencies = root.members.find((member) => memberName(member) === "devDependencies");
-        const devDependencyNames = new Set(
-          devDependencies?.value.type === "Object" ? devDependencies.value.members.map(memberName) : [],
-        );
-        if (!devDependencyNames.has("vitest")) {
-          context.report({ node, message: "vitest must be listed in package.json as a devDependency." });
-        }
-        if (!devDependencyNames.has("@vitest/coverage-v8")) {
-          context.report({
-            node,
-            message: "@vitest/coverage-v8 must be listed in package.json as a devDependency.",
-          });
-        }
-
-        const scripts = root.members.find((member) => memberName(member) === "scripts");
-        const scriptMembers = scripts?.value.type === "Object" ? scripts.value.members : [];
-        const unit = scriptMembers.find((member) => memberName(member) === "test:unit");
-        const unitCommand = memberValue(unit);
-        if (unitCommand === undefined || !/\bvitest\b/.test(unitCommand) || COVERAGE_FLAG_PATTERN.test(unitCommand)) {
-          context.report({
-            node: unit ?? node,
-            message: 'package.json must declare a "test:unit" script that runs Vitest without coverage.',
-          });
-        }
-        const coverage = scriptMembers.find((member) => memberName(member) === "test:unit:coverage");
-        const coverageCommand = memberValue(coverage);
-        if (
-          coverageCommand === undefined ||
-          !/\bvitest\b/.test(coverageCommand) ||
-          !COVERAGE_FLAG_PATTERN.test(coverageCommand)
-        ) {
-          context.report({
-            node: coverage ?? node,
-            message: 'package.json must declare a "test:unit:coverage" script that runs Vitest with coverage.',
-          });
-        }
-
-        const configName = VITEST_CONFIG_NAMES.find((name) => existsSync(path.join(context.cwd, name)));
-        if (!configName) {
-          context.report({
-            node,
-            message:
-              "No vitest config found. Create one with a coverage threshold above zero for lines, functions, branches, and statements.",
-          });
-          return;
-        }
-        const content = readFileSync(path.join(context.cwd, configName), "utf8");
-        for (const metric of THRESHOLD_METRICS) {
-          if (!new RegExp(`\\b${metric}\\s*:\\s*[1-9]\\d*`).test(content)) {
-            context.report({ node, message: `${configName} must set a coverage threshold above zero for ${metric}.` });
-          }
-        }
-
-        if (!AUTO_UPDATE_TRUE_PATTERN.test(content) && !BUFFERED_AUTO_UPDATE_PATTERN.test(content)) {
-          context.report({
-            node,
-            message: `${configName} must enable coverage.thresholds.autoUpdate with true or the monotonic 0.1-point buffered formatter.`,
-          });
-        }
-
-        const stagedTests = scriptMembers.find((member) => memberName(member) === "test:unit:staged");
-        const stagedTestsCommand = memberValue(stagedTests);
-        if (
-          stagedTestsCommand === undefined ||
-          !/\bvitest\b/.test(stagedTestsCommand) ||
-          !RELATED_PATTERN.test(stagedTestsCommand) ||
-          COVERAGE_FLAG_PATTERN.test(stagedTestsCommand)
-        ) {
-          context.report({
-            node: stagedTests ?? node,
-            message: 'package.json must declare a "test:unit:staged" script that runs vitest related without coverage.',
-          });
-        }
-
-        const lintStaged = root.members.find((member) => memberName(member) === "lint-staged");
-        const hasStagedTests =
-          lintStaged?.value.type === "Object" &&
-          lintStaged.value.members.some(
-            (member) =>
-              SOURCE_GLOB_PATTERN.test(memberName(member)) &&
-              stringValues(member.value).some((command) => command.includes("npm run test:unit:staged")),
-          );
-        if (!hasStagedTests) {
-          context.report({
-            node: lintStaged ?? node,
-            message:
-              'package.json lint-staged must run "npm run test:unit:staged" for staged JavaScript or TypeScript files.',
-          });
-        }
+export function createVitestCoverageRule(
+  configFor: (file: string) => VitestConfigText | undefined,
+): JSONRuleDefinition {
+  return {
+    meta: {
+      schema: [],
+      type: "problem",
+      docs: {
+        description:
+          "Require Vitest unit-test scripts, the V8 provider, a platform-stable rising aggregate coverage threshold, and related tests via lint-staged.",
       },
-    };
-  },
-};
+    },
+    create(context) {
+      return {
+        Document(node: DocumentNode) {
+          const root = node.body;
+          if (root.type !== "Object") return;
+
+          const devDependencies = root.members.find((member) => memberName(member) === "devDependencies");
+          const devDependencyNames = new Set(
+            devDependencies?.value.type === "Object" ? devDependencies.value.members.map(memberName) : [],
+          );
+          if (!devDependencyNames.has("vitest")) {
+            context.report({ node, message: "vitest must be listed in package.json as a devDependency." });
+          }
+          if (!devDependencyNames.has("@vitest/coverage-v8")) {
+            context.report({
+              node,
+              message: "@vitest/coverage-v8 must be listed in package.json as a devDependency.",
+            });
+          }
+
+          const scripts = root.members.find((member) => memberName(member) === "scripts");
+          const scriptMembers = scripts?.value.type === "Object" ? scripts.value.members : [];
+          const unit = scriptMembers.find((member) => memberName(member) === "test:unit");
+          const unitCommand = memberValue(unit);
+          if (unitCommand === undefined || !/\bvitest\b/.test(unitCommand) || COVERAGE_FLAG_PATTERN.test(unitCommand)) {
+            context.report({
+              node: unit ?? node,
+              message: 'package.json must declare a "test:unit" script that runs Vitest without coverage.',
+            });
+          }
+          const coverage = scriptMembers.find((member) => memberName(member) === "test:unit:coverage");
+          const coverageCommand = memberValue(coverage);
+          if (
+            coverageCommand === undefined ||
+            !/\bvitest\b/.test(coverageCommand) ||
+            !COVERAGE_FLAG_PATTERN.test(coverageCommand)
+          ) {
+            context.report({
+              node: coverage ?? node,
+              message: 'package.json must declare a "test:unit:coverage" script that runs Vitest with coverage.',
+            });
+          }
+
+          const config = configFor(context.filename);
+          if (!config) {
+            context.report({
+              node,
+              message:
+                "No vitest config found. Create one with a coverage threshold above zero for lines, functions, branches, and statements.",
+            });
+            return;
+          }
+          const { name: configName, content } = config;
+          for (const metric of THRESHOLD_METRICS) {
+            if (!new RegExp(`\\b${metric}\\s*:\\s*[1-9]\\d*`).test(content)) {
+              context.report({
+                node,
+                message: `${configName} must set a coverage threshold above zero for ${metric}.`,
+              });
+            }
+          }
+
+          if (!AUTO_UPDATE_TRUE_PATTERN.test(content) && !BUFFERED_AUTO_UPDATE_PATTERN.test(content)) {
+            context.report({
+              node,
+              message: `${configName} must enable coverage.thresholds.autoUpdate with true or the monotonic 0.1-point buffered formatter.`,
+            });
+          }
+
+          const stagedTests = scriptMembers.find((member) => memberName(member) === "test:unit:staged");
+          const stagedTestsCommand = memberValue(stagedTests);
+          if (
+            stagedTestsCommand === undefined ||
+            !/\bvitest\b/.test(stagedTestsCommand) ||
+            !RELATED_PATTERN.test(stagedTestsCommand) ||
+            COVERAGE_FLAG_PATTERN.test(stagedTestsCommand)
+          ) {
+            context.report({
+              node: stagedTests ?? node,
+              message:
+                'package.json must declare a "test:unit:staged" script that runs vitest related without coverage.',
+            });
+          }
+
+          const lintStaged = root.members.find((member) => memberName(member) === "lint-staged");
+          const hasStagedTests =
+            lintStaged?.value.type === "Object" &&
+            lintStaged.value.members.some(
+              (member) =>
+                SOURCE_GLOB_PATTERN.test(memberName(member)) &&
+                stringValues(member.value).some((command) => command.includes("npm run test:unit:staged")),
+            );
+          if (!hasStagedTests) {
+            context.report({
+              node: lintStaged ?? node,
+              message:
+                'package.json lint-staged must run "npm run test:unit:staged" for staged JavaScript or TypeScript files.',
+            });
+          }
+        },
+      };
+    },
+  };
+}
+
+export const vitestCoverageRule = createVitestCoverageRule((file) =>
+  loadVitestConfig(path.dirname(path.resolve(file))),
+);
