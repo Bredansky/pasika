@@ -1,12 +1,43 @@
-import { expect, it } from "vitest";
-import { guideFolderEntryPointRule } from "./guide-folder-entry-point";
-import { describe } from "./rule-tester";
+import path from "node:path";
+import type { MarkdownRuleDefinition } from "@eslint/markdown";
+import { buildDocsSnapshot } from "./docs-snapshot";
+import { createGuideFolderEntryPointRule } from "./guide-folder-entry-point";
+import { describe, documentationRuleTester } from "./rule-tester";
 
-// The rule reads the guide folder from disk, so its enforcement happens over
-// the real docs/ tree during self-lint, not fixture cases here. The describe
-// title records the requirement for coverage.
+const root = path.resolve("/__pasika_guide_fixture__", "docs");
+const guide = path.join(root, "feature");
+const message = "folder holds support documents but has no feature.md entry point";
+
+function fixture(files: Record<string, string>): MarkdownRuleDefinition {
+  const sources = new Map(Object.entries(files).map(([name, text]) => [path.join(root, name), text]));
+  return createGuideFolderEntryPointRule(() => buildDocsSnapshot(root, sources));
+}
+
 void describe("A Guide with support files MUST become a folder named the same as its entry-point file, without the .md extension.", () => {
-  it("is enforced over the real docs/ tree during self-lint", () => {
-    expect(guideFolderEntryPointRule.meta?.docs?.description).toBeDefined();
+  documentationRuleTester.run("guide-folder-entry-point", fixture({ "feature/rules/sample-rule.md": "# Rule" }), {
+    valid: [
+      { filename: path.join(root, "rules", "top-rule.md"), code: "# Top level" },
+      { filename: path.join(root, "unrelated.md"), code: "# Unrelated" },
+    ],
+    invalid: [{ filename: path.join(guide, "feature.md"), code: "# Feature", errors: [{ message }] }],
   });
+
+  documentationRuleTester.run(
+    "guide-folder-entry-point-with-guide",
+    fixture({
+      "feature/rules/sample-rule.md": "# Rule",
+      "feature/feature-guide.md": "# Feature guide",
+      "feature/feature.md": "# Feature",
+    }),
+    { valid: [{ filename: path.join(guide, "feature.md"), code: "# Feature" }], invalid: [] },
+  );
+
+  documentationRuleTester.run(
+    "guide-folder-entry-point-with-named-guide",
+    fixture({
+      "feature/references/example-reference.md": "# Reference",
+      "feature/feature-guide.md": "# Feature Guide",
+    }),
+    { valid: [], invalid: [{ filename: path.join(guide, "feature.md"), code: "# Feature", errors: [{ message }] }] },
+  );
 });

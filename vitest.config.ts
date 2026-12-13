@@ -11,10 +11,10 @@ export default defineConfig({
       include: ["eslint/**/*.ts", "scripts/**/*.ts", "helpers/**/*.ts", "utils/**/*.ts"],
       exclude: ["**/*.test.ts"],
       thresholds: {
-        lines: 96.8,
-        functions: 98.5,
+        lines: 97,
+        functions: 98.8,
         branches: 87.4,
-        statements: 92.4,
+        statements: 92.6,
         autoUpdate: (newThreshold, previousThreshold) =>
           Math.max(Number(String(previousThreshold)), Math.floor((newThreshold - 0.1) * 10) / 10),
       },
