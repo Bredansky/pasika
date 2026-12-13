@@ -18,8 +18,6 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
 - A `constants/` folder MUST expose shared constants through `index.ts`, defining them there when it has at most one public sibling file and re-exporting grouped public constants otherwise; imports between sibling files MUST be direct.
 
-The `pasika/constant-casing` autofixer orders safely movable private constants before exported enums and constants, alphabetizing independent constants within each visibility group. Comments, dependent initializers and other executable declarations remain ordering barriers.
-
 ## Incorrect — Inline Runtime Values
 
 ```ts
