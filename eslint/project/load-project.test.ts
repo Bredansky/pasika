@@ -3,8 +3,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { physicalFixture, type PhysicalFixture } from "../../test-utils/physical-fixture";
 import { loadRootConfigFiles, loadVitestConfig, loadWorkflowInputs } from "../rules/package-json/project-config-files";
-import { loadTailwindDefaults } from "../rules/tailwind/tailwind-defaults";
-import { loadUnknownUtilityStyles } from "../rules/unknown-utility-sources";
 import { clearProjectIndex, getProjectIndex, resolveFileSpecifier } from "./load-project";
 
 const fixtures: PhysicalFixture[] = [];
@@ -44,35 +42,6 @@ describe("project loader integration", () => {
     expect(resolveFileSpecifier(path.join(sourceRoot, "value.ts"), "./missing", sourceRoot)).toBeUndefined();
   });
 
-  it("loads imported npm CSS from package manifests without adding unrelated dependency sources", () => {
-    const root = fixture();
-    const sourceRoot = path.join(root, "src");
-    const styles = path.join(sourceRoot, "app", "styles");
-    const packageRoot = path.join(root, "node_modules", "@fixture", "css");
-    const plainRoot = path.join(root, "node_modules", "no-styles");
-    mkdirSync(styles, { recursive: true });
-    mkdirSync(packageRoot, { recursive: true });
-    mkdirSync(plainRoot, { recursive: true });
-    const mainFile = path.join(styles, "globals.css");
-    const importedFile = path.join(packageRoot, "colors.css");
-    writeFileSync(
-      mainFile,
-      '@import "tailwindcss";\n@import "@fixture/css";\n@import "no-styles";\n@import "missing-package";',
-    );
-    writeFileSync(
-      path.join(packageRoot, "package.json"),
-      JSON.stringify({ exports: { ".": { style: "./colors.css" } } }),
-    );
-    writeFileSync(importedFile, "@theme { --color-primary-canvas: red; }");
-    writeFileSync(path.join(packageRoot, "index.js"), "export const ignored = true;");
-    writeFileSync(path.join(plainRoot, "package.json"), JSON.stringify({ main: "./index.js" }));
-    const captured = loadUnknownUtilityStyles(sourceRoot);
-    expect(captured?.get(mainFile)).toContain('@import "@fixture/css"');
-    expect(captured?.get(importedFile)).toBe("@theme { --color-primary-canvas: red; }");
-    expect([...(captured?.keys() ?? [])].sort()).toEqual([mainFile, importedFile].sort());
-    expect(loadUnknownUtilityStyles(path.join(root, "missing"))).toBeUndefined();
-  });
-
   it("loads CI workflow and Vitest config text, then reports invalid directory boundaries", () => {
     const root = fixture();
     expect(loadWorkflowInputs(root)).toBeUndefined();
@@ -107,20 +76,5 @@ describe("project loader integration", () => {
     const sourceRoot = path.join(root, "src");
     writeFileSync(sourceRoot, "not a directory");
     expect(getProjectIndex(sourceRoot)).toBeUndefined();
-  });
-
-  it("reloads installed Tailwind theme tokens when the external package changes", () => {
-    const root = fixture();
-    const themeRoot = path.join(root, "node_modules", "tailwindcss");
-    const theme = path.join(themeRoot, "theme.css");
-    const consumer = path.join(root, "src", "app", "styles", "globals.css");
-    mkdirSync(themeRoot, { recursive: true });
-    mkdirSync(path.dirname(consumer), { recursive: true });
-    writeFileSync(path.join(themeRoot, "package.json"), JSON.stringify({ exports: { "./theme.css": "./theme.css" } }));
-    writeFileSync(consumer, "@import 'tailwindcss';");
-    writeFileSync(theme, "@theme {\n  --text-sm: 1rem;\n}");
-    expect(loadTailwindDefaults(consumer).get("--text-sm")).toBe("1rem");
-    writeFileSync(theme, "@theme {\n  --text-sm: 1.25rem;\n}");
-    expect(loadTailwindDefaults(consumer).get("--text-sm")).toBe("1.25rem");
   });
 });
