@@ -91,9 +91,8 @@ describe("physical documentation, registry and Husky I/O boundaries", () => {
 
   it("loads physical hook, Vulyk and suppression configuration", () => {
     const root = path.join(sandbox, "husky");
-    mkdirSync(root, { recursive: true });
     expect(loadHuskyConfiguration(root)).toEqual({ preCommit: undefined, usesVulyk: false, tracksSuppressions: false });
-    mkdirSync(path.join(root, ".husky"));
+    mkdirSync(path.join(root, ".husky"), { recursive: true });
     writeFileSync(path.join(root, ".husky", "pre-commit"), "npm run typecheck");
     writeFileSync(path.join(root, "vulyk.config.ts"), "export default {};");
     writeFileSync(path.join(root, "eslint-suppressions.json"), "{}");

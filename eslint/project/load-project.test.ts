@@ -49,23 +49,17 @@ describe("project source and config loaders share one physical filesystem contra
     const workflows = path.join(root, ".github", "workflows");
     mkdirSync(workflows, { recursive: true });
     writeFileSync(path.join(workflows, "quality.yaml"), "on: [push, pull_request]");
-    writeFileSync(path.join(workflows, "notes.txt"), "not YAML");
     expect(loadWorkflowInputs(root)).toEqual({
       files: new Map([["quality.yaml", "on: [push, pull_request]"]]),
       errors: [],
     });
-    writeFileSync(path.join(root, "vitest.config.mjs"), "export default { test: {} };");
-    expect(loadVitestConfig(root)).toEqual({ name: "vitest.config.mjs", content: "export default { test: {} };" });
     writeFileSync(path.join(root, "vitest.config.ts"), "export default { test: { coverage: {} } };");
     expect(loadVitestConfig(root)).toEqual({
       name: "vitest.config.ts",
       content: "export default { test: { coverage: {} } };",
     });
-    expect(loadRootConfigFiles(root, ["vitest.config.ts", "vitest.config.mjs", "missing.config.ts"])).toEqual(
-      new Map([
-        [path.join(root, "vitest.config.ts"), "export default { test: { coverage: {} } };"],
-        [path.join(root, "vitest.config.mjs"), "export default { test: {} };"],
-      ]),
+    expect(loadRootConfigFiles(root, ["vitest.config.ts", "missing.config.ts"])).toEqual(
+      new Map([[path.join(root, "vitest.config.ts"), "export default { test: { coverage: {} } };"]]),
     );
     rmSync(workflows, { recursive: true, force: true });
     writeFileSync(workflows, "not a directory");

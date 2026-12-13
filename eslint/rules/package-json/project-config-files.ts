@@ -7,6 +7,19 @@ export interface WorkflowInputs {
   errors: readonly string[];
 }
 
+/** Explicit read boundary shared by native project configuration and virtual tests. */
+export interface ProjectConfigFileSystem {
+  exists: (file: string) => boolean;
+  readDirectory: (directory: string) => string[];
+  readText: (file: string) => string;
+}
+
+const physicalProjectConfigFileSystem: ProjectConfigFileSystem = {
+  exists: existsSync,
+  readDirectory: (directory) => readdirSync(directory),
+  readText: (file) => readFileSync(file, "utf8"),
+};
+
 const CONFIG_NAMES = [
   "vitest.config.ts",
   "vitest.config.mts",
@@ -17,20 +30,23 @@ const CONFIG_NAMES = [
 ] as const;
 
 /** A missing GitHub Actions directory means the repository may use another CI provider. */
-export function loadWorkflowInputs(root: string): WorkflowInputs | undefined {
+export function loadWorkflowInputs(
+  root: string,
+  fs: ProjectConfigFileSystem = physicalProjectConfigFileSystem,
+): WorkflowInputs | undefined {
   const dir = path.join(root, ".github", "workflows");
-  if (!existsSync(dir)) return undefined;
+  if (!fs.exists(dir)) return undefined;
   const files = new Map<string, string>();
   const errors: string[] = [];
   let entries: string[];
   try {
-    entries = readdirSync(dir);
+    entries = fs.readDirectory(dir);
   } catch (error) {
     return { files, errors: [`workflows: ${error instanceof Error ? error.message : String(error)}`] };
   }
   for (const name of entries.filter((entry) => /\.ya?ml$/i.test(entry)).sort()) {
     try {
-      files.set(name, readFileSync(path.join(dir, name), "utf8"));
+      files.set(name, fs.readText(path.join(dir, name)));
     } catch (error) {
       errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -44,12 +60,15 @@ export interface VitestConfigText {
 }
 
 /** Resolve the same config priority as Vitest itself. */
-export function loadVitestConfig(root: string): VitestConfigText | undefined {
+export function loadVitestConfig(
+  root: string,
+  fs: ProjectConfigFileSystem = physicalProjectConfigFileSystem,
+): VitestConfigText | undefined {
   for (const name of CONFIG_NAMES) {
     const file = path.join(root, name);
-    if (!existsSync(file)) continue;
+    if (!fs.exists(file)) continue;
     try {
-      return { name, content: readFileSync(file, "utf8") };
+      return { name, content: fs.readText(file) };
     } catch {
       return undefined;
     }
@@ -58,12 +77,16 @@ export function loadVitestConfig(root: string): VitestConfigText | undefined {
 }
 
 /** Capture named root configuration files once for pure rule analysis. */
-export function loadRootConfigFiles(root: string, names: readonly string[]): ReadonlyMap<string, string> {
+export function loadRootConfigFiles(
+  root: string,
+  names: readonly string[],
+  fs: ProjectConfigFileSystem = physicalProjectConfigFileSystem,
+): ReadonlyMap<string, string> {
   const files = new Map<string, string>();
   for (const name of names) {
     const file = path.join(root, name);
     try {
-      files.set(file, readFileSync(file, "utf8"));
+      files.set(file, fs.readText(file));
     } catch {
       // Missing or unreadable configs do not prove compliance.
     }
