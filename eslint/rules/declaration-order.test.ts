@@ -3,7 +3,7 @@ import { declarationOrderRule } from "./declaration-order";
 
 const filename = srcFile("features/credentials/SettingsPage/badge.tsx");
 const MESSAGE =
-  "Order independent declarations as types (private then exported, alphabetically), enums, constants (private then exported, alphabetically), functions, then local exports. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Order independent declarations as types, private enums and constants, exported enums and constants, functions, then local exports. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
 
 void describe("Order safely movable module declarations, grouping private and exported types and constants alphabetically.", () => {
   ruleTester.run("declaration-order", declarationOrderRule, {
@@ -38,9 +38,20 @@ void describe("Order safely movable module declarations, grouping private and ex
       { code: "function f() { const z = 1; const a = 2; }", filename },
       { code: "let z = 1;\nlet a = 2;", filename },
       { code: "enum Z { Second = 2, First = 1 }\nenum A { Second = 2, First = 1 }", filename },
+      {
+        code: 'export enum SocialPlatform { Instagram = "instagram" }\nconst selectedPlatform = SocialPlatform.Instagram;',
+        filename,
+      },
       { code: "const z = 1;\nconst a = 2;", filename: "scripts/build.ts" },
     ],
     invalid: [
+      {
+        code: 'export enum SocialPlatform { Instagram = "instagram" }\nconst patreonUrl = "patreon";\nconst instagramUrl = "instagram";\nexport const accounts = { instagram: { platform: SocialPlatform.Instagram, url: instagramUrl } };',
+        output:
+          'const instagramUrl = "instagram";\nconst patreonUrl = "patreon";\n\nexport enum SocialPlatform { Instagram = "instagram" }\nexport const accounts = { instagram: { platform: SocialPlatform.Instagram, url: instagramUrl } };',
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
       {
         code: "export const zExport = 1;\nconst zPrivate = 2;\nexport const aExport = 3;\nconst aPrivate = 4;",
         output: "const aPrivate = 4;\nconst zPrivate = 2;\n\nexport const aExport = 3;\nexport const zExport = 1;",
@@ -76,7 +87,7 @@ void describe("Order safely movable module declarations, grouping private and ex
       {
         code: 'const badgeFocusBorderClass = "focus";\nexport enum BadgeChoice { Default = "default", Secondary = "secondary", Destructive = "destructive" }\nconst badgeSlot = "badge";\nconst badgeSecondaryClasses =\n  "long classes";\nconst badgeVariants = cva(badgeSlot);\nfunction Badge() {}\nexport { Badge };',
         output:
-          'export enum BadgeChoice { Default = "default", Secondary = "secondary", Destructive = "destructive" }\n\nconst badgeFocusBorderClass = "focus";\nconst badgeSecondaryClasses =\n  "long classes";\nconst badgeSlot = "badge";\nconst badgeVariants = cva(badgeSlot);\nfunction Badge() {}\nexport { Badge };',
+          'const badgeFocusBorderClass = "focus";\nconst badgeSecondaryClasses =\n  "long classes";\nconst badgeSlot = "badge";\n\nexport enum BadgeChoice { Default = "default", Secondary = "secondary", Destructive = "destructive" }\nconst badgeVariants = cva(badgeSlot);\nfunction Badge() {}\nexport { Badge };',
         filename,
         errors: [{ message: MESSAGE }],
       },

@@ -1,3 +1,6 @@
+import tsParser from "@typescript-eslint/parser";
+import { Linter } from "eslint";
+import { expect, it } from "vitest";
 import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
@@ -6,10 +9,35 @@ const message =
 const ordinaryMessage =
   "Consecutive const declarations must not have blank lines between them. See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("config/app-url/index.ts");
+const enumFirst =
+  'export enum SocialPlatform { Instagram = "instagram" }\nconst patreonUrl = "patreon";\nconst instagramUrl = "instagram";\nexport const accounts = { instagram: { platform: SocialPlatform.Instagram, url: instagramUrl } };';
+const privateFirst =
+  'const instagramUrl = "instagram";\nconst patreonUrl = "patreon";\n\nexport enum SocialPlatform { Instagram = "instagram" }\n\nexport const accounts = { instagram: { platform: SocialPlatform.Instagram, url: instagramUrl } };';
 
 void describe("Export visibility separates module constants, with private constants ordered before exported constants.", () => {
+  it("completes enum sorting and spacing in a single ESLint autofix invocation", () => {
+    const linter = new Linter({ configType: "flat" });
+    const result = linter.verifyAndFix(
+      enumFirst,
+      [
+        {
+          files: ["**/*.ts"],
+          languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: "module" },
+          plugins: { pasika: { rules: { "constant-casing": constantCasingRule } } },
+          rules: { "pasika/constant-casing": "error" },
+        },
+      ],
+      { filename },
+    );
+    expect(result.messages).toEqual([]);
+    expect(result.output).toBe(privateFirst);
+  });
   ruleTester.run("constant-casing:exported-spacing", constantCasingRule, {
     valid: [
+      {
+        code: privateFirst,
+        filename,
+      },
       { code: "const a = 1;\nconst d = 4;\n\nexport const b = 2;\nexport const c = 3;", filename },
       { code: "export const a = 1;\nexport const b =\n  load(a);", filename },
       { code: "const a = 1;\n// Public API\nexport const b = a;", filename },
@@ -20,6 +48,13 @@ void describe("Export visibility separates module constants, with private consta
       { code: "export const a = () => 1;\n\nexport const b = 2;", filename },
     ],
     invalid: [
+      {
+        code: 'export enum SocialPlatform { Instagram = "instagram" }\nexport const accounts = { platform: SocialPlatform.Instagram };',
+        output:
+          'export enum SocialPlatform { Instagram = "instagram" }\n\nexport const accounts = { platform: SocialPlatform.Instagram };',
+        filename,
+        errors: [{ message: /Different declaration groups/u }],
+      },
       {
         code: "const a = 1;\nexport const b = 2;\nexport const c = 3;\nconst d = 4;",
         output: "const a = 1;\nconst d = 4;\n\nexport const b = 2;\nexport const c = 3;",
