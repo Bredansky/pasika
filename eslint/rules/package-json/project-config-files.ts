@@ -22,9 +22,13 @@ export function loadWorkflowInputs(root: string): WorkflowInputs | undefined {
   if (!existsSync(dir)) return undefined;
   const files = new Map<string, string>();
   const errors: string[] = [];
-  for (const name of readdirSync(dir)
-    .filter((entry) => /\.ya?ml$/i.test(entry))
-    .sort()) {
+  let entries: string[];
+  try {
+    entries = readdirSync(dir);
+  } catch (error) {
+    return { files, errors: [`workflows: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+  for (const name of entries.filter((entry) => /\.ya?ml$/i.test(entry)).sort()) {
     try {
       files.set(name, readFileSync(path.join(dir, name), "utf8"));
     } catch (error) {

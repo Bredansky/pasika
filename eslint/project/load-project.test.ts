@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadRootConfigFiles, loadVitestConfig, loadWorkflowInputs } from "../rules/package-json/project-config-files";
+import { loadTailwindDefaults } from "../rules/tailwind/tailwind-defaults";
 import { loadUnknownUtilityStyles } from "../rules/unknown-utility-sources";
 import { clearProjectIndex, getProjectIndex, getRepositorySources, resolveFileSpecifier } from "./load-project";
 
@@ -97,6 +98,30 @@ describe("project loader integration", () => {
         [path.join(root, "vitest.config.mjs"), "export default { test: {} };"],
       ]),
     );
+  });
+
+  it("reloads installed Tailwind theme tokens when the external package changes", () => {
+    const root = fixture();
+    const themeRoot = path.join(root, "node_modules", "tailwindcss");
+    const theme = path.join(themeRoot, "theme.css");
+    const consumer = path.join(root, "src", "app", "styles", "globals.css");
+    mkdirSync(themeRoot, { recursive: true });
+    mkdirSync(path.dirname(consumer), { recursive: true });
+    writeFileSync(path.join(themeRoot, "package.json"), JSON.stringify({ exports: { "./theme.css": "./theme.css" } }));
+    writeFileSync(consumer, "@import 'tailwindcss';");
+    writeFileSync(theme, "@theme {\n  --text-sm: 1rem;\n}");
+    expect(loadTailwindDefaults(consumer).get("--text-sm")).toBe("1rem");
+    writeFileSync(theme, "@theme {\n  --text-sm: 1.25rem;\n}");
+    expect(loadTailwindDefaults(consumer).get("--text-sm")).toBe("1.25rem");
+  });
+
+  it("reports a non-directory workflow path as configuration failure instead of crashing lint", () => {
+    const root = fixture();
+    mkdirSync(path.join(root, ".github"));
+    writeFileSync(path.join(root, ".github", "workflows"), "not a directory");
+    const inputs = loadWorkflowInputs(root);
+    expect(inputs?.files.size).toBe(0);
+    expect(inputs?.errors).toEqual([expect.stringContaining("workflows")]);
   });
 
   it("captures repository-wide runtime sources and refreshes the snapshot without admitting dependencies or build output", () => {

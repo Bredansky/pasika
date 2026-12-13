@@ -9,7 +9,7 @@ import { projectRule, type CssProjectRule } from "../project-rule";
 import { cssProjectSources } from "./css-dependency-graph";
 import { authoredCssVariables, externalMapping } from "./external-mapping";
 import { PACKAGE_COMMENT } from "./external-provider-comment";
-import { isTailwindDefault } from "./tailwind-default-comment";
+import { loadTailwindDefaults, matchesTailwindDefault } from "./tailwind-defaults";
 import { GROUP_RE } from "./theme-token-order";
 
 const MESSAGE =
@@ -80,6 +80,9 @@ export const noCssComments: CssProjectRule = {
     const current = path.normalize(path.resolve(context.filename));
     const sources = cssProjectSources(index?.sources ?? new Map(), { path: current, content: css });
     const authored = authoredCssVariables(sources.css);
+    const defaults = comments.some((comment) => comment.text === "/* Tailwind default */")
+      ? loadTailwindDefaults(context.filename)
+      : new Map<string, string>();
 
     const isAllowed = (comment: CssComment): boolean => {
       const startOfLine = css.lastIndexOf("\n", comment.start - 1) + 1;
@@ -94,7 +97,7 @@ export const noCssComments: CssProjectRule = {
         if (
           comment.text === "/* Tailwind default */" &&
           themeRules.some((theme) => contains(theme, child)) &&
-          isTailwindDefault(context.filename, declaration.property, generate(declaration.value))
+          matchesTailwindDefault(defaults, declaration.property, generate(declaration.value))
         ) {
           return true;
         }
