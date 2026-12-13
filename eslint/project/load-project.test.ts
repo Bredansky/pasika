@@ -1,27 +1,28 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { physicalFixture, type PhysicalFixture } from "../../test-utils/physical-fixture";
 import { loadRootConfigFiles, loadVitestConfig, loadWorkflowInputs } from "../rules/package-json/project-config-files";
 import { clearProjectIndex, getProjectIndex, resolveFileSpecifier } from "./load-project";
 
-const fixtures: PhysicalFixture[] = [];
+describe("project source and config loaders share one physical filesystem contract", () => {
+  let owned: PhysicalFixture | undefined;
+  let root: string;
 
-afterEach(() => {
-  vi.useRealTimers();
-  clearProjectIndex();
-  for (const created of fixtures.splice(0)) created.cleanup();
-});
+  beforeAll(() => {
+    owned = physicalFixture("project-loader-io");
+    root = owned.root;
+  });
 
-function fixture(): string {
-  const created = physicalFixture("project-loader");
-  fixtures.push(created);
-  return created.root;
-}
+  afterEach(() => {
+    clearProjectIndex();
+  });
 
-describe("project loader integration", () => {
+  afterAll(() => {
+    owned?.cleanup();
+  });
+
   it("captures source text, stylesheets, non-module files and empty directories", () => {
-    const root = fixture();
     const sourceRoot = path.join(root, "src");
     mkdirSync(path.join(sourceRoot, "empty"), { recursive: true });
     mkdirSync(path.join(sourceRoot, "node_modules"));
@@ -43,7 +44,6 @@ describe("project loader integration", () => {
   });
 
   it("loads CI workflow and Vitest config text, then reports invalid directory boundaries", () => {
-    const root = fixture();
     expect(loadWorkflowInputs(root)).toBeUndefined();
     expect(loadVitestConfig(root)).toBeUndefined();
     const workflows = path.join(root, ".github", "workflows");
@@ -73,8 +73,9 @@ describe("project loader integration", () => {
     expect(inputs?.files.size).toBe(0);
     expect(inputs?.errors).toEqual([expect.stringContaining("workflows")]);
 
-    const sourceRoot = path.join(root, "src");
-    writeFileSync(sourceRoot, "not a directory");
-    expect(getProjectIndex(sourceRoot)).toBeUndefined();
+    // Keep this error case independent of the source tree used by the sibling test.
+    const invalidSourceRoot = path.join(root, "src-not-a-directory");
+    writeFileSync(invalidSourceRoot, "not a directory");
+    expect(getProjectIndex(invalidSourceRoot)).toBeUndefined();
   });
 });
