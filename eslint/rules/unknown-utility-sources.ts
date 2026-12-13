@@ -86,6 +86,11 @@ export function resolveImportedStylesheets(
   readText: (file: string) => string | undefined,
 ): ReadonlyMap<string, string> {
   const sources = new Map([...projectSources].filter(([file]) => path.extname(file) === ".css"));
+  const capturedReads = new Map<string, string | undefined>();
+  const readOnce = (file: string): string | undefined => {
+    if (!capturedReads.has(file)) capturedReads.set(file, readText(file));
+    return capturedReads.get(file);
+  };
   // Packages imported by packages were not included by the original inventory.
   for (const [file, css] of [...sources]) {
     for (const specifier of importedStylesheets(css)) {
@@ -94,13 +99,13 @@ export function resolveImportedStylesheets(
       let directory = path.dirname(file);
       while (directory !== path.dirname(directory)) {
         const packageRoot = path.join(directory, "node_modules", imported.name);
-        const manifest = readText(path.join(packageRoot, "package.json"));
+        const manifest = readOnce(path.join(packageRoot, "package.json"));
         if (manifest !== undefined) {
           const target = packageStylesheet(manifest, imported.subpath);
           if (target) {
             const resolved = packageCssPath(packageRoot, target);
             if (resolved) {
-              const text = readText(resolved);
+              const text = readOnce(resolved);
               if (text !== undefined) sources.set(resolved, text);
             }
           }

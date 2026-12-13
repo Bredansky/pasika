@@ -40,7 +40,6 @@ function virtualFileSystem(): {
   }
 
   const fs: ProjectFileSystem = {
-    readDirectory: (parent) => entries(parent).map(({ name }) => name),
     readDirectoryWithTypes: entries,
     stat: (file) => {
       const content = files.get(file);
@@ -65,6 +64,70 @@ function virtualFileSystem(): {
 const root = path.resolve("/__pasika_virtual_project_loader__");
 
 describe("project source loader with an in-memory filesystem and clock", () => {
+  it("uses typed directory entries without redundant stat calls for known directories", () => {
+    const tree = virtualFileSystem();
+    const sourceRoot = path.join(root, "typed-src");
+    const source = path.join(sourceRoot, "nested", "value.ts");
+    const dependency = path.join(sourceRoot, "node_modules", "ignored.ts");
+    const hidden = path.join(sourceRoot, ".hidden", "ignored.ts");
+    const empty = path.join(sourceRoot, "empty");
+    tree.write(source, "export const value = 1;");
+    tree.write(dependency, "export const ignored = 1;");
+    tree.write(hidden, "export const hidden = 1;");
+    tree.directory(empty);
+
+    const stats: string[] = [];
+    const typedReads: string[] = [];
+    const fs: ProjectFileSystem = {
+      ...tree.fs,
+      readDirectoryWithTypes: (directory) => {
+        typedReads.push(directory);
+        return tree.fs.readDirectoryWithTypes(directory);
+      },
+      stat: (file) => {
+        stats.push(file);
+        return tree.fs.stat(file);
+      },
+    };
+    const index = createProjectSourceLoader(fs).getProjectIndex(sourceRoot);
+    expect(index?.sources.get(source)).toBe("export const value = 1;");
+    expect(index?.sources.has(dependency)).toBe(false);
+    expect(index?.sources.has(hidden)).toBe(false);
+    expect(index?.directories.has(empty)).toBe(true);
+    expect(index?.directories.has(path.join(sourceRoot, "node_modules"))).toBe(true);
+    expect(index?.directories.has(path.join(sourceRoot, ".hidden"))).toBe(true);
+    expect(typedReads).toEqual([sourceRoot, empty, path.join(sourceRoot, "nested")]);
+    expect(stats).toEqual([sourceRoot, source]);
+  });
+
+  it("falls back to stat for symlink-like entries with unknown directory types", () => {
+    const tree = virtualFileSystem();
+    const sourceRoot = path.join(root, "symlink-src");
+    const linkedDirectory = path.join(sourceRoot, "linked");
+    const linkedSource = path.join(linkedDirectory, "value.ts");
+    tree.write(linkedSource, "export const value = 2;");
+    const statPaths: string[] = [];
+    const fs: ProjectFileSystem = {
+      ...tree.fs,
+      readDirectoryWithTypes: (directory) =>
+        tree.fs
+          .readDirectoryWithTypes(directory)
+          .map((entry) =>
+            directory === sourceRoot && entry.name === "linked"
+              ? { name: entry.name, isDirectory: () => false, isFile: () => false }
+              : entry,
+          ),
+      stat: (file) => {
+        statPaths.push(file);
+        return tree.fs.stat(file);
+      },
+    };
+    const index = createProjectSourceLoader(fs).getProjectIndex(sourceRoot);
+    expect(index?.sources.get(linkedSource)).toBe("export const value = 2;");
+    expect(index?.directories.has(linkedDirectory)).toBe(true);
+    expect(statPaths).toEqual([sourceRoot, linkedDirectory, linkedSource]);
+  });
+
   it("captures repository sources and invalidates only after a changed fingerprint", () => {
     const tree = virtualFileSystem();
     const entry = path.join(root, "settings.ts");

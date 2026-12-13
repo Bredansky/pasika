@@ -3,7 +3,6 @@ import { createProjectSourceLoader, type ProjectFileSystem } from "./project-sou
 import { specifierCandidates } from "./index";
 
 const physicalFileSystem: ProjectFileSystem = {
-  readDirectory: (directory) => readdirSync(directory),
   readDirectoryWithTypes: (directory) => readdirSync(directory, { withFileTypes: true }),
   stat: (file) => statSync(file),
   readText: (file) => readFileSync(file, "utf8"),

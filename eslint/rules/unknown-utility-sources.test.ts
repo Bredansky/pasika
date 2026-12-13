@@ -11,6 +11,42 @@ function resolve(importName: string, packages: ReadonlyMap<string, string>): Rea
 }
 
 describe("npm stylesheet imports use an explicit read-only package boundary", () => {
+  it("reads each package manifest and stylesheet once per snapshot, including missing paths", () => {
+    const secondEntry = path.join(root, "src", "dashboard", "styles.css");
+    const installedRoot = packageRoot("fixture-shared");
+    const manifest = path.join(installedRoot, "package.json");
+    const stylesheet = path.join(installedRoot, "colors.css");
+    const files = new Map([
+      [manifest, JSON.stringify({ style: "./colors.css" })],
+      [stylesheet, "@theme { --color-shared: red; }"],
+    ]);
+    const sources = new Map([
+      [entry, '@import "fixture-shared";\n@import "fixture-shared";\n@import "missing-shared";'],
+      [secondEntry, '@import "fixture-shared";\n@import "missing-shared";'],
+    ]);
+    const reads = new Map<string, number>();
+    const resolveSources = (): ReadonlyMap<string, string> =>
+      resolveImportedStylesheets(sources, (file) => {
+        reads.set(file, (reads.get(file) ?? 0) + 1);
+        return files.get(file);
+      });
+
+    const first = resolveSources();
+    expect(first.get(stylesheet)).toBe("@theme { --color-shared: red; }");
+    expect([...first.keys()].sort()).toEqual([entry, secondEntry, stylesheet].sort());
+    expect(reads.get(manifest)).toBe(1);
+    expect(reads.get(stylesheet)).toBe(1);
+    expect([...reads.values()].every((count) => count === 1)).toBe(true);
+
+    files.set(stylesheet, "@theme { --color-shared: blue; }");
+    const next = resolveSources();
+    expect(next.get(stylesheet)).toBe("@theme { --color-shared: blue; }");
+    expect(first.get(stylesheet)).toBe("@theme { --color-shared: red; }");
+    expect(reads.get(manifest)).toBe(2);
+    expect(reads.get(stylesheet)).toBe(2);
+    expect([...reads.values()].every((count) => count === 2)).toBe(true);
+  });
+
   it("ignores absent, malformed, non-CSS and escaping package exports using only virtual manifests", () => {
     const installedCss = path.join(packageRoot("@fixture/css"), "colors.css");
     const ignoredJavaScript = path.join(packageRoot("no-styles"), "index.js");

@@ -11,7 +11,6 @@ const REVALIDATE_AFTER_MS = 2000;
 
 /** Injectable filesystem boundary for testing an entire loader without writing files. */
 export interface ProjectFileSystem {
-  readDirectory: (directory: string) => string[];
   readDirectoryWithTypes: (directory: string) => { name: string; isDirectory: () => boolean; isFile: () => boolean }[];
   stat: (file: string) => { isDirectory: () => boolean; isFile: () => boolean; mtimeMs: number; size: number };
   readText: (file: string) => string;
@@ -25,19 +24,24 @@ interface FileMetadata {
 
 function listFiles(directory: string, directories: Set<string>, fs: ProjectFileSystem): FileMetadata[] {
   directories.add(directory);
-  let entries: string[];
+  let entries: ReturnType<ProjectFileSystem["readDirectoryWithTypes"]>;
   try {
-    entries = fs.readDirectory(directory);
+    entries = fs.readDirectoryWithTypes(directory);
   } catch {
     return [];
   }
   return entries.flatMap((entry) => {
-    const file = path.join(directory, entry);
+    const file = path.join(directory, entry.name);
     try {
+      if (entry.isDirectory()) {
+        directories.add(file);
+        return entry.name.startsWith(".") || entry.name === "node_modules" ? [] : listFiles(file, directories, fs);
+      }
+      // Real files need metadata for cache fingerprints; unknown entry types may be symlinks.
       const stat = fs.stat(file);
       if (stat.isDirectory()) {
         directories.add(file);
-        return entry.startsWith(".") || entry === "node_modules" ? [] : listFiles(file, directories, fs);
+        return entry.name.startsWith(".") || entry.name === "node_modules" ? [] : listFiles(file, directories, fs);
       }
       return stat.isFile() ? [{ file, modified: stat.mtimeMs, size: stat.size }] : [];
     } catch {
