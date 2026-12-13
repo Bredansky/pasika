@@ -8,6 +8,7 @@ function virtualFileSystem(): {
   directory: (file: string) => void;
   write: (file: string, text: string) => void;
   remove: (file: string) => void;
+  removeDirectory: (directory: string) => void;
 } {
   const directories = new Set<string>();
   const files = new Map<string, { text: string; modified: number; size: number }>();
@@ -66,12 +67,149 @@ function virtualFileSystem(): {
     remove: (file) => {
       files.delete(path.resolve(file));
     },
+    removeDirectory: (directoryPath) => {
+      directories.delete(path.resolve(directoryPath));
+    },
   };
 }
 
 const root = path.resolve("/__pasika_virtual_project_loader__");
 
 describe("project source loader with an in-memory filesystem and clock", () => {
+  it("revalidates source metadata but rereads only changed and new source text", () => {
+    const tree = virtualFileSystem();
+    const sourceRoot = path.join(root, "incremental-project", "src");
+    const one = path.join(sourceRoot, "one.ts");
+    const two = path.join(sourceRoot, "two.ts");
+    const three = path.join(sourceRoot, "three.ts");
+    const manifest = path.join(root, "incremental-project", "package.json");
+    tree.write(one, "export const one = 1;");
+    tree.write(two, "export const two = 2;");
+    const statCalls = new Map<string, number>();
+    const readCalls = new Map<string, number>();
+    const fs: ProjectFileSystem = {
+      ...tree.fs,
+      stat: (file) => {
+        statCalls.set(file, (statCalls.get(file) ?? 0) + 1);
+        return tree.fs.stat(file);
+      },
+      readText: (file) => {
+        readCalls.set(file, (readCalls.get(file) ?? 0) + 1);
+        return tree.fs.readText(file);
+      },
+    };
+    let now = 0;
+    const loader = createProjectSourceLoader(fs, () => now);
+    const first = loader.getProjectIndex(sourceRoot);
+    expect(first?.sources.get(one)).toBe("export const one = 1;");
+    expect(first?.sources.get(two)).toBe("export const two = 2;");
+    expect(readCalls.get(one)).toBe(1);
+    expect(readCalls.get(two)).toBe(1);
+
+    now += 2001;
+    expect(loader.getProjectIndex(sourceRoot)).toBe(first);
+    expect(readCalls.get(one)).toBe(1);
+    expect(readCalls.get(two)).toBe(1);
+    expect(statCalls.get(one)).toBe(2);
+    expect(statCalls.get(two)).toBe(2);
+
+    tree.write(one, "export const one = 10;");
+    now += 2001;
+    const changed = loader.getProjectIndex(sourceRoot);
+    expect(changed).not.toBe(first);
+    expect(changed?.sources.get(one)).toBe("export const one = 10;");
+    expect(changed?.sources.get(two)).toBe("export const two = 2;");
+    expect(changed?.modules.get(one)).toBeDefined();
+    expect(readCalls.get(one)).toBe(2);
+    expect(readCalls.get(two)).toBe(1);
+
+    tree.write(three, "export const three = 3;");
+    now += 2001;
+    const added = loader.getProjectIndex(sourceRoot);
+    expect(added?.files.has(three)).toBe(true);
+    expect(added?.modules.has(three)).toBe(true);
+    expect(readCalls.get(one)).toBe(2);
+    expect(readCalls.get(two)).toBe(1);
+    expect(readCalls.get(three)).toBe(1);
+
+    tree.remove(one);
+    now += 2001;
+    const removed = loader.getProjectIndex(sourceRoot);
+    expect(removed?.files.has(one)).toBe(false);
+    expect(removed?.modules.has(one)).toBe(false);
+    expect(readCalls.get(two)).toBe(1);
+    expect(readCalls.get(three)).toBe(1);
+
+    tree.write(manifest, JSON.stringify({ exports: { ".": "./dist/index.js" } }));
+    now += 2001;
+    const published = loader.getProjectIndex(sourceRoot);
+    expect(published?.hasPackageExports).toBe(true);
+    expect(readCalls.get(two)).toBe(1);
+    expect(readCalls.get(three)).toBe(1);
+    expect(readCalls.get(manifest)).toBeGreaterThan(0);
+  });
+
+  it("invalidates an index for changes in empty directories without rereading unchanged files", () => {
+    const tree = virtualFileSystem();
+    const sourceRoot = path.join(root, "directory-project", "src");
+    const source = path.join(sourceRoot, "entry.ts");
+    const empty = path.join(sourceRoot, "added-empty");
+    tree.write(source, "export const value = 1;");
+    let reads = 0;
+    let now = 0;
+    const loader = createProjectSourceLoader(
+      {
+        ...tree.fs,
+        readText: (file) => {
+          if (file === source) reads += 1;
+          return tree.fs.readText(file);
+        },
+      },
+      () => now,
+    );
+    const initial = loader.getProjectIndex(sourceRoot);
+    tree.directory(empty);
+    now += 2001;
+    const added = loader.getProjectIndex(sourceRoot);
+    expect(added).not.toBe(initial);
+    expect(added?.directories.has(empty)).toBe(true);
+    expect(reads).toBe(1);
+    tree.removeDirectory(empty);
+    now += 2001;
+    const removed = loader.getProjectIndex(sourceRoot);
+    expect(removed).not.toBe(added);
+    expect(removed?.directories.has(empty)).toBe(false);
+    expect(reads).toBe(1);
+  });
+
+  it("retries partially read source snapshots after unchanged metadata is revalidated", () => {
+    const tree = virtualFileSystem();
+    const sourceRoot = path.join(root, "unreadable-project", "src");
+    const source = path.join(sourceRoot, "entry.ts");
+    tree.write(source, "export const recovered = true;");
+    let available = false;
+    let now = 0;
+    const loader = createProjectSourceLoader(
+      {
+        ...tree.fs,
+        readText: (file) => {
+          if (file === source && !available) throw new Error("Temporary read failure");
+          return tree.fs.readText(file);
+        },
+      },
+      () => now,
+    );
+    const partial = loader.getProjectIndex(sourceRoot);
+    expect(partial?.sources.has(source)).toBe(false);
+    available = true;
+    now += 2001;
+    const complete = loader.getProjectIndex(sourceRoot);
+    expect(complete).not.toBe(partial);
+    expect(complete?.sources.get(source)).toBe("export const recovered = true;");
+    now += 2001;
+    expect(loader.getProjectIndex(sourceRoot)).toBe(complete);
+  });
+
   it("revalidates every source metadata once while rereading only new and modified text", () => {
     const tree = virtualFileSystem();
     const one = path.join(root, "incremental", "src", "one.ts");

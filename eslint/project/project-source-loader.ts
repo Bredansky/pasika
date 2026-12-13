@@ -22,6 +22,14 @@ interface FileMetadata {
   size: number;
 }
 
+interface ProjectIndexCacheEntry {
+  index: ProjectIndex;
+  checkedAt: number;
+  fingerprint: string;
+  signatures: ReadonlyMap<string, FileMetadata>;
+  complete: boolean;
+}
+
 interface RepositorySourceCacheEntry {
   checkedAt: number;
   fingerprint: string;
@@ -30,12 +38,18 @@ interface RepositorySourceCacheEntry {
   complete: boolean;
 }
 
-function listFiles(directory: string, directories: Set<string>, fs: ProjectFileSystem): FileMetadata[] {
+function listFiles(
+  directory: string,
+  directories: Set<string>,
+  fs: ProjectFileSystem,
+  scan: { complete: boolean },
+): FileMetadata[] {
   directories.add(directory);
   let entries: ReturnType<ProjectFileSystem["readDirectoryWithTypes"]>;
   try {
     entries = fs.readDirectoryWithTypes(directory);
   } catch {
+    scan.complete = false;
     return [];
   }
   return entries.flatMap((entry) => {
@@ -43,16 +57,21 @@ function listFiles(directory: string, directories: Set<string>, fs: ProjectFileS
     try {
       if (entry.isDirectory()) {
         directories.add(file);
-        return entry.name.startsWith(".") || entry.name === "node_modules" ? [] : listFiles(file, directories, fs);
+        return entry.name.startsWith(".") || entry.name === "node_modules"
+          ? []
+          : listFiles(file, directories, fs, scan);
       }
       // Real files need metadata for cache fingerprints; unknown entry types may be symlinks.
       const stat = fs.stat(file);
       if (stat.isDirectory()) {
         directories.add(file);
-        return entry.name.startsWith(".") || entry.name === "node_modules" ? [] : listFiles(file, directories, fs);
+        return entry.name.startsWith(".") || entry.name === "node_modules"
+          ? []
+          : listFiles(file, directories, fs, scan);
       }
       return stat.isFile() ? [{ file, modified: stat.mtimeMs, size: stat.size }] : [];
     } catch {
+      scan.complete = false;
       return [];
     }
   });
@@ -67,7 +86,7 @@ export function createProjectSourceLoader(
   clearProjectIndex: () => void;
   getRepositorySources: (root: string) => RepositorySources;
 } {
-  let cache: { index: ProjectIndex; checkedAt: number; fingerprint: string } | undefined;
+  let cache: ProjectIndexCacheEntry | undefined;
 
   /** Load a source tree once, then let all analyses consume the same captured text. */
   function getProjectIndex(sourceRoot: string): ProjectIndex | undefined {
@@ -82,8 +101,11 @@ export function createProjectSourceLoader(
       return undefined;
     }
 
+    const scan = { complete: true };
     const directories = new Set<string>();
-    const files = listFiles(sourceRoot, directories, fs).sort((left, right) => left.file.localeCompare(right.file));
+    const files = listFiles(sourceRoot, directories, fs, scan).sort((left, right) =>
+      left.file.localeCompare(right.file),
+    );
     let packageManifest: string | undefined;
     try {
       packageManifest = fs.readText(path.resolve(sourceRoot, "..", "package.json"));
@@ -95,17 +117,28 @@ export function createProjectSourceLoader(
       [...directories].sort(),
       files.map(({ file, modified, size }) => [file, modified, size]),
     ]);
-    if (cache?.index.sourceRoot === sourceRoot && cache.fingerprint === fingerprint) {
-      cache.checkedAt = now;
-      return cache.index;
+    const previous = cache?.index.sourceRoot === sourceRoot ? cache : undefined;
+    if (previous?.fingerprint === fingerprint && previous.complete && scan.complete) {
+      previous.checkedAt = now;
+      return previous.index;
     }
 
     const sources = new Map<string, string>();
-    for (const { file } of files) {
+    const signatures = new Map<string, FileMetadata>();
+    for (const current of files) {
+      const { file } = current;
       if (path.basename(file).startsWith(".") || (!isModulePath(file) && path.extname(file) !== ".css")) continue;
+      signatures.set(file, current);
+      const old = previous?.signatures.get(file);
+      const captured = previous?.index.sources.get(file);
+      if (old?.modified === current.modified && old.size === current.size && captured !== undefined) {
+        sources.set(file, captured);
+        continue;
+      }
       try {
         sources.set(file, fs.readText(file));
       } catch {
+        scan.complete = false;
         // A file that disappears during loading cannot contribute to analysis.
       }
     }
@@ -117,7 +150,7 @@ export function createProjectSourceLoader(
       directories,
       packageManifest,
     );
-    cache = { index, checkedAt: now, fingerprint };
+    cache = { index, checkedAt: now, fingerprint, signatures, complete: scan.complete };
     return index;
   }
 
