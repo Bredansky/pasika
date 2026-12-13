@@ -1,20 +1,31 @@
-import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { withPhysicalFixture } from "../../../test-utils/physical-fixture";
 import { loadHuskyConfiguration } from "./configuration";
 
-it("loads hook configuration from a real repository at the I/O boundary", () => {
-  withPhysicalFixture("husky-config", (root) => {
-    expect(loadHuskyConfiguration(root)).toEqual({ preCommit: undefined, usesVulyk: false, tracksSuppressions: false });
-    mkdirSync(path.join(root, ".husky"));
-    writeFileSync(path.join(root, ".husky", "pre-commit"), "npm run typecheck");
-    writeFileSync(path.join(root, "vulyk.config.ts"), "export default {};");
-    writeFileSync(path.join(root, "eslint-suppressions.json"), "{}");
-    expect(loadHuskyConfiguration(root)).toEqual({
-      preCommit: "npm run typecheck",
-      usesVulyk: true,
-      tracksSuppressions: true,
-    });
+it("loads the hook, Vulyk and suppression flags from a captured filesystem", () => {
+  const root = path.resolve("/__pasika_virtual_husky__");
+  const files = new Map<string, string>();
+  const fs = {
+    exists: (file: string): boolean => files.has(file),
+    readText: (file: string): string => {
+      const value = files.get(file);
+      if (value === undefined) throw new Error("Missing file");
+      return value;
+    },
+  };
+  expect(loadHuskyConfiguration(root, fs)).toEqual({
+    preCommit: undefined,
+    usesVulyk: false,
+    tracksSuppressions: false,
   });
+  files.set(path.join(root, ".husky", "pre-commit"), "npm run typecheck");
+  files.set(path.join(root, "vulyk.config.ts"), "export default {};");
+  files.set(path.join(root, "eslint-suppressions.json"), "{}");
+  expect(loadHuskyConfiguration(root, fs)).toEqual({
+    preCommit: "npm run typecheck",
+    usesVulyk: true,
+    tracksSuppressions: true,
+  });
+  files.delete(path.join(root, "vulyk.config.ts"));
+  expect(loadHuskyConfiguration(root, fs).usesVulyk).toBe(false);
 });

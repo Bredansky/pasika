@@ -7,11 +7,22 @@ export interface HuskyConfiguration {
   tracksSuppressions: boolean;
 }
 
-export function loadHuskyConfiguration(cwd: string): HuskyConfiguration {
+/** Explicit read boundary shared by actual repository loads and virtual tests. */
+export interface HuskyFileSystem {
+  exists: (file: string) => boolean;
+  readText: (file: string) => string;
+}
+
+const physicalHuskyFileSystem: HuskyFileSystem = {
+  exists: existsSync,
+  readText: (file) => readFileSync(file, "utf8"),
+};
+
+export function loadHuskyConfiguration(cwd: string, fs: HuskyFileSystem = physicalHuskyFileSystem): HuskyConfiguration {
   const hook = path.join(cwd, ".husky", "pre-commit");
   return {
-    preCommit: existsSync(hook) ? readFileSync(hook, "utf8") : undefined,
-    usesVulyk: existsSync(path.join(cwd, "vulyk.config.ts")),
-    tracksSuppressions: existsSync(path.join(cwd, "eslint-suppressions.json")),
+    preCommit: fs.exists(hook) ? fs.readText(hook) : undefined,
+    usesVulyk: fs.exists(path.join(cwd, "vulyk.config.ts")),
+    tracksSuppressions: fs.exists(path.join(cwd, "eslint-suppressions.json")),
   };
 }
