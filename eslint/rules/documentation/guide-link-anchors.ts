@@ -3,7 +3,7 @@
  * section, and a link that carries an anchor must point at a heading the linked
  * document has.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { MarkdownRuleDefinition } from "@eslint/markdown";
 import type { Link, ListItem, Nodes, Root } from "mdast";
@@ -36,27 +36,9 @@ function collectLinks(node: Nodes, out: Link[]): void {
   }
 }
 
-const anchorsByFile = new Map<string, Set<string>>();
-
-/**
- * Every anchor a document's headings produce, with a `-1` suffix for a repeated
- * heading. Fenced code is skipped, so a heading quoted inside an example does
- * not offer an anchor the document never renders.
- */
-function documentAnchors(filePath: string): Set<string> {
-  const cached = anchorsByFile.get(filePath);
-  if (cached) return cached;
-
+/** Pure Markdown anchor extraction from captured text. */
+function documentAnchors(content: string): Set<string> {
   const anchors = new Set<string>();
-  anchorsByFile.set(filePath, anchors);
-
-  let content: string;
-  try {
-    content = readFileSync(filePath, "utf8");
-  } catch {
-    return anchors;
-  }
-
   const seen = new Map<string, number>();
   let fenced = false;
 
@@ -79,54 +61,69 @@ function documentAnchors(filePath: string): Set<string> {
   return anchors;
 }
 
-export const guideLinkAnchorsRule: MarkdownRuleDefinition = {
-  meta: {
-    type: "problem",
-    docs: {
-      description:
-        "A step that links another Guide must link directly to a How To section, and a link that carries an anchor must point at a heading the linked document has.",
-      recommended: true,
-    },
-  },
-  create(context) {
-    return {
-      root(node: Root) {
-        const filename = getFilename(context);
-        if (!filename.endsWith("-guide.md")) return;
+export type ReadDocument = (file: string) => string | undefined;
 
-        visitSteps(node, (item) => {
-          for (const link of collectGuideLinks(item)) {
-            // A guide link should have an anchor (#) pointing to a section.
-            if (!link.url.includes("#")) {
-              context.report({
-                node: link,
-                message: `guide link ${link.url} does not point to a specific section`,
-              });
-            }
-          }
-        });
+function loadDocument(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+}
 
-        const links: Link[] = [];
-        collectLinks(node, links);
-
-        for (const link of links) {
-          // Only this repository's own Markdown documents resolve, and only a
-          // fragment claims a heading.
-          const [target = "", fragment = ""] = link.url.split("#");
-          if (!fragment || !isDocLink(link.url)) continue;
-
-          const targetPath = path.resolve(path.dirname(filename), target);
-          // A document that is not there is guide-mentions-documents' report.
-          if (!existsSync(targetPath)) continue;
-
-          if (documentAnchors(targetPath).has(fragment.toLowerCase())) continue;
-
-          context.report({
-            node: link,
-            message: `link ${link.url} points at a heading the document does not have`,
-          });
-        }
+export function createGuideLinkAnchorsRule(readDocument: ReadDocument): MarkdownRuleDefinition {
+  return {
+    meta: {
+      type: "problem",
+      docs: {
+        description:
+          "A step that links another Guide must link directly to a How To section, and a link that carries an anchor must point at a heading the linked document has.",
+        recommended: true,
       },
-    };
-  },
-};
+    },
+    create(context) {
+      return {
+        root(node: Root) {
+          const filename = getFilename(context);
+          if (!filename.endsWith("-guide.md")) return;
+
+          visitSteps(node, (item) => {
+            for (const link of collectGuideLinks(item)) {
+              // A guide link should have an anchor (#) pointing to a section.
+              if (!link.url.includes("#")) {
+                context.report({
+                  node: link,
+                  message: `guide link ${link.url} does not point to a specific section`,
+                });
+              }
+            }
+          });
+
+          const links: Link[] = [];
+          collectLinks(node, links);
+
+          for (const link of links) {
+            // Only this repository's own Markdown documents resolve, and only a
+            // fragment claims a heading.
+            const [target = "", fragment = ""] = link.url.split("#");
+            if (!fragment || !isDocLink(link.url)) continue;
+
+            const targetPath = path.resolve(path.dirname(filename), target);
+            // A document that is not there is guide-mentions-documents' report.
+            const targetContent = readDocument(targetPath);
+            if (targetContent === undefined) continue;
+
+            if (documentAnchors(targetContent).has(fragment.toLowerCase())) continue;
+
+            context.report({
+              node: link,
+              message: `link ${link.url} points at a heading the document does not have`,
+            });
+          }
+        },
+      };
+    },
+  };
+}
+
+export const guideLinkAnchorsRule = createGuideLinkAnchorsRule(loadDocument);

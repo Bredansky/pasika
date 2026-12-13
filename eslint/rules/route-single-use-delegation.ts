@@ -8,9 +8,7 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
-import { symbolKey, type ProjectIndex } from "../project/index";
-import { getProjectIndex, resolveFileSpecifier as resolveSpecifier } from "../project/load-project";
-import { sourceRootOf } from "./project-root";
+import { resolveSpecifier, symbolKey, type ProjectIndex } from "../project/index";
 
 type Handler = ESTree.ArrowFunctionExpression | ESTree.FunctionExpression;
 
@@ -84,7 +82,6 @@ function functionSource(
   index: ProjectIndex,
   file: string,
   name: string,
-  sourceRoot: string,
   visited = new Set<string>(),
 ): string | undefined {
   if (visited.has(file)) return undefined;
@@ -101,9 +98,9 @@ function functionSource(
 
   for (const entry of module.reexports) {
     if (entry.names.length > 0 && !entry.names.includes(name)) continue;
-    const target = resolveSpecifier(file, entry.specifier, sourceRoot);
+    const target = resolveSpecifier(file, entry.specifier, index);
     if (!target) continue;
-    const original = functionSource(index, target, name, sourceRoot, visited);
+    const original = functionSource(index, target, name, visited);
     if (original) return original;
   }
   return undefined;
@@ -115,24 +112,26 @@ function functionSource(
  *
  * If imports or the source tree cannot be resolved, do not guess about reuse.
  */
-export function singleUseResponseDelegate(context: Rule.RuleContext, handler: Handler): string | undefined {
+export function singleUseResponseDelegate(
+  context: Rule.RuleContext,
+  handler: Handler,
+  index: ProjectIndex | undefined,
+): string | undefined {
   const call = soleDelegation(handler);
   if (call?.callee.type !== "Identifier") return undefined;
 
   const name = call.callee.name;
-  const sourceRoot = sourceRootOf(context);
-  const index = getProjectIndex(sourceRoot);
   if (!index) return undefined;
 
   for (const statement of context.sourceCode.ast.body) {
     if (statement.type !== "ImportDeclaration" || typeof statement.source.value !== "string") continue;
-    const target = resolveSpecifier(context.filename, statement.source.value, sourceRoot);
+    const target = resolveSpecifier(context.filename, statement.source.value, index);
     if (target === undefined || target === context.filename) continue;
     for (const specifier of statement.specifiers) {
       if (specifier.type !== "ImportSpecifier" || specifier.local.name !== name) continue;
       const original =
         specifier.imported.type === "Identifier" ? specifier.imported.name : String(specifier.imported.value);
-      const source = functionSource(index, target, original, sourceRoot);
+      const source = functionSource(index, target, original);
       if (!source) continue;
 
       const bindings = context.sourceCode.getDeclaredVariables(specifier);

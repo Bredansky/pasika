@@ -1,12 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll } from "vitest";
-import { describe, ruleTester } from "../rule-tester";
-import { routeHandlerShapeRule } from "./route-handler-shape";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { routeHandlerShape } from "./route-handler-shape";
 
-const originalCwd = process.cwd();
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-single-route-")));
+const root = path.resolve("/__pasika_fixture__");
 const file = (relative: string): string => path.join(root, "src", relative);
 
 const files: Record<string, string> = {
@@ -30,12 +27,8 @@ const files: Record<string, string> = {
   ].join("\n"),
 };
 
-for (const [relative, contents] of Object.entries(files)) {
-  const filename = file(relative);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, contents);
-}
-process.chdir(root);
+const index = projectFixture(path.join(root, "src"), files);
+const rule = projectRule(routeHandlerShape, () => index);
 
 const ROUTE = file("app/api/main/route.ts");
 const SINGLE_USE =
@@ -44,12 +37,7 @@ const EXPLICIT_RESPONSE =
   'Handler "GET" must return an explicit { data } or { body } object from withResponse; do not forward a utility result. See docs/next-codebase-guide/rules/route-handler-rule.md';
 
 void describe("A handler wrapped in `withResponse` MUST keep route-specific workflow steps visible instead of delegating its entire response to a utility used only by that handler.", () => {
-  afterAll(() => {
-    process.chdir(originalCwd);
-    rmSync(root, { recursive: true, force: true });
-  });
-
-  ruleTester.run("route-handler-shape", routeHandlerShapeRule, {
+  ruleTester.run("route-handler-shape", rule, {
     valid: [
       {
         filename: ROUTE,
@@ -113,7 +101,7 @@ void describe("A handler wrapped in `withResponse` MUST keep route-specific work
   });
 
   void describe("Utilities reused by other production consumers MAY encapsulate multiple steps.", () => {
-    ruleTester.run("route-handler-shape:shared-multi-step-utility", routeHandlerShapeRule, {
+    ruleTester.run("route-handler-shape:shared-multi-step-utility", rule, {
       valid: [
         {
           filename: ROUTE,

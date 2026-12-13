@@ -1,18 +1,14 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
 import { describe, tailwindRuleTester } from "./rule-tester";
-import { utilityMappingRule } from "./utility-mapping";
+import { utilityMapping } from "./utility-mapping";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-theme-utility-cross-file-")));
+const root = path.resolve("/__pasika_fixture__");
 const styles = path.join(root, "src/app/styles");
-mkdirSync(styles, { recursive: true });
-writeFileSync(
-  path.join(styles, "tokens.css"),
-  `:root { --rainbow-gradient: linear-gradient(red, blue); --background-image-rainbow-gradient-canvas: var(--rainbow-gradient); }
+const tokens = `:root { --rainbow-gradient: linear-gradient(red, blue); --background-image-rainbow-gradient-canvas: var(--rainbow-gradient); }
 @theme { --radius-existing: 12px; --color-primary-canvas: #123456; }
-@theme inline { --background-image-rainbow-gradient-canvas: var(--background-image-rainbow-gradient-canvas); }`,
-);
+@theme inline { --background-image-rainbow-gradient-canvas: var(--background-image-rainbow-gradient-canvas); }`;
 const cases = {
   "radius.css": "@utility rounded-card { @apply [border-radius:12px]; }",
   "color.css": "@utility bg-brand-canvas { @apply [background-color:#123456]; }",
@@ -20,11 +16,13 @@ const cases = {
   "gradient.css": "@utility bg-rainbow-gradient-canvas { @apply [background-image:var(--rainbow-gradient)]; }",
   "selector.css": ".rainbow-surface { background-image: var(--rainbow-gradient); }",
 };
-for (const [name, content] of Object.entries(cases)) writeFileSync(path.join(styles, name), content);
-
-process.chdir(root);
+const index = projectFixture(path.join(root, "src"), {
+  "app/styles/tokens.css": tokens,
+  ...Object.fromEntries(Object.entries(cases).map(([name, text]) => [path.join("app", "styles", name), text])),
+});
+const rule = projectRule(utilityMapping, () => index);
 void describe("utility-mapping uses @theme definitions across imported CSS partials", () => {
-  tailwindRuleTester.run("utility-mapping:cross-file", utilityMappingRule, {
+  tailwindRuleTester.run("utility-mapping:cross-file", rule, {
     valid: [],
     invalid: [
       {

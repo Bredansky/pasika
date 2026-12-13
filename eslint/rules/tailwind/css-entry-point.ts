@@ -14,12 +14,10 @@
  * @see docs/next-tailwind-guide/rules/global-stylesheet-rule.md
  */
 
-import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { StyleSheetPlain } from "@eslint/css-tree";
-import { sourceRootOf } from "../project-root";
-import { CSS_EXTENSIONS, MODULE_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { cssProjectSources } from "./css-dependency-graph";
 import { buildStylesheetGraph, resolveSpecifier } from "./stylesheet-graph";
 
 const APP_STYLES_DIR = path.join("app", "styles");
@@ -28,7 +26,7 @@ const FEATURE_STYLESHEET_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.css$/u;
 const FEATURE_STYLESHEET_ERROR =
   "Only globals.css and <feature>.css matching an existing src/features/<feature>/ directory are allowed in src/app/styles/.";
 
-export const cssEntryPointRule: CSSRuleDefinition = {
+export const cssEntryPoint: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -37,20 +35,15 @@ export const cssEntryPointRule: CSSRuleDefinition = {
         "Require the app/styles CSS root, one global entry point, and direct imports for every project stylesheet.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
-    let cssFiles: string[];
-    let moduleFiles: string[];
-    try {
-      if (!statSync(sourceRoot).isDirectory()) return {};
-      cssFiles = findFiles(sourceRoot, CSS_EXTENSIONS);
-      moduleFiles = findFiles(sourceRoot, MODULE_EXTENSIONS);
-    } catch {
-      // No src/ tree: the rule is inert, like the other cross-file rules.
-      return {};
-    }
-
-    const textOf = cachedTextReader();
+  create(context, project) {
+    if (!project) return {};
+    const sourceRoot = project.sourceRoot;
+    const currentBuffer = { path: path.normalize(path.resolve(context.filename)), content: context.sourceCode.text };
+    const { css, modules } = cssProjectSources(project.sources, currentBuffer);
+    const cssFiles = css.map((source) => source.path);
+    const moduleFiles = modules.map((source) => source.path);
+    const texts = new Map([...css, ...modules].map(({ path: file, content }) => [file, content]));
+    const textOf = (file: string): string => texts.get(file) ?? "";
     const graph = buildStylesheetGraph({ cssFiles, sourceRoot, textOf });
     const { globals, directChildren } = graph;
 
@@ -130,8 +123,7 @@ export const cssEntryPointRule: CSSRuleDefinition = {
         const isFeatureStylesheet =
           path.dirname(current) === path.join(sourceRoot, APP_STYLES_DIR) &&
           FEATURE_STYLESHEET_NAME.test(basename) &&
-          existsSync(featureDir) &&
-          statSync(featureDir).isDirectory();
+          project.directories.has(featureDir);
         if (!isFeatureStylesheet) {
           context.report({ node, message: FEATURE_STYLESHEET_ERROR });
         }
@@ -146,3 +138,5 @@ export const cssEntryPointRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const cssEntryPointRule = projectRule(cssEntryPoint);
