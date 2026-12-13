@@ -7,6 +7,7 @@ function virtualFileSystem(): {
   fs: ProjectFileSystem;
   directory: (file: string) => void;
   write: (file: string, text: string) => void;
+  remove: (file: string) => void;
 } {
   const directories = new Set<string>();
   const files = new Map<string, { text: string; modified: number; size: number }>();
@@ -58,12 +59,139 @@ function virtualFileSystem(): {
     },
   };
 
-  return { fs, directory, write };
+  return {
+    fs,
+    directory,
+    write,
+    remove: (file) => {
+      files.delete(path.resolve(file));
+    },
+  };
 }
 
 const root = path.resolve("/__pasika_virtual_project_loader__");
 
 describe("project source loader with an in-memory filesystem and clock", () => {
+  it("revalidates every source metadata once while rereading only new and modified text", () => {
+    const tree = virtualFileSystem();
+    const one = path.join(root, "incremental", "src", "one.ts");
+    const two = path.join(root, "incremental", "src", "two.ts");
+    const three = path.join(root, "incremental", "src", "three.ts");
+    const projectRoot = path.join(root, "incremental");
+    tree.write(one, "export const one = 1;");
+    tree.write(two, "export const two = 2;");
+    const stats = new Map<string, number>();
+    const reads = new Map<string, number>();
+    const fs: ProjectFileSystem = {
+      ...tree.fs,
+      stat: (file) => {
+        stats.set(file, (stats.get(file) ?? 0) + 1);
+        return tree.fs.stat(file);
+      },
+      readText: (file) => {
+        reads.set(file, (reads.get(file) ?? 0) + 1);
+        return tree.fs.readText(file);
+      },
+    };
+    let now = 0;
+    const loader = createProjectSourceLoader(fs, () => now);
+    const first = loader.getRepositorySources(projectRoot);
+    expect([...first.sources.keys()].sort()).toEqual([one, two].sort());
+    expect([...stats.values()]).toEqual([1, 1]);
+    expect([...reads.values()]).toEqual([1, 1]);
+
+    now += 2001;
+    expect(loader.getRepositorySources(projectRoot)).toBe(first);
+    expect([...stats.values()]).toEqual([2, 2]);
+    expect([...reads.values()]).toEqual([1, 1]);
+
+    tree.write(one, "export const one = 10;");
+    now += 2001;
+    const changed = loader.getRepositorySources(projectRoot);
+    expect(changed).not.toBe(first);
+    expect(changed.sources.get(one)).toBe("export const one = 10;");
+    expect(changed.sources.get(two)).toBe(first.sources.get(two));
+    expect(reads.get(one)).toBe(2);
+    expect(reads.get(two)).toBe(1);
+    expect([...stats.values()]).toEqual([3, 3]);
+
+    tree.write(three, "export const three = 3;");
+    now += 2001;
+    const added = loader.getRepositorySources(projectRoot);
+    expect([...added.sources.keys()].sort()).toEqual([one, three, two].sort());
+    expect(reads.get(one)).toBe(2);
+    expect(reads.get(two)).toBe(1);
+    expect(reads.get(three)).toBe(1);
+
+    tree.remove(one);
+    now += 2001;
+    const removed = loader.getRepositorySources(projectRoot);
+    expect([...removed.sources.keys()].sort()).toEqual([three, two].sort());
+    expect(reads.get(one)).toBe(2);
+    expect(reads.get(two)).toBe(1);
+    expect(reads.get(three)).toBe(1);
+  });
+
+  it("retries files that disappear between metadata checking and reading", () => {
+    const tree = virtualFileSystem();
+    const projectRoot = path.join(root, "unreliable");
+    const file = path.join(projectRoot, "entry.ts");
+    tree.write(file, "export const ready = true;");
+    let canRead = false;
+    const fs: ProjectFileSystem = {
+      ...tree.fs,
+      readText: (source) => {
+        if (!canRead) throw new Error("Temporarily unreadable");
+        return tree.fs.readText(source);
+      },
+    };
+    let now = 0;
+    const loader = createProjectSourceLoader(fs, () => now);
+    expect(loader.getRepositorySources(projectRoot).sources.has(file)).toBe(false);
+    canRead = true;
+    now += 2001;
+    expect(loader.getRepositorySources(projectRoot).sources.get(file)).toBe("export const ready = true;");
+  });
+
+  it("does not trust an unchanged fingerprint while source metadata is unavailable", () => {
+    const tree = virtualFileSystem();
+    const projectRoot = path.join(root, "unverified");
+    const file = path.join(projectRoot, "source.ts");
+    tree.write(file, "export const value = 1;");
+    let canStat = false;
+    let reads = 0;
+    const fs: ProjectFileSystem = {
+      ...tree.fs,
+      stat: (source) => {
+        if (!canStat) throw new Error("Temporary stat failure");
+        return tree.fs.stat(source);
+      },
+      readText: (source) => {
+        reads += 1;
+        return tree.fs.readText(source);
+      },
+    };
+    let now = 0;
+    const loader = createProjectSourceLoader(fs, () => now);
+    const first = loader.getRepositorySources(projectRoot);
+    expect(first.sources.get(file)).toBe("export const value = 1;");
+    expect(reads).toBe(1);
+
+    tree.write(file, "export const value = 2;");
+    now += 2001;
+    const updated = loader.getRepositorySources(projectRoot);
+    expect(updated.sources.get(file)).toBe("export const value = 2;");
+    expect(updated).not.toBe(first);
+    expect(reads).toBe(2);
+
+    canStat = true;
+    now += 2001;
+    expect(loader.getRepositorySources(projectRoot).sources.get(file)).toBe("export const value = 2;");
+    now += 2001;
+    expect(loader.getRepositorySources(projectRoot).sources.get(file)).toBe("export const value = 2;");
+    expect(reads).toBe(3);
+  });
+
   it("uses typed directory entries without redundant stat calls for known directories", () => {
     const tree = virtualFileSystem();
     const sourceRoot = path.join(root, "typed-src");

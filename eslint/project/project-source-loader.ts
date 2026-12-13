@@ -22,6 +22,14 @@ interface FileMetadata {
   size: number;
 }
 
+interface RepositorySourceCacheEntry {
+  checkedAt: number;
+  fingerprint: string;
+  snapshot: RepositorySources;
+  signatures: ReadonlyMap<string, string>;
+  complete: boolean;
+}
+
 function listFiles(directory: string, directories: Set<string>, fs: ProjectFileSystem): FileMetadata[] {
   directories.add(directory);
   let entries: ReturnType<ProjectFileSystem["readDirectoryWithTypes"]>;
@@ -117,7 +125,7 @@ export function createProjectSourceLoader(
     cache = undefined;
   }
 
-  const repositoryCache = new Map<string, { checkedAt: number; fingerprint: string; snapshot: RepositorySources }>();
+  const repositoryCache = new Map<string, RepositorySourceCacheEntry>();
 
   /** Capture repository-wide runtime sources without following generated or dependency directories. */
   function getRepositorySources(root: string): RepositorySources {
@@ -138,30 +146,40 @@ export function createProjectSourceLoader(
     }
     visit(root);
     files.sort((a, b) => a.localeCompare(b));
+    const signatures = new Map<string, string>();
     const fingerprint = JSON.stringify(
       files.map((file) => {
         try {
           const stat = fs.stat(file);
+          signatures.set(file, JSON.stringify([stat.mtimeMs, stat.size]));
           return [file, stat.mtimeMs, stat.size];
         } catch {
           return [file];
         }
       }),
     );
-    if (cached?.fingerprint === fingerprint) {
+    let complete = signatures.size === files.length;
+    if (cached?.fingerprint === fingerprint && cached.complete && complete) {
       cached.checkedAt = now;
       return cached.snapshot;
     }
     const sources = new Map<string, string>();
     for (const file of files) {
+      const signature = signatures.get(file);
+      const previous = cached?.snapshot.sources.get(file);
+      if (signature !== undefined && signature === cached?.signatures.get(file) && previous !== undefined) {
+        sources.set(file, previous);
+        continue;
+      }
       try {
         sources.set(file, fs.readText(file));
       } catch {
+        complete = false;
         // A file that disappears during loading cannot contribute to analysis.
       }
     }
     const snapshot = buildRepositorySources(root, sources);
-    repositoryCache.set(root, { checkedAt: now, fingerprint, snapshot });
+    repositoryCache.set(root, { checkedAt: now, fingerprint, snapshot, signatures, complete });
     return snapshot;
   }
 
