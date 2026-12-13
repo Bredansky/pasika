@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester, srcFile } from "../rule-tester";
-import { noExternalBarrelReexportsRule } from "./no-external-barrel-reexports";
+import { describe, projectFixture, ruleTester, srcFile } from "../rule-tester";
+import { noExternalBarrelReexports } from "./no-external-barrel-reexports";
+import { projectRule } from "./project-rule";
+
+const noExternalBarrelReexportsRule = projectRule(noExternalBarrelReexports, () => undefined);
 
 void describe("An index.ts or support-folder server.ts MUST NOT re-export modules from outside its own folder.", () => {
   const configEntry = srcFile("config/social/index.ts");
@@ -58,12 +59,12 @@ void describe("An index.ts or support-folder server.ts MUST NOT re-export module
 });
 
 void describe("Nested server barrels MUST NOT re-export from outside their folder", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-nested-barrel-"));
+  const root = path.resolve("/__pasika_fixture__");
   const directory = path.join(root, "src", "schemas", "api");
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(directory, "index.ts"), "export const sharedValue = 1;");
+  const index = projectFixture(path.join(root, "src"), { "schemas/api/index.ts": "export const sharedValue = 1;" });
+  const rule = projectRule(noExternalBarrelReexports, () => index);
   const server = path.join(directory, "server.ts");
-  ruleTester.run("no-external-barrel-reexports", noExternalBarrelReexportsRule, {
+  ruleTester.run("no-external-barrel-reexports", rule, {
     valid: [{ filename: server, code: 'import "server-only"; export * from "./private";' }],
     invalid: [
       { filename: server, code: 'import "server-only"; export * from "../private";', errors: 1 },

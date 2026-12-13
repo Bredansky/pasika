@@ -6,10 +6,9 @@
  * @see docs/next-codebase-guide/rules/folder-nesting-rule.md
  */
 
-import fs from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
-import { parseModule } from "../project/parse-module";
+import type { ProjectIndex } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 function isPascalCase(str: string): boolean {
   return /^[A-Z][A-Za-z0-9]*$/.test(str);
@@ -28,28 +27,24 @@ const SUPPORT_FOLDERS = new Set(["types", "schemas", "hooks", "constants", "util
  * component whose PascalCase export differs from the folder name
  * (milestone/ → Milestone), so the folder name alone cannot identify it.
  */
-function parentComponentName(dirPath: string, folderName: string): string | undefined {
+function parentComponentName(dirPath: string, folderName: string, index: ProjectIndex | undefined): string | undefined {
   const componentFile = path.join(dirPath, `${folderName}.tsx`);
-  if (!fs.existsSync(componentFile)) return undefined;
-  try {
-    const exports = parseModule(componentFile, fs.readFileSync(componentFile, "utf8")).exports;
-    const classifiedComponent = exports.find((moduleExport) => moduleExport.kind === "component")?.name;
-    if (classifiedComponent) return classifiedComponent;
+  const exports = index?.modules.get(componentFile)?.exports;
+  if (!exports) return undefined;
+  const classifiedComponent = exports.find((moduleExport) => moduleExport.kind === "component")?.name;
+  if (classifiedComponent) return classifiedComponent;
 
-    // A component may be declared locally and exported later with
-    // `export { Component }`. parseModule records that export as "other", so
-    // match the exported name back to the component folder as a fallback.
-    const normalizedFolderName = folderName.replaceAll("-", "").toLowerCase();
-    const ownerExport = exports.find(
-      (moduleExport) => isPascalCase(moduleExport.name) && moduleExport.name.toLowerCase() === normalizedFolderName,
-    );
-    return ownerExport?.name;
-  } catch {
-    return undefined;
-  }
+  // A component may be declared locally and exported later with
+  // `export { Component }`. parseModule records that export as "other", so
+  // match the exported name back to the component folder as a fallback.
+  const normalizedFolderName = folderName.replaceAll("-", "").toLowerCase();
+  const ownerExport = exports.find(
+    (moduleExport) => isPascalCase(moduleExport.name) && moduleExport.name.toLowerCase() === normalizedFolderName,
+  );
+  return ownerExport?.name;
 }
 
-export const enforceBarrelExportsRule: Rule.RuleModule = {
+export const enforceBarrelExports: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -57,7 +52,7 @@ export const enforceBarrelExportsRule: Rule.RuleModule = {
       description: "Enforce index.ts barrels only re-export the parent component.",
     },
   },
-  create(context) {
+  create(context, index) {
     const filename = context.filename;
     if (!filename) return {};
 
@@ -72,7 +67,7 @@ export const enforceBarrelExportsRule: Rule.RuleModule = {
     if (SUPPORT_FOLDERS.has(folderName)) return {};
     if (!isPascalCase(folderName) && !isKebabCase(folderName)) return {};
 
-    const parentName = parentComponentName(dirPath, folderName);
+    const parentName = parentComponentName(dirPath, folderName, index);
     if (!parentName) return {};
 
     if (!isPascalCase(parentFolderName) && !isKebabCase(parentFolderName)) return {};
@@ -116,3 +111,5 @@ export const enforceBarrelExportsRule: Rule.RuleModule = {
     };
   },
 };
+
+export const enforceBarrelExportsRule = projectRule(enforceBarrelExports);

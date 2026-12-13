@@ -7,16 +7,20 @@
  * @see docs/next-codebase-guide/rules/exports-and-imports-rule.md
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
-import { parseModule } from "../project/parse-module";
+import type { ProjectIndex } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const SUPPORT_FOLDERS = new Set(["constants", "types", "schemas"]);
 const INDEX_NAMES = new Set(["index.ts", "index.tsx", "index.mts", "index.cts"]);
 const MODULE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 
-function resolveSiblingModule(indexFile: string, specifier: string): string | undefined {
+function resolveSiblingModule(
+  indexFile: string,
+  specifier: string,
+  index: ProjectIndex | undefined,
+): string | undefined {
   if (!specifier.startsWith("./")) return undefined;
 
   const relative = specifier.slice(2);
@@ -26,10 +30,10 @@ function resolveSiblingModule(indexFile: string, specifier: string): string | un
   const direct = path.resolve(directory, relative);
   const candidates = path.extname(direct) ? [direct] : MODULE_EXTENSIONS.map((extension) => `${direct}${extension}`);
 
-  return candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+  return candidates.find((candidate) => index?.files.has(candidate));
 }
 
-export const requireBarrelStarExportsRule: Rule.RuleModule = {
+export const requireBarrelStarExports: ProjectRule = {
   meta: {
     schema: [],
     type: "suggestion",
@@ -38,7 +42,7 @@ export const requireBarrelStarExportsRule: Rule.RuleModule = {
     },
     fixable: "code",
   },
-  create(context) {
+  create(context, index) {
     const filename = path.resolve(context.filename);
     const basename = path.basename(filename);
     if (!INDEX_NAMES.has(basename) && basename !== "server.ts") return {};
@@ -47,7 +51,7 @@ export const requireBarrelStarExportsRule: Rule.RuleModule = {
     const parent = path.basename(path.dirname(directory));
     if (
       !SUPPORT_FOLDERS.has(owner) &&
-      !(SUPPORT_FOLDERS.has(parent) && (basename !== "server.ts" || fs.existsSync(path.join(directory, "index.ts"))))
+      !(SUPPORT_FOLDERS.has(parent) && (basename !== "server.ts" || index?.files.has(path.join(directory, "index.ts"))))
     ) {
       return {};
     }
@@ -58,49 +62,45 @@ export const requireBarrelStarExportsRule: Rule.RuleModule = {
         const sourceValue = sourceNode?.value;
         if (!sourceNode || typeof sourceValue !== "string" || node.specifiers.length === 0) return;
 
-        const siblingFile = resolveSiblingModule(filename, sourceValue);
+        const siblingFile = resolveSiblingModule(filename, sourceValue, index);
         if (!siblingFile) return;
 
         let replacement: string | undefined;
 
-        try {
-          const siblingExports = parseModule(siblingFile, fs.readFileSync(siblingFile, "utf8")).exports;
-          if (siblingExports.length > 0) {
-            const reExportedNames = new Set<string>();
-            let hasRename = false;
+        const siblingExports = index?.modules.get(siblingFile)?.exports;
+        if (siblingExports && siblingExports.length > 0) {
+          const reExportedNames = new Set<string>();
+          let hasRename = false;
 
-            for (const specifier of node.specifiers) {
-              if (specifier.local.type !== "Identifier" || specifier.exported.type !== "Identifier") {
-                hasRename = true;
-                break;
-              }
-
-              if (specifier.local.name !== specifier.exported.name) {
-                hasRename = true;
-                break;
-              }
-
-              reExportedNames.add(specifier.local.name);
+          for (const specifier of node.specifiers) {
+            if (specifier.local.type !== "Identifier" || specifier.exported.type !== "Identifier") {
+              hasRename = true;
+              break;
             }
 
-            const siblingExportNames = new Set(siblingExports.map((moduleExport) => moduleExport.name));
-            const exportsCompleteSurface =
-              !hasRename &&
-              reExportedNames.size === siblingExportNames.size &&
-              [...siblingExportNames].every((name) => reExportedNames.has(name));
+            if (specifier.local.name !== specifier.exported.name) {
+              hasRename = true;
+              break;
+            }
 
-            if (exportsCompleteSurface) {
-              const siblingExportsOnlyTypes = siblingExports.every((moduleExport) => moduleExport.kind === "type");
-              const statementIsTypeOnly = context.sourceCode.getText(node).trimStart().startsWith("export type ");
+            reExportedNames.add(specifier.local.name);
+          }
 
-              if (!statementIsTypeOnly || siblingExportsOnlyTypes) {
-                const keyword = siblingExportsOnlyTypes ? "export type *" : "export *";
-                replacement = `${keyword} from ${context.sourceCode.getText(sourceNode)};`;
-              }
+          const siblingExportNames = new Set(siblingExports.map((moduleExport) => moduleExport.name));
+          const exportsCompleteSurface =
+            !hasRename &&
+            reExportedNames.size === siblingExportNames.size &&
+            [...siblingExportNames].every((name) => reExportedNames.has(name));
+
+          if (exportsCompleteSurface) {
+            const siblingExportsOnlyTypes = siblingExports.every((moduleExport) => moduleExport.kind === "type");
+            const statementIsTypeOnly = context.sourceCode.getText(node).trimStart().startsWith("export type ");
+
+            if (!statementIsTypeOnly || siblingExportsOnlyTypes) {
+              const keyword = siblingExportsOnlyTypes ? "export type *" : "export *";
+              replacement = `${keyword} from ${context.sourceCode.getText(sourceNode)};`;
             }
           }
-        } catch {
-          // Reporting does not depend on parsing the sibling; parsing only enables a safe autofix.
         }
 
         context.report({
@@ -119,3 +119,5 @@ export const requireBarrelStarExportsRule: Rule.RuleModule = {
     };
   },
 };
+
+export const requireBarrelStarExportsRule = projectRule(requireBarrelStarExports);

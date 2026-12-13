@@ -10,8 +10,8 @@ import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import type { JsxAttributeNode, JsxIdentifier, JsxMemberExpression } from "../ast-types";
-import { getProjectIndex } from "../project/load-project";
-import { sourceRootOf } from "./project-root";
+import type { ProjectIndex } from "../project/index";
+import { projectRule } from "./project-rule";
 
 function classCount(str: string): number {
   return str.split(/\s+/).filter(Boolean).length;
@@ -73,9 +73,9 @@ function staticClassLiterals(node: ESTree.Node | null | undefined): ESTree.Liter
   return [];
 }
 
-export const enforceCnMergeRule = {
+export const enforceCnMerge = {
   meta: { schema: [], type: "problem" as const, docs: { description: "Enforce cn() for conditional class merging." } },
-  create(context: Rule.RuleContext) {
+  create(context: Rule.RuleContext, index: ProjectIndex | undefined) {
     // Components imported from a package (lucide icons, next/link, next/image)
     // expose className as their only styling API — typed variant props do not
     // exist there, so the outer-layout contract applies only to components the
@@ -83,7 +83,6 @@ export const enforceCnMergeRule = {
     // components; anything else (local imports, same-file definitions) stays
     // governed by the contract.
     const packageComponents = new Set<string>();
-    const index = getProjectIndex(sourceRootOf(context));
     const module = index?.modules.get(path.resolve(context.filename));
     for (const moduleImport of module?.imports ?? []) {
       if (moduleImport.specifier.startsWith(".") || moduleImport.specifier.startsWith("@/")) continue;
@@ -205,3 +204,5 @@ export const enforceCnMergeRule = {
     };
   },
 };
+
+export const enforceCnMergeRule = projectRule(enforceCnMerge);

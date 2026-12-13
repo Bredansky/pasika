@@ -1,22 +1,17 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { buildProjectIndex } from "../project/index";
 import { describe, ruleTester } from "../rule-tester";
-import { enforceBarrelExportsRule } from "./enforce-barrel-exports";
+import { enforceBarrelExports } from "./enforce-barrel-exports";
+import { projectRule } from "./project-rule";
 
-/**
- * The rule reads the folder from disk to find the component the barrel belongs
- * to, so the fixture needs real files. The parent folder name has to be
- * kebab-case or PascalCase for the rule to treat the folder as a component
- * folder, which `mkdtemp`'s random suffix does not guarantee — hence the
- * explicit `blog/` level.
- */
+const root = path.resolve("/__pasika_fixture__", "src");
+const files = new Map<string, string>();
+
 function createNestedComponentFolder(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-"));
   const componentDir = path.join(root, "blog", "BlogPage");
-  mkdirSync(componentDir, { recursive: true });
-  writeFileSync(path.join(componentDir, "BlogPage.tsx"), "export function BlogPage() { return <main />; }\n");
-  writeFileSync(path.join(componentDir, "blog-header.tsx"), "export function BlogHeader() { return <header />; }\n");
+
+  files.set(path.join(componentDir, "BlogPage.tsx"), "export function BlogPage() { return <main />; }\n");
+  files.set(path.join(componentDir, "blog-header.tsx"), "export function BlogHeader() { return <header />; }\n");
   return componentDir;
 }
 
@@ -26,10 +21,9 @@ const barrel = path.join(componentDir, "index.ts");
 /** A kebab folder holding a dumb component: the barrel must re-export the
  * component's PascalCase name, not the folder name. */
 function createKebabComponentFolder(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-"));
   const milestoneDir = path.join(root, "blog", "milestone");
-  mkdirSync(milestoneDir, { recursive: true });
-  writeFileSync(path.join(milestoneDir, "milestone.tsx"), "export function Milestone() { return <section />; }\n");
+
+  files.set(path.join(milestoneDir, "milestone.tsx"), "export function Milestone() { return <section />; }\n");
   return milestoneDir;
 }
 
@@ -37,22 +31,21 @@ const kebabComponentDir = createKebabComponentFolder();
 const kebabBarrel = path.join(kebabComponentDir, "index.ts");
 
 function createLocallyExportedComponentFolder(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-"));
   const carouselDir = path.join(root, "shared", "carousel");
-  mkdirSync(carouselDir, { recursive: true });
-  writeFileSync(
+
+  files.set(
     path.join(carouselDir, "carousel.tsx"),
     "function Carousel() { return <section />; }\nexport { Carousel };\n",
   );
-  writeFileSync(
-    path.join(carouselDir, "carousel-item.tsx"),
-    "export function CarouselItem() { return <article />; }\n",
-  );
+  files.set(path.join(carouselDir, "carousel-item.tsx"), "export function CarouselItem() { return <article />; }\n");
   return carouselDir;
 }
 
 const locallyExportedComponentDir = createLocallyExportedComponentFolder();
 const locallyExportedBarrel = path.join(locallyExportedComponentDir, "index.ts");
+
+const index = buildProjectIndex(root, files);
+const enforceBarrelExportsRule = projectRule(enforceBarrelExports, () => index);
 
 void describe("A nested component folder's `index.ts` MUST export only the nested component, and any file needed outside that folder MUST move to the CCF of its consumers.", () => {
   ruleTester.run("enforce-barrel-exports", enforceBarrelExportsRule, {

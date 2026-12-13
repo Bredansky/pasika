@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester, srcFile } from "../rule-tester";
-import { enforceCnMergeRule } from "./enforce-cn-merge";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { enforceCnMerge } from "./enforce-cn-merge";
+import { projectRule } from "./project-rule";
 
-/**
- * The package-component exemption resolves imports through the project index,
- * so it needs a real tree on disk: one file imports an icon from a package, one
- * imports a project component from a local module.
- */
 const FIXTURE: Record<string, string> = {
   // A project component: its consumers must pass only outer-layout classes.
   "shared/card.tsx": "export function Card() { return <div />; }\n",
@@ -18,13 +12,10 @@ const FIXTURE: Record<string, string> = {
     'export function Player() { return <><Play className="text-primary h-4 w-4" /><Card className="w-full" /></>; }\n',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-enforce-cn-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const enforceCnMergeRule = projectRule(enforceCnMerge, () => index);
+const srcFile = (relative: string): string => path.join(root, "src", relative);
 
 const pkgFile = (): string => path.join(root, "src", "features/player/player.tsx");
 

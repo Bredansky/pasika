@@ -1,14 +1,16 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { buildProjectIndex } from "../project/index";
 import { describe, ruleTester } from "../rule-tester";
-import { requireBarrelStarExportsRule } from "./require-barrel-star-exports";
+import { projectRule } from "./project-rule";
+import { requireBarrelStarExports } from "./require-barrel-star-exports";
+
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
 
 function fixture(folder: "constants" | "types" | "schemas", siblingName: string, siblingSource: string): string {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-barrel-star-"));
   const directory = path.join(root, "src", "features", "billing", folder);
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(directory, siblingName), siblingSource);
+
+  files.set(path.join(directory, siblingName), siblingSource);
   return path.join(directory, "index.ts");
 }
 
@@ -35,7 +37,9 @@ void describe("A `constants/`, `types/`, or `schemas/` `index.ts` or `server.ts`
   );
   const emptyModuleBarrel = fixture("constants", "empty.ts", "");
 
-  ruleTester.run("require-barrel-star-exports", requireBarrelStarExportsRule, {
+  const index = buildProjectIndex(path.join(root, "src"), files);
+  const rule = projectRule(requireBarrelStarExports, () => index);
+  ruleTester.run("require-barrel-star-exports", rule, {
     valid: [
       { code: 'export * from "./colors";', filename: constantsBarrel },
       { code: 'export type * from "./invoice";', filename: typesBarrel },
@@ -118,13 +122,14 @@ void describe("A `constants/`, `types/`, or `schemas/` `index.ts` or `server.ts`
 });
 
 void describe("Nested support server barrels also require wildcard re-exports", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-nested-star-"));
   const directory = path.join(root, "src", "schemas", "api");
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(directory, "index.ts"), "export const sharedValue = 1;");
-  writeFileSync(path.join(directory, "private.ts"), "export const secret = 1;");
+
+  files.set(path.join(directory, "index.ts"), "export const sharedValue = 1;");
+  files.set(path.join(directory, "private.ts"), "export const secret = 1;");
   const filename = path.join(directory, "server.ts");
-  ruleTester.run("require-barrel-star-exports", requireBarrelStarExportsRule, {
+  const index = buildProjectIndex(path.join(root, "src"), files);
+  const rule = projectRule(requireBarrelStarExports, () => index);
+  ruleTester.run("require-barrel-star-exports", rule, {
     valid: [{ filename, code: 'import "server-only"; export * from "./private";' }],
     invalid: [
       {

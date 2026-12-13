@@ -9,17 +9,14 @@
  * @see docs/next-codebase-guide/rules/configuration-rule.md
  * @see docs/next-codebase-guide/rules/component-placement-rule.md
  */
-import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
-import { segmentsOf, SUPPORT_FOLDERS } from "../project/ccf";
-import {
-  hasFileComponentOwner as hasComponentOwner,
-  hasExactFileEntry as hasExactEntry,
-} from "../project/load-project";
-import { parseModule, type ExportKind } from "../project/parse-module";
+import { hasComponentOwner, hasExactEntry, segmentsOf, SUPPORT_FOLDERS } from "../project/ccf";
+import type { ProjectIndex } from "../project/index";
+import type { ExportKind } from "../project/parse-module";
 import { parseComponentInfo } from "./component-conventions";
 import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const MODULE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 const ROUTING_FILES = new Set([
@@ -67,14 +64,8 @@ function isRootSupportFolder(folder: string): boolean {
   return SUPPORT_FOLDERS.has(folder);
 }
 
-function exportedKinds(filename: string): Set<ExportKind> {
-  try {
-    return new Set(
-      parseModule(filename, fs.readFileSync(filename, "utf8")).exports.map((moduleExport) => moduleExport.kind),
-    );
-  } catch {
-    return new Set();
-  }
+function exportedKinds(filename: string, index: ProjectIndex | undefined): Set<ExportKind> {
+  return new Set(index?.modules.get(filename)?.exports.map((entry) => entry.kind));
 }
 
 function expectedSupportFolder(kinds: Set<ExportKind>): string | undefined {
@@ -112,10 +103,6 @@ function componentFolderStart(segments: string[]): number {
   return -1;
 }
 
-function hasComponentBarrel(folderPath: string): boolean {
-  return hasExactEntry(folderPath, "index.ts");
-}
-
 /**
  * A folder inside a feature folder, compositions/, or shared/ that is not a
  * support folder must be a component folder: it must contain a `.tsx` file with
@@ -124,7 +111,11 @@ function hasComponentBarrel(folderPath: string): boolean {
  * violation walking from the file's own folder outward, so the most local
  * problem is reported first.
  */
-function componentFolderViolation(segments: string[], sourceRoot: string): string | undefined {
+function componentFolderViolation(
+  segments: string[],
+  sourceRoot: string,
+  index: ProjectIndex | undefined,
+): string | undefined {
   const start = componentFolderStart(segments);
   if (start < 0) return undefined;
 
@@ -133,10 +124,10 @@ function componentFolderViolation(segments: string[], sourceRoot: string): strin
     if (!folder || SUPPORT_FOLDERS.has(folder)) continue;
     const folderPath = path.join(sourceRoot, ...segments.slice(0, depth + 1));
     const label = `src/${segments.slice(0, depth + 1).join("/")}/`;
-    if (!hasComponentOwner(folderPath, folder)) {
+    if (!index || !hasComponentOwner(index, folderPath, folder)) {
       return `A folder that is not a support folder must be a component folder; add "${folder}.tsx" to ${label} or move its files into a support folder.`;
     }
-    if (!hasComponentBarrel(folderPath)) {
+    if (!hasExactEntry(index, folderPath, "index.ts")) {
       return `A component folder must have an index.ts that named-re-exports its component; add index.ts to ${label}.`;
     }
   }
@@ -144,7 +135,11 @@ function componentFolderViolation(segments: string[], sourceRoot: string): strin
 }
 
 /** Detect non-index TypeScript modules that only forward sibling components. */
-function componentFacadeTarget(context: Rule.RuleContext, filename: string): string | undefined {
+function componentFacadeTarget(
+  context: Rule.RuleContext,
+  filename: string,
+  index: ProjectIndex | undefined,
+): string | undefined {
   if (path.extname(filename) !== ".ts" || path.basename(filename) === "index.ts") return undefined;
 
   const statements = context.sourceCode.ast.body;
@@ -157,9 +152,10 @@ function componentFacadeTarget(context: Rule.RuleContext, filename: string): str
     if (!statement.source.value.startsWith("./")) return undefined;
 
     const componentFile = path.resolve(path.dirname(filename), `${statement.source.value}.tsx`);
-    if (!fs.existsSync(componentFile)) continue;
+    const text = index?.sources.get(componentFile);
+    if (text === undefined) continue;
 
-    const components = parseComponentInfo(fs.readFileSync(componentFile, "utf8"), componentFile);
+    const components = parseComponentInfo(text, componentFile);
     if (
       components.some(({ name }) =>
         statement.specifiers.some(
@@ -173,7 +169,7 @@ function componentFacadeTarget(context: Rule.RuleContext, filename: string): str
   return undefined;
 }
 
-export const applicationStructureRule: Rule.RuleModule = {
+export const applicationStructure: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -181,13 +177,13 @@ export const applicationStructureRule: Rule.RuleModule = {
       description: "Enforce the repository's application, configuration, and support-folder structure.",
     },
   },
-  create(context) {
+  create(context, index) {
     const filename = path.resolve(context.filename);
-    const sourceRoot = sourceRootOf(context);
+    const sourceRoot = index?.sourceRoot ?? sourceRootOf(context);
     const segments = segmentsOf(filename, sourceRoot);
     if (segments.length === 0) return {};
 
-    const componentTarget = componentFacadeTarget(context, filename);
+    const componentTarget = componentFacadeTarget(context, filename, index);
     if (componentTarget) {
       return report(
         context,
@@ -235,7 +231,7 @@ export const applicationStructureRule: Rule.RuleModule = {
       }
 
       const moduleRoot = configModuleRoot(filename, sourceRoot);
-      if (moduleRoot && !fs.existsSync(path.join(moduleRoot, "index.ts"))) {
+      if (moduleRoot && !index?.files.has(path.join(moduleRoot, "index.ts"))) {
         return report(
           context,
           `Add src/config/${path.basename(moduleRoot)}/index.ts as the configuration module entry point.`,
@@ -250,7 +246,7 @@ export const applicationStructureRule: Rule.RuleModule = {
       }
 
       if (moduleRoot && segments.length === 3 && path.basename(filename) !== "index.ts") {
-        const kinds = exportedKinds(filename);
+        const kinds = exportedKinds(filename, index);
         const expected = expectedSupportFolder(kinds);
         if (expected !== undefined && expected !== "constants") {
           return report(
@@ -284,7 +280,7 @@ export const applicationStructureRule: Rule.RuleModule = {
     }
 
     const currentFolder = path.basename(path.dirname(filename));
-    const kinds = exportedKinds(filename);
+    const kinds = exportedKinds(filename, index);
     const isConfigModuleRoot = topLevel === "config" && segments.length === 3 && path.basename(filename) === "index.ts";
     if (isConfigModuleRoot) return {};
 
@@ -293,7 +289,7 @@ export const applicationStructureRule: Rule.RuleModule = {
     const groupOwner = path.basename(path.dirname(path.dirname(filename)));
     const isIndexedSupportGroup =
       new Set(["constants", "schemas", "types"]).has(groupOwner) &&
-      fs.existsSync(path.join(path.dirname(filename), "index.ts"));
+      index?.files.has(path.join(path.dirname(filename), "index.ts"));
     const groupedFileKind = expectedSupportFolder(kinds);
     if (
       isIndexedSupportGroup &&
@@ -315,7 +311,7 @@ export const applicationStructureRule: Rule.RuleModule = {
           `Move this file to a ${expected}/ folder; ${currentFolder}/ is not a recognized support folder.`,
         );
       }
-      const violation = componentFolderViolation(segments, sourceRoot);
+      const violation = componentFolderViolation(segments, sourceRoot, index);
       if (violation !== undefined) return report(context, violation);
       return {};
     }
@@ -342,9 +338,11 @@ export const applicationStructureRule: Rule.RuleModule = {
       );
     }
 
-    const violation = componentFolderViolation(segments, sourceRoot);
+    const violation = componentFolderViolation(segments, sourceRoot, index);
     if (violation !== undefined) return report(context, violation);
 
     return {};
   },
 };
+
+export const applicationStructureRule = projectRule(applicationStructure);

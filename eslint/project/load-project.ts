@@ -109,19 +109,6 @@ export function clearProjectIndex(): void {
   cache = undefined;
 }
 
-/** Exact physical entry lookup for rules that have not migrated to project data yet. */
-export function hasExactFileEntry(directory: string, entryName: string): boolean {
-  try {
-    return readdirSync(directory).includes(entryName);
-  } catch {
-    return false;
-  }
-}
-
-export function hasFileComponentOwner(directory: string, name: string): boolean {
-  return hasExactFileEntry(directory, `${name}.tsx`);
-}
-
 const repositoryCache = new Map<string, { checkedAt: number; fingerprint: string; snapshot: RepositorySources }>();
 
 /** Capture repository-wide runtime sources without following generated or dependency directories. */
