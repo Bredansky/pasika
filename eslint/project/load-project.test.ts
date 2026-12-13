@@ -1,11 +1,11 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { physicalFixture, type PhysicalFixture } from "../../test-utils/physical-fixture";
 import { loadRootConfigFiles, loadVitestConfig, loadWorkflowInputs } from "../rules/package-json/project-config-files";
 import { loadTailwindDefaults } from "../rules/tailwind/tailwind-defaults";
 import { loadUnknownUtilityStyles } from "../rules/unknown-utility-sources";
-import { clearProjectIndex, getProjectIndex, getRepositorySources, resolveFileSpecifier } from "./load-project";
+import { clearProjectIndex, getProjectIndex, resolveFileSpecifier } from "./load-project";
 
 const fixtures: PhysicalFixture[] = [];
 
@@ -73,7 +73,7 @@ describe("project loader integration", () => {
     expect(loadUnknownUtilityStyles(path.join(root, "missing"))).toBeUndefined();
   });
 
-  it("loads CI workflow and Vitest config text at the filesystem boundary", () => {
+  it("loads CI workflow and Vitest config text, then reports invalid directory boundaries", () => {
     const root = fixture();
     expect(loadWorkflowInputs(root)).toBeUndefined();
     expect(loadVitestConfig(root)).toBeUndefined();
@@ -98,6 +98,15 @@ describe("project loader integration", () => {
         [path.join(root, "vitest.config.mjs"), "export default { test: {} };"],
       ]),
     );
+    rmSync(workflows, { recursive: true, force: true });
+    writeFileSync(workflows, "not a directory");
+    const inputs = loadWorkflowInputs(root);
+    expect(inputs?.files.size).toBe(0);
+    expect(inputs?.errors).toEqual([expect.stringContaining("workflows")]);
+
+    const sourceRoot = path.join(root, "src");
+    writeFileSync(sourceRoot, "not a directory");
+    expect(getProjectIndex(sourceRoot)).toBeUndefined();
   });
 
   it("reloads installed Tailwind theme tokens when the external package changes", () => {
@@ -113,84 +122,5 @@ describe("project loader integration", () => {
     expect(loadTailwindDefaults(consumer).get("--text-sm")).toBe("1rem");
     writeFileSync(theme, "@theme {\n  --text-sm: 1.25rem;\n}");
     expect(loadTailwindDefaults(consumer).get("--text-sm")).toBe("1.25rem");
-  });
-
-  it("reports a non-directory workflow path as configuration failure instead of crashing lint", () => {
-    const root = fixture();
-    mkdirSync(path.join(root, ".github"));
-    writeFileSync(path.join(root, ".github", "workflows"), "not a directory");
-    const inputs = loadWorkflowInputs(root);
-    expect(inputs?.files.size).toBe(0);
-    expect(inputs?.errors).toEqual([expect.stringContaining("workflows")]);
-    // The physical source-root boundary still refuses a file masquerading as a directory.
-    const sourceRoot = path.join(root, "src");
-    writeFileSync(sourceRoot, "not a directory");
-    expect(getProjectIndex(sourceRoot)).toBeUndefined();
-  });
-
-  it("captures repository-wide runtime sources and refreshes the snapshot without admitting dependencies or build output", () => {
-    const root = fixture();
-    const src = path.join(root, "src");
-    const entry = path.join(root, "settings.ts");
-    mkdirSync(src);
-    mkdirSync(path.join(root, "node_modules"));
-    mkdirSync(path.join(root, "dist"));
-    writeFileSync(entry, "export const settings = 1;");
-    writeFileSync(path.join(src, "index.ts"), "export const app = 1;");
-    writeFileSync(path.join(src, "types.d.ts"), "declare const ignored: string;");
-    writeFileSync(path.join(root, "node_modules", "vendor.ts"), "export const ignored = 1;");
-    writeFileSync(path.join(root, "dist", "build.js"), "export const ignored = 2;");
-    vi.useFakeTimers();
-    const first = getRepositorySources(root);
-    expect([...first.sources.keys()].sort()).toEqual([entry, path.join(src, "index.ts")].sort());
-    expect(getRepositorySources(root)).toBe(first);
-    vi.advanceTimersByTime(2001);
-    expect(getRepositorySources(root)).toBe(first);
-    writeFileSync(entry, "export const settings = 123;");
-    vi.advanceTimersByTime(2001);
-    const updated = getRepositorySources(root);
-    expect(updated).not.toBe(first);
-    expect(updated.sources.get(entry)).toBe("export const settings = 123;");
-    expect(first.sources.get(entry)).toBe("export const settings = 1;");
-  });
-
-  it("refreshes package API metadata independently of changes in the source tree", () => {
-    const root = fixture();
-    const sourceRoot = path.join(root, "src");
-    const manifest = path.join(root, "package.json");
-    mkdirSync(sourceRoot);
-    writeFileSync(path.join(sourceRoot, "index.ts"), "export const value = 1;");
-    vi.useFakeTimers();
-    const first = getProjectIndex(sourceRoot);
-    expect(first?.hasPackageExports).toBe(false);
-    writeFileSync(manifest, JSON.stringify({ exports: { ".": "./dist/index.js" } }));
-    vi.advanceTimersByTime(2001);
-    const published = getProjectIndex(sourceRoot);
-    expect(published).not.toBe(first);
-    expect(published?.hasPackageExports).toBe(true);
-    expect(first?.hasPackageExports).toBe(false);
-    writeFileSync(manifest, "{ invalid JSON");
-    vi.advanceTimersByTime(2001);
-    expect(getProjectIndex(sourceRoot)?.hasPackageExports).toBe(false);
-  });
-
-  it("reuses unchanged snapshots and refreshes the captured text when the tree changes", () => {
-    const sourceRoot = fixture();
-    const file = path.join(sourceRoot, "value.ts");
-    writeFileSync(file, "export const value = 1;");
-    vi.useFakeTimers();
-    const first = getProjectIndex(sourceRoot);
-    expect(first).toBeDefined();
-    expect(getProjectIndex(sourceRoot)).toBe(first);
-    vi.advanceTimersByTime(2001);
-    expect(getProjectIndex(sourceRoot)).toBe(first);
-    writeFileSync(file, "export const updated = 123;");
-    vi.advanceTimersByTime(2001);
-    const rebuilt = getProjectIndex(sourceRoot);
-    expect(rebuilt).not.toBe(first);
-    expect(rebuilt?.sources.get(file)).toBe("export const updated = 123;");
-    expect(first?.sources.get(file)).toBe("export const value = 1;");
-    clearProjectIndex();
-    expect(getProjectIndex(sourceRoot)).not.toBe(rebuilt);
   });
 });

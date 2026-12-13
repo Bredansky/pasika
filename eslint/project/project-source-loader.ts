@@ -1,0 +1,165 @@
+import path from "node:path";
+import {
+  buildRepositorySources,
+  isRepositorySourceDirectory,
+  isRepositorySourceFile,
+  type RepositorySources,
+} from "./repository-sources";
+import { buildProjectIndex, isModulePath, type ProjectIndex } from "./index";
+
+const REVALIDATE_AFTER_MS = 2000;
+
+/** Injectable filesystem boundary for testing an entire loader without writing files. */
+export interface ProjectFileSystem {
+  readDirectory: (directory: string) => string[];
+  readDirectoryWithTypes: (directory: string) => { name: string; isDirectory: () => boolean; isFile: () => boolean }[];
+  stat: (file: string) => { isDirectory: () => boolean; isFile: () => boolean; mtimeMs: number; size: number };
+  readText: (file: string) => string;
+}
+
+interface FileMetadata {
+  file: string;
+  modified: number;
+  size: number;
+}
+
+function listFiles(directory: string, directories: Set<string>, fs: ProjectFileSystem): FileMetadata[] {
+  directories.add(directory);
+  let entries: string[];
+  try {
+    entries = fs.readDirectory(directory);
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry) => {
+    const file = path.join(directory, entry);
+    try {
+      const stat = fs.stat(file);
+      if (stat.isDirectory()) {
+        directories.add(file);
+        return entry.startsWith(".") || entry === "node_modules" ? [] : listFiles(file, directories, fs);
+      }
+      return stat.isFile() ? [{ file, modified: stat.mtimeMs, size: stat.size }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Loaders own their caches and accept a replaceable read boundary and clock. */
+export function createProjectSourceLoader(
+  fs: ProjectFileSystem,
+  clock: () => number = Date.now,
+): {
+  getProjectIndex: (sourceRoot: string) => ProjectIndex | undefined;
+  clearProjectIndex: () => void;
+  getRepositorySources: (root: string) => RepositorySources;
+} {
+  let cache: { index: ProjectIndex; checkedAt: number; fingerprint: string } | undefined;
+
+  /** Load a source tree once, then let all analyses consume the same captured text. */
+  function getProjectIndex(sourceRoot: string): ProjectIndex | undefined {
+    const now = clock();
+    if (cache?.index.sourceRoot === sourceRoot && now - cache.checkedAt < REVALIDATE_AFTER_MS) {
+      return cache.index;
+    }
+
+    try {
+      if (!fs.stat(sourceRoot).isDirectory()) return undefined;
+    } catch {
+      return undefined;
+    }
+
+    const directories = new Set<string>();
+    const files = listFiles(sourceRoot, directories, fs).sort((left, right) => left.file.localeCompare(right.file));
+    let packageManifest: string | undefined;
+    try {
+      packageManifest = fs.readText(path.resolve(sourceRoot, "..", "package.json"));
+    } catch {
+      // Missing or unreadable manifests do not establish a public package API.
+    }
+    const fingerprint = JSON.stringify([
+      packageManifest,
+      [...directories].sort(),
+      files.map(({ file, modified, size }) => [file, modified, size]),
+    ]);
+    if (cache?.index.sourceRoot === sourceRoot && cache.fingerprint === fingerprint) {
+      cache.checkedAt = now;
+      return cache.index;
+    }
+
+    const sources = new Map<string, string>();
+    for (const { file } of files) {
+      if (path.basename(file).startsWith(".") || (!isModulePath(file) && path.extname(file) !== ".css")) continue;
+      try {
+        sources.set(file, fs.readText(file));
+      } catch {
+        // A file that disappears during loading cannot contribute to analysis.
+      }
+    }
+
+    const index = buildProjectIndex(
+      sourceRoot,
+      sources,
+      new Set(files.map(({ file }) => file)),
+      directories,
+      packageManifest,
+    );
+    cache = { index, checkedAt: now, fingerprint };
+    return index;
+  }
+
+  function clearProjectIndex(): void {
+    cache = undefined;
+  }
+
+  const repositoryCache = new Map<string, { checkedAt: number; fingerprint: string; snapshot: RepositorySources }>();
+
+  /** Capture repository-wide runtime sources without following generated or dependency directories. */
+  function getRepositorySources(root: string): RepositorySources {
+    const now = clock();
+    const cached = repositoryCache.get(root);
+    if (cached && now - cached.checkedAt < REVALIDATE_AFTER_MS) return cached.snapshot;
+    const files: string[] = [];
+    function visit(directory: string): void {
+      try {
+        for (const entry of fs.readDirectoryWithTypes(directory)) {
+          const file = path.join(directory, entry.name);
+          if (entry.isDirectory() && isRepositorySourceDirectory(entry.name)) visit(file);
+          else if (entry.isFile() && isRepositorySourceFile(root, file)) files.push(file);
+        }
+      } catch {
+        // An inaccessible directory cannot contribute source text.
+      }
+    }
+    visit(root);
+    files.sort((a, b) => a.localeCompare(b));
+    const fingerprint = JSON.stringify(
+      files.map((file) => {
+        try {
+          const stat = fs.stat(file);
+          return [file, stat.mtimeMs, stat.size];
+        } catch {
+          return [file];
+        }
+      }),
+    );
+    if (cached?.fingerprint === fingerprint) {
+      cached.checkedAt = now;
+      return cached.snapshot;
+    }
+    const sources = new Map<string, string>();
+    for (const file of files) {
+      try {
+        sources.set(file, fs.readText(file));
+      } catch {
+        // A file that disappears during loading cannot contribute to analysis.
+      }
+    }
+    const snapshot = buildRepositorySources(root, sources);
+    repositoryCache.set(root, { checkedAt: now, fingerprint, snapshot });
+    return snapshot;
+  }
+
+  return { getProjectIndex, clearProjectIndex, getRepositorySources };
+}

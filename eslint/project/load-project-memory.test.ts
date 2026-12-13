@@ -1,0 +1,141 @@
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { createProjectSourceLoader, type ProjectFileSystem } from "./project-source-loader";
+
+/** A deterministic filesystem with mutable file metadata and no physical files. */
+function virtualFileSystem(): {
+  fs: ProjectFileSystem;
+  directory: (file: string) => void;
+  write: (file: string, text: string) => void;
+} {
+  const directories = new Set<string>();
+  const files = new Map<string, { text: string; modified: number; size: number }>();
+  let version = 0;
+
+  function directory(file: string): void {
+    let current = path.resolve(file);
+    for (;;) {
+      directories.add(current);
+      const parent = path.dirname(current);
+      if (parent === current) return;
+      current = parent;
+    }
+  }
+
+  function write(file: string, text: string): void {
+    directory(path.dirname(file));
+    files.set(path.resolve(file), { text, modified: ++version, size: Buffer.byteLength(text) });
+  }
+
+  function entries(parent: string): { name: string; isDirectory: () => boolean; isFile: () => boolean }[] {
+    if (!directories.has(parent)) throw new Error(`Not a directory: ${parent}`);
+    const children = new Set(
+      [...directories, ...files.keys()].filter((file) => file !== parent && path.dirname(file) === parent),
+    );
+    return [...children].sort().map((file) => ({
+      name: path.basename(file),
+      isDirectory: () => directories.has(file),
+      isFile: () => files.has(file),
+    }));
+  }
+
+  const fs: ProjectFileSystem = {
+    readDirectory: (parent) => entries(parent).map(({ name }) => name),
+    readDirectoryWithTypes: entries,
+    stat: (file) => {
+      const content = files.get(file);
+      if (!content && !directories.has(file)) throw new Error(`Missing file: ${file}`);
+      return {
+        isDirectory: () => directories.has(file),
+        isFile: () => content !== undefined,
+        mtimeMs: content?.modified ?? 0,
+        size: content?.size ?? 0,
+      };
+    },
+    readText: (file) => {
+      const content = files.get(file);
+      if (!content) throw new Error(`Missing file: ${file}`);
+      return content.text;
+    },
+  };
+
+  return { fs, directory, write };
+}
+
+const root = path.resolve("/__pasika_virtual_project_loader__");
+
+describe("project source loader with an in-memory filesystem and clock", () => {
+  it("captures repository sources and invalidates only after a changed fingerprint", () => {
+    const tree = virtualFileSystem();
+    const entry = path.join(root, "settings.ts");
+    const inside = path.join(root, "src", "index.ts");
+    tree.write(entry, "export const settings = 1;");
+    tree.write(inside, "export const app = 1;");
+    tree.write(path.join(root, "src", "types.d.ts"), "declare const ignored: string;");
+    tree.write(path.join(root, "node_modules", "vendor.ts"), "export const ignored = 1;");
+    tree.write(path.join(root, "dist", "build.js"), "export const ignored = 2;");
+
+    let now = 0;
+    const loader = createProjectSourceLoader(tree.fs, () => now);
+    const first = loader.getRepositorySources(root);
+    expect([...first.sources.keys()].sort()).toEqual([entry, inside].sort());
+    expect(loader.getRepositorySources(root)).toBe(first);
+    now += 2001;
+    expect(loader.getRepositorySources(root)).toBe(first);
+
+    tree.write(entry, "export const settings = 123;");
+    expect(loader.getRepositorySources(root)).toBe(first);
+    now += 2001;
+    const updated = loader.getRepositorySources(root);
+    expect(updated).not.toBe(first);
+    expect(updated.sources.get(entry)).toBe("export const settings = 123;");
+    expect(first.sources.get(entry)).toBe("export const settings = 1;");
+  });
+
+  it("updates exported-package metadata independently of the source tree", () => {
+    const tree = virtualFileSystem();
+    const sourceRoot = path.join(root, "src");
+    const manifest = path.join(root, "package.json");
+    tree.write(path.join(sourceRoot, "index.ts"), "export const value = 1;");
+    let now = 0;
+    const loader = createProjectSourceLoader(tree.fs, () => now);
+    const first = loader.getProjectIndex(sourceRoot);
+    expect(first?.hasPackageExports).toBe(false);
+
+    tree.write(manifest, JSON.stringify({ exports: { ".": "./dist/index.js" } }));
+    now += 2001;
+    const published = loader.getProjectIndex(sourceRoot);
+    expect(published).not.toBe(first);
+    expect(published?.hasPackageExports).toBe(true);
+    expect(first?.hasPackageExports).toBe(false);
+
+    tree.write(manifest, "{ invalid JSON");
+    now += 2001;
+    expect(loader.getProjectIndex(sourceRoot)?.hasPackageExports).toBe(false);
+  });
+
+  it("reuses unchanged source snapshots and refreshes text after revalidation or clearing the cache", () => {
+    const tree = virtualFileSystem();
+    const sourceRoot = path.join(root, "src");
+    const file = path.join(sourceRoot, "value.ts");
+    tree.write(file, "export const value = 1;");
+    let now = 0;
+    const loader = createProjectSourceLoader(tree.fs, () => now);
+    const first = loader.getProjectIndex(sourceRoot);
+    expect(first).toBeDefined();
+    expect(loader.getProjectIndex(sourceRoot)).toBe(first);
+    now += 2001;
+    expect(loader.getProjectIndex(sourceRoot)).toBe(first);
+
+    tree.write(file, "export const updated = 123;");
+    expect(loader.getProjectIndex(sourceRoot)).toBe(first);
+    now += 2001;
+    const updated = loader.getProjectIndex(sourceRoot);
+    expect(updated).not.toBe(first);
+    expect(updated?.sources.get(file)).toBe("export const updated = 123;");
+    expect(first?.sources.get(file)).toBe("export const value = 1;");
+    loader.clearProjectIndex();
+    expect(loader.getProjectIndex(sourceRoot)).not.toBe(updated);
+    expect(loader.getProjectIndex(path.join(root, "missing"))).toBeUndefined();
+  });
+});
