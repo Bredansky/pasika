@@ -1,5 +1,7 @@
-import { describe, ruleTester, srcFile } from "../rule-tester";
-import { hookComplexityRule } from "./hook-complexity";
+import path from "node:path";
+import { describe, projectFixture, ruleTester, srcFile } from "../rule-tester";
+import { hookComplexity, hookComplexityRule } from "./hook-complexity";
+import { projectRule } from "./project-rule";
 
 void describe("Single-consumer hook logic MUST be extracted when its extraction score reaches two.", () => {
   ruleTester.run("hook-complexity", hookComplexityRule, {
@@ -260,4 +262,49 @@ void describe("Five imperative categories, each worth at most one point regardle
       },
     ],
   });
+});
+
+void describe("Test imports MUST NOT count as independent production consumers of a single-use custom hook.", () => {
+  const sourceRoot = path.resolve("/__pasika_fixture__/src");
+  const hookFile = path.join(sourceRoot, "features/player/hooks/use-volume.ts");
+  const hookSource = "export function useVolume() { return useMemo(() => 1, []); }";
+  const files = {
+    "features/player/hooks/use-volume.ts": hookSource,
+    "features/player/player.tsx": 'import { useVolume } from "./hooks/use-volume"; useVolume();',
+    "features/player/hooks/use-volume.test.ts": 'import { useVolume } from "./use-volume"; useVolume();',
+  };
+
+  const singleConsumer = projectFixture(sourceRoot, files);
+  ruleTester.run(
+    "hook-complexity:one-production-one-test",
+    projectRule(hookComplexity, () => singleConsumer),
+    {
+      valid: [],
+      invalid: [
+        {
+          code: hookSource,
+          filename: hookFile,
+          errors: [
+            {
+              message:
+                'Hook "useVolume" has an extraction score below two and must be inlined directly into its sole consumer instead of remaining a custom hook. See docs/next-codebase-guide/rules/hook-extraction-rule.md',
+            },
+          ],
+        },
+      ],
+    },
+  );
+
+  const twoConsumers = projectFixture(sourceRoot, {
+    ...files,
+    "features/player/volume-panel.tsx": 'import { useVolume } from "./hooks/use-volume"; useVolume();',
+  });
+  ruleTester.run(
+    "hook-complexity:two-production-one-test",
+    projectRule(hookComplexity, () => twoConsumers),
+    {
+      valid: [{ code: hookSource, filename: hookFile }],
+      invalid: [],
+    },
+  );
 });

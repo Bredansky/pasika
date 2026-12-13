@@ -1,4 +1,5 @@
 import path from "node:path";
+import { buildDocsSnapshot } from "./docs-snapshot";
 import { createGuideLinkAnchorsRule, guideLinkAnchorsRule } from "./guide-link-anchors";
 import { describe, documentationRuleTester } from "./rule-tester";
 
@@ -48,7 +49,8 @@ const FIXTURE: Record<string, string> = {
 };
 
 const sources = new Map(Object.entries(FIXTURE).map(([relative, content]) => [path.join(root, relative), content]));
-const rule = createGuideLinkAnchorsRule((file) => sources.get(path.normalize(file)));
+const snapshot = buildDocsSnapshot(path.join(root, "docs"), sources);
+const rule = createGuideLinkAnchorsRule(() => snapshot);
 
 void describe("A link that carries a `#` anchor MUST point at a heading the linked document contains.", () => {
   documentationRuleTester.run("guide-link-anchors", rule, {

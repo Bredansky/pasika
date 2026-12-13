@@ -3,10 +3,11 @@
  * section, and a link that carries an anchor must point at a heading the linked
  * document has.
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { MarkdownRuleDefinition } from "@eslint/markdown";
 import type { Link, ListItem, Nodes, Root } from "mdast";
+import type { DocsSnapshot } from "./docs-snapshot";
+import { loadDocsSnapshot } from "./docs-snapshot-loader";
 import { getFilename, headingAnchor, isDocLink, linkTarget } from "./helpers";
 
 /** Visit every ordered-list item and run a check. */
@@ -61,17 +62,9 @@ function documentAnchors(content: string): Set<string> {
   return anchors;
 }
 
-export type ReadDocument = (file: string) => string | undefined;
-
-function loadDocument(file: string): string | undefined {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return undefined;
-  }
-}
-
-export function createGuideLinkAnchorsRule(readDocument: ReadDocument): MarkdownRuleDefinition {
+export function createGuideLinkAnchorsRule(
+  snapshotFor: (file: string) => DocsSnapshot | undefined,
+): MarkdownRuleDefinition {
   return {
     meta: {
       type: "problem",
@@ -86,6 +79,7 @@ export function createGuideLinkAnchorsRule(readDocument: ReadDocument): Markdown
         root(node: Root) {
           const filename = getFilename(context);
           if (!filename.endsWith("-guide.md")) return;
+          const snapshot = snapshotFor(filename);
 
           visitSteps(node, (item) => {
             for (const link of collectGuideLinks(item)) {
@@ -110,7 +104,7 @@ export function createGuideLinkAnchorsRule(readDocument: ReadDocument): Markdown
 
             const targetPath = path.resolve(path.dirname(filename), target);
             // A document that is not there is guide-mentions-documents' report.
-            const targetContent = readDocument(targetPath);
+            const targetContent = snapshot?.sources.get(targetPath);
             if (targetContent === undefined) continue;
 
             if (documentAnchors(targetContent).has(fragment.toLowerCase())) continue;
@@ -126,4 +120,4 @@ export function createGuideLinkAnchorsRule(readDocument: ReadDocument): Markdown
   };
 }
 
-export const guideLinkAnchorsRule = createGuideLinkAnchorsRule(loadDocument);
+export const guideLinkAnchorsRule = createGuideLinkAnchorsRule(loadDocsSnapshot);
