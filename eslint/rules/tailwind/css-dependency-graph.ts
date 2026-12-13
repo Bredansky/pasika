@@ -6,7 +6,7 @@
 import path from "node:path";
 import { generate, parse, walk } from "@eslint/css-tree";
 import { isModulePath } from "../../project/index";
-import { escapeRegExp } from "./source-files";
+import { escapeRegExp } from "./regex";
 import { importedSpecifiers, resolveSpecifier } from "./stylesheet-graph";
 import { themeClassesForTokens } from "./tailwind-theme-classes";
 export { themeClasses } from "./tailwind-theme-classes";

@@ -5,17 +5,16 @@
  * that supplies the referenced runtime CSS variable, just as Tailwind defaults are labelled.
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
-import { generate, parse, walk, type StyleSheetPlain } from "@eslint/css-tree";
-import { sourceRootOf } from "../project-root";
-import { externalMapping } from "./external-mapping";
+import { generate, type StyleSheetPlain } from "@eslint/css-tree";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { cssProjectSources } from "./css-dependency-graph";
+import { authoredCssVariables, externalMapping } from "./external-mapping";
 import { atrulesNamed, blockChildren, preludeIdentifiers } from "./helpers";
-import { CSS_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 
 export const PACKAGE_COMMENT = /^\s*\/\*\s*(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*\s*\*\/\s*$/u;
 const APPLY_VARIABLE = /(?:\bvar\(\s*|-\(\s*)(?<source>--[a-z][\w-]*)/gu;
 
-export const externalProviderCommentRule: CSSRuleDefinition = {
+export const externalProviderComment: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -24,21 +23,10 @@ export const externalProviderCommentRule: CSSRuleDefinition = {
         "Require a source npm package comment on external CSS variable mappings in @theme inline and @utility.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
     const current = path.normalize(path.resolve(context.filename));
-    const textOf = cachedTextReader();
-    const authored = new Set<string>();
-    const files = new Set([...findFiles(sourceRoot, CSS_EXTENSIONS), current]);
-    for (const file of files) {
-      const css = path.normalize(file) === current ? context.sourceCode.text : textOf(file);
-      const ast = parse(css, { parseAtrulePrelude: false });
-      walk(ast, {
-        enter(node) {
-          if (node.type === "Declaration" && node.property.startsWith("--")) authored.add(node.property);
-        },
-      });
-    }
+    const { css } = cssProjectSources(index?.sources ?? new Map(), { path: current, content: context.sourceCode.text });
+    const authored = authoredCssVariables(css);
 
     const lines = context.sourceCode.text.split(/\r?\n/u);
     return {
@@ -81,3 +69,5 @@ export const externalProviderCommentRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const externalProviderCommentRule = projectRule(externalProviderComment);

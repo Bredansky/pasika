@@ -4,12 +4,11 @@
  * @see docs/next-codebase-guide/rules/comments-rule.md
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import { generate, parse, walk, type Atrule, type Declaration, type StyleSheetPlain } from "@eslint/css-tree";
-import { sourceRootOf } from "../project-root";
-import { externalMapping } from "./external-mapping";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { cssProjectSources } from "./css-dependency-graph";
+import { authoredCssVariables, externalMapping } from "./external-mapping";
 import { PACKAGE_COMMENT } from "./external-provider-comment";
-import { CSS_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 import { isTailwindDefault } from "./tailwind-default-comment";
 import { GROUP_RE } from "./theme-token-order";
 
@@ -39,31 +38,13 @@ function isTrailing(text: string, endOfNode: number, comment: CssComment): boole
   );
 }
 
-function authoredCssVariables(root: string, filename: string, currentText: string): Set<string> {
-  const authored = new Set<string>();
-  const textOf = cachedTextReader();
-  for (const file of new Set([...findFiles(root, CSS_EXTENSIONS), filename])) {
-    const css = path.normalize(file) === path.normalize(filename) ? currentText : textOf(file);
-    try {
-      walk(parse(css, { parseAtrulePrelude: false }), {
-        enter(node) {
-          if (node.type === "Declaration" && node.property.startsWith("--")) authored.add(node.property);
-        },
-      });
-    } catch {
-      continue;
-    }
-  }
-  return authored;
-}
-
-export const noCssCommentsRule: CSSRuleDefinition = {
+export const noCssComments: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
     docs: { description: "Ban CSS comments except annotations required by other Pasika CSS rules." },
   },
-  create(context) {
+  create(context, index) {
     const css = context.sourceCode.text;
     const comments: CssComment[] = [];
     const ast = parse(css, {
@@ -96,7 +77,9 @@ export const noCssCommentsRule: CSSRuleDefinition = {
         if (node.name === "apply") applyRules.push(node);
       },
     });
-    const authored = authoredCssVariables(sourceRootOf(context), context.filename, css);
+    const current = path.normalize(path.resolve(context.filename));
+    const sources = cssProjectSources(index?.sources ?? new Map(), { path: current, content: css });
+    const authored = authoredCssVariables(sources.css);
 
     const isAllowed = (comment: CssComment): boolean => {
       const startOfLine = css.lastIndexOf("\n", comment.start - 1) + 1;
@@ -158,3 +141,5 @@ export const noCssCommentsRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const noCssCommentsRule = projectRule(noCssComments);

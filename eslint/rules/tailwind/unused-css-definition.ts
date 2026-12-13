@@ -10,7 +10,7 @@ import path from "node:path";
 import type { StyleSheetPlain } from "@eslint/css-tree";
 import { projectRule, type CssProjectRule } from "../project-rule";
 import { buildCssDependencyGraph, cssProjectSources, type CssSymbol } from "./css-dependency-graph";
-import { escapeRegExp } from "./source-files";
+import { escapeRegExp } from "./regex";
 
 // These are Tailwind defaults or design-system primitives that can be used
 // implicitly by generated CSS, rather than through a named class in source.
