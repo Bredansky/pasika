@@ -1,7 +1,6 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { glossaryTermLinkingRule } from "./glossary-term-linking";
+import { buildDocsSnapshot } from "./docs-snapshot";
+import { createGlossaryTermLinkingRule } from "./glossary-term-linking";
 import { describe, documentationRuleTester } from "./rule-tester";
 
 /**
@@ -11,7 +10,7 @@ import { describe, documentationRuleTester } from "./rule-tester";
  * and so owes no anchors, and one split into blocks, which owe one each. Node
  * runs each test file in its own process, which keeps the temp root safe.
  */
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-glossary-")));
+const root = path.resolve("/__pasika_fixture__");
 const singleTableGuide = path.join(root, "docs", "example-guide", "example-guide.md");
 const blockedGuide = path.join(root, "docs", "blocked-guide", "blocked-guide.md");
 
@@ -71,11 +70,9 @@ const FIXTURE: Record<string, string> = {
   "docs/blocked-guide/references/glossary-reference.md": BLOCKED_GLOSSARY,
 };
 
-for (const [relativePath, content] of Object.entries(FIXTURE)) {
-  const target = path.join(root, relativePath);
-  mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, content);
-}
+const sources = new Map(Object.entries(FIXTURE).map(([relative, content]) => [path.join(root, relative), content]));
+const snapshot = buildDocsSnapshot(path.join(root, "docs"), sources);
+const rule = createGlossaryTermLinkingRule(() => snapshot);
 
 /** A guide whose first step reads one block and whose second step names its term. */
 const readsAlpha = [
@@ -99,7 +96,7 @@ const readsAlpha = [
 // The rule is also enforced over the real docs/ tree during self-lint; the cases
 // below pin the fixture-side behavior.
 void describe("A How To section whose steps use terms that a glossary Reference defines MUST link that Reference from the section's first step.", () => {
-  documentationRuleTester.run("glossary-term-linking", glossaryTermLinkingRule, {
+  documentationRuleTester.run("glossary-term-linking", rule, {
     valid: [
       {
         // A term from the glossary's table, with the section's first step linking it.
@@ -241,7 +238,7 @@ void describe("A How To section whose steps use terms that a glossary Reference 
 });
 
 void describe("Every lookup block of a shared glossary MUST be read by the first step of a How To section.", () => {
-  documentationRuleTester.run("glossary-term-linking", glossaryTermLinkingRule, {
+  documentationRuleTester.run("glossary-term-linking", rule, {
     valid: [
       // Each block anchored by the section that reads it.
       { filename: blockedGuide, code: readsAlpha },

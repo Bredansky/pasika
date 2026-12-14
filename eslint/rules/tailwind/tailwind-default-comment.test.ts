@@ -1,6 +1,8 @@
 import path from "node:path";
+import { expect, it } from "vitest";
 import { describe, tailwindRuleTester } from "./rule-tester";
-import { tailwindDefaultCommentRule } from "./tailwind-default-comment";
+import { createTailwindDefaultCommentRule, tailwindDefaultCommentRule } from "./tailwind-default-comment";
+import { matchesTailwindDefault, parseTailwindDefaults } from "./tailwind-defaults";
 
 void describe("Theme tokens with values identical to the installed Tailwind defaults MUST end with `/* Tailwind default */` on the same declaration line, distinguishing required re-declarations after `--*: initial` from custom overrides.", () => {
   const filename = path.resolve("src/app/styles/globals.css");
@@ -37,4 +39,46 @@ void describe("Theme tokens with values identical to the installed Tailwind defa
       },
     ],
   });
+});
+
+void describe("Tailwind theme defaults MUST be parsed from captured package CSS rather than reading files in the analysis rule.", () => {
+  const filename = path.resolve("/__pasika_tailwind_theme_fixture__/src/app/styles/globals.css");
+  const defaults = parseTailwindDefaults(
+    [
+      "/*",
+      "  --color-brand: red;",
+      "*/",
+      "@theme default {",
+      "  --text-sm: 0.875rem;",
+      "  --leading-normal: 1.5;",
+      "}",
+    ].join("\n"),
+  );
+  it("ignores declaration-like CSS comments and normalizes captured default values", () => {
+    expect(defaults.has("--color-brand")).toBe(false);
+    expect(matchesTailwindDefault(defaults, "--text-sm", " 0.875rem ")).toBe(true);
+    expect(matchesTailwindDefault(defaults, "--text-sm", "1rem")).toBe(false);
+  });
+
+  tailwindRuleTester.run(
+    "tailwind-default-comment:snapshot",
+    createTailwindDefaultCommentRule(() => defaults),
+    {
+      valid: [
+        { filename, code: "@theme { --color-brand: red; --text-sm: 1rem; }" },
+        { filename, code: "@theme {\n --text-sm: 0.875rem; /* Tailwind default */\n}" },
+      ],
+      invalid: [
+        {
+          filename,
+          code: "@theme { --text-sm: 0.875rem; }",
+          errors: [
+            {
+              message: "Tailwind default token --text-sm MUST end with /* Tailwind default */ on the declaration line.",
+            },
+          ],
+        },
+      ],
+    },
+  );
 });

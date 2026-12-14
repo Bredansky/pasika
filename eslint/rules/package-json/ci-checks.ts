@@ -3,11 +3,11 @@
  *
  * @see docs/pasika-adoption-guide/rules/ci-checks-rule.md
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import type { JSONRuleDefinition } from "@eslint/json";
 import type { DocumentNode, MemberNode } from "@humanwhocodes/momoa";
 import { parse } from "yaml";
+import { loadWorkflowInputs, type WorkflowInputs } from "./project-config-files";
 
 type Mapping = Record<string, unknown>;
 
@@ -78,14 +78,12 @@ function usesAction(value: unknown, action: string): boolean {
   return typeof value === "string" && value.startsWith(`${action}@`);
 }
 
-function readWorkflows(dir: string): { workflows: Mapping[]; errors: string[] } {
+function readWorkflows(inputs: WorkflowInputs): { workflows: Mapping[]; errors: string[] } {
   const workflows: Mapping[] = [];
-  const errors: string[] = [];
-  for (const file of readdirSync(dir)
-    .filter((name) => /\.ya?ml$/i.test(name))
-    .sort()) {
+  const errors: string[] = [...inputs.errors];
+  for (const [file, text] of [...inputs.files].sort(([a], [b]) => a.localeCompare(b))) {
     try {
-      const parsed: unknown = parse(readFileSync(path.join(dir, file), "utf8"), { uniqueKeys: true });
+      const parsed: unknown = parse(text, { uniqueKeys: true });
       const content = mapping(parsed);
       if (!content) throw new Error("expected a YAML mapping");
       workflows.push(content);
@@ -96,72 +94,76 @@ function readWorkflows(dir: string): { workflows: Mapping[]; errors: string[] } 
   return { workflows, errors };
 }
 
-export const ciChecksRule: JSONRuleDefinition = {
-  meta: {
-    schema: [],
-    type: "problem",
-    docs: {
-      description: "Require GitHub Actions validation for pull requests and branch pushes.",
-    },
-  },
-  create(context) {
-    return {
-      Document(node: DocumentNode) {
-        if (!context.filename.endsWith("package.json")) return;
-        const dir = path.join(context.cwd, ".github", "workflows");
-        // Projects without GitHub Actions may run CI elsewhere.
-        if (!existsSync(dir)) return;
-
-        const report = (message: string): void => {
-          context.report({ node, message });
-        };
-        const { workflows, errors } = readWorkflows(dir);
-        for (const error of errors) report(`Invalid GitHub Actions workflow: ${error}`);
-
-        const check = workflows.find(
-          (workflow) => Object.hasOwn(events(workflow), "pull_request") && branchesTrigger(workflow),
-        );
-        if (!check) {
-          report("GitHub Actions must run shared checks for pull requests and branch pushes.");
-          return;
-        }
-
-        const scripts = scriptsOf(node.body);
-        const requiredScripts = ["format", "lint", "typecheck", "test:unit:coverage:check"];
-
-        const checkJobs = Object.values(jobs(check));
-        const allSteps = checkJobs.flatMap(steps);
-        for (const job of checkJobs) {
-          const jobSteps = steps(job);
-          const firstCheck = jobSteps.findIndex((step) => requiredScripts.some((name) => runsScript(step.run, name)));
-          if (firstCheck < 0) continue;
-          const checkout = jobSteps.findIndex((step) => usesAction(step.uses, "actions/checkout"));
-          const install = jobSteps.findIndex((step) => runsNpmCi(step.run));
-          if (checkout < 0 || checkout >= firstCheck) {
-            report("GitHub Actions checks must check out the repository before running npm scripts.");
-          }
-          if (install < 0 || install >= firstCheck || (checkout >= 0 && install <= checkout)) {
-            report("GitHub Actions checks must install dependencies with npm ci.");
-          }
-        }
-        for (const name of requiredScripts) {
-          if (!allSteps.some((step) => runsScript(step.run, name))) {
-            report(`GitHub Actions checks must run npm run ${name}.`);
-          }
-        }
-
-        const coverage = scripts.get("test:unit:coverage:check");
-        if (
-          !coverage ||
-          !/npm\s+run\s+test:unit:coverage(?=\s|$)/.test(coverage) ||
-          !coverage.includes("--coverage.thresholds.autoUpdate=false") ||
-          !/&&\s*git\s+diff\s+--exit-code/.test(coverage)
-        ) {
-          report(
-            "package.json must declare test:unit:coverage:check that runs coverage with autoUpdate=false and verifies no Git diff.",
-          );
-        }
+export function createCiChecksRule(workflowsFor: (file: string) => WorkflowInputs | undefined): JSONRuleDefinition {
+  return {
+    meta: {
+      schema: [],
+      type: "problem",
+      docs: {
+        description: "Require GitHub Actions validation for pull requests and branch pushes.",
       },
-    };
-  },
-};
+    },
+    create(context) {
+      return {
+        Document(node: DocumentNode) {
+          if (!context.filename.endsWith("package.json")) return;
+          // Projects without GitHub Actions may run CI elsewhere.
+          const inputs = workflowsFor(context.filename);
+          if (!inputs) return;
+
+          const report = (message: string): void => {
+            context.report({ node, message });
+          };
+          const { workflows, errors } = readWorkflows(inputs);
+          for (const error of errors) report(`Invalid GitHub Actions workflow: ${error}`);
+
+          const check = workflows.find(
+            (workflow) => Object.hasOwn(events(workflow), "pull_request") && branchesTrigger(workflow),
+          );
+          if (!check) {
+            report("GitHub Actions must run shared checks for pull requests and branch pushes.");
+            return;
+          }
+
+          const scripts = scriptsOf(node.body);
+          const requiredScripts = ["format", "lint", "typecheck", "test:unit:coverage:check"];
+
+          const checkJobs = Object.values(jobs(check));
+          const allSteps = checkJobs.flatMap(steps);
+          for (const job of checkJobs) {
+            const jobSteps = steps(job);
+            const firstCheck = jobSteps.findIndex((step) => requiredScripts.some((name) => runsScript(step.run, name)));
+            if (firstCheck < 0) continue;
+            const checkout = jobSteps.findIndex((step) => usesAction(step.uses, "actions/checkout"));
+            const install = jobSteps.findIndex((step) => runsNpmCi(step.run));
+            if (checkout < 0 || checkout >= firstCheck) {
+              report("GitHub Actions checks must check out the repository before running npm scripts.");
+            }
+            if (install < 0 || install >= firstCheck || (checkout >= 0 && install <= checkout)) {
+              report("GitHub Actions checks must install dependencies with npm ci.");
+            }
+          }
+          for (const name of requiredScripts) {
+            if (!allSteps.some((step) => runsScript(step.run, name))) {
+              report(`GitHub Actions checks must run npm run ${name}.`);
+            }
+          }
+
+          const coverage = scripts.get("test:unit:coverage:check");
+          if (
+            !coverage ||
+            !/npm\s+run\s+test:unit:coverage(?=\s|$)/.test(coverage) ||
+            !coverage.includes("--coverage.thresholds.autoUpdate=false") ||
+            !/&&\s*git\s+diff\s+--exit-code/.test(coverage)
+          ) {
+            report(
+              "package.json must declare test:unit:coverage:check that runs coverage with autoUpdate=false and verifies no Git diff.",
+            );
+          }
+        },
+      };
+    },
+  };
+}
+
+export const ciChecksRule = createCiChecksRule((file) => loadWorkflowInputs(path.dirname(path.resolve(file))));

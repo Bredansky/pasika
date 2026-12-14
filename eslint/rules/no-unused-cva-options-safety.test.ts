@@ -1,14 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { noUnusedCvaOptionsRule } from "./no-unused-cva-options";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { noUnusedCvaOptions } from "./no-unused-cva-options";
+import { projectRule } from "./project-rule";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-cva-safety-")));
+const root = path.resolve("/__pasika_fixture__");
+const files: Record<string, string> = {};
 function fixture(name: string, code: string): { filename: string; code: string } {
   const filename = path.join(root, "src", name);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files[name] = code;
   return { filename, code };
 }
 
@@ -71,12 +70,7 @@ fixture(
 export function Consumer() { return <LocalEnumButton />; }`,
 );
 
-const libraryRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-cva-library-")));
-mkdirSync(path.join(libraryRoot, "src", "shared"), { recursive: true });
-writeFileSync(
-  path.join(libraryRoot, "package.json"),
-  JSON.stringify({ name: "public-components", exports: { ".": "./dist/index.js" } }),
-);
+const libraryRoot = path.resolve("/__pasika_library__");
 const publicCode = `import { cva, type VariantProps } from "class-variance-authority";
 const styles = cva("inline-flex", { variants: { tone: { primary: "a", secondary: "b" } } });
 type Props = VariantProps<typeof styles>;
@@ -85,11 +79,17 @@ export function PublicButton({ tone }: Props): React.JSX.Element {
 }
 export function Showcase() { return <PublicButton tone="primary" />; }`;
 const publicFile = path.join(libraryRoot, "src", "shared", "public-button.tsx");
-writeFileSync(publicFile, publicCode);
+const libraryIndex = projectFixture(
+  path.join(libraryRoot, "src"),
+  { "shared/public-button.tsx": publicCode },
+  JSON.stringify({ exports: { ".": "./dist/index.js" } }),
+);
+const libraryRule = projectRule(noUnusedCvaOptions, () => libraryIndex);
+
+const rule = projectRule(noUnusedCvaOptions, () => projectFixture(path.join(root, "src"), files));
 
 void describe("Unused CVA checks MUST NOT infer static usage from shadowed bindings or external API consumers.", () => {
-  process.chdir(root);
-  ruleTester.run("no-unused-cva-options", noUnusedCvaOptionsRule, {
+  ruleTester.run("no-unused-cva-options", rule, {
     valid: [shadowed],
     invalid: [
       {
@@ -102,8 +102,7 @@ void describe("Unused CVA checks MUST NOT infer static usage from shadowed bindi
       },
     ],
   });
-  process.chdir(libraryRoot);
-  ruleTester.run("no-unused-cva-options-public-api", noUnusedCvaOptionsRule, {
+  ruleTester.run("no-unused-cva-options-public-api", libraryRule, {
     valid: [{ filename: publicFile, code: publicCode }],
     invalid: [],
   });

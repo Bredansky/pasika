@@ -1,10 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { configEntryOwnershipRule } from "./config-entry-ownership";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { configEntryOwnership } from "./config-entry-ownership";
+import { projectRule } from "./project-rule";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-config-entry-ownership-")));
+const root = path.resolve("/__pasika_fixture__");
 const fixtures: Record<string, string> = {
   "config/home-feed/highlights.ts": [
     'export enum HighlightHero { DonationHero = "DonationHero" }',
@@ -35,18 +34,14 @@ const fixtures: Record<string, string> = {
     "",
   ].join("\n"),
 };
-for (const [relative, code] of Object.entries(fixtures)) {
-  const full = path.join(root, "src", relative);
-  mkdirSync(path.dirname(full), { recursive: true });
-  writeFileSync(full, code);
-}
-process.chdir(root);
+const index = projectFixture(path.join(root, "src"), fixtures);
+const rule = projectRule(configEntryOwnership, () => index);
 const file = (name: string): string => path.join(root, "src", name);
 const message = (name: string, moduleName: string): string =>
   `Define ${name} directly in src/config/${moduleName}/index.ts: exported configuration constants and enums belong in the entry point. See the next-codebase-guide configuration rule.`;
 
 void describe("Configuration constants and enums exported by `index.ts` MUST be defined there; internal-only ones MAY stay in sibling files.", () => {
-  ruleTester.run("config-entry-ownership", configEntryOwnershipRule, {
+  ruleTester.run("config-entry-ownership", rule, {
     valid: [
       { filename: file("config/home-feed/highlights.ts"), code: fixtures["config/home-feed/highlights.ts"] ?? "" },
       {

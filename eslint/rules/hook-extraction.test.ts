@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { hookExtractionRule } from "./hook-extraction";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { hookExtraction } from "./hook-extraction";
+import { projectRule } from "./project-rule";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project.
- * Node runs each test file in its own process, which makes the `chdir` below
- * safe: the rule resolves its source root from the working directory.
- */
 const FIXTURE: Record<string, string> = {
   // A hook still in its declaring component file, used by two consumers.
   "features/billing/invoice.tsx":
@@ -30,13 +24,9 @@ const FIXTURE: Record<string, string> = {
     "export function useChatScroll() { return true; }\nexport function StreamChat() { return <div />; }\n",
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-hook-extraction-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(hookExtraction, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -44,7 +34,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 const DOC = "See docs/next-codebase-guide/rules/hook-extraction-rule.md";
 
 void describe("A custom hook MUST be extracted to its own file when two or more consumers use it.", () => {
-  ruleTester.run("hook-extraction", hookExtractionRule, {
+  ruleTester.run("hook-extraction", rule, {
     valid: [
       // Extracted hook in its own hooks/ file: no report.
       {

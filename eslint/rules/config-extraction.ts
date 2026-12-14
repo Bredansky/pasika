@@ -12,12 +12,11 @@
  */
 
 import path from "node:path";
-import type { Rule } from "eslint";
 import { describeConsumers, segmentsOf, SUPPORT_FOLDERS } from "../project/ccf";
-import { getProjectIndex, symbolKey } from "../project/index";
-import { sourceRootOf } from "./project-root";
+import { symbolKey } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const configExtractionRule: Rule.RuleModule = {
+export const configExtraction: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -25,17 +24,15 @@ export const configExtractionRule: Rule.RuleModule = {
       description: "Require config-only types and schemas to be extracted into the module's support folder.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     const segments = segmentsOf(file, sourceRoot);
     // A configuration module file: src/config/<name>/<file>. Support folders are
     // already the extraction destination, so they are not candidates.
     if (segments.length < 3 || segments[0] !== "config") return {};
     if (SUPPORT_FOLDERS.has(segments[2] ?? "")) return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     const module = index.modules.get(file);
     if (!module) return {};
@@ -79,3 +76,5 @@ export const configExtractionRule: Rule.RuleModule = {
     };
   },
 };
+
+export const configExtractionRule = projectRule(configExtraction);

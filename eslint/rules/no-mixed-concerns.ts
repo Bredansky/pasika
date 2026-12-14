@@ -8,13 +8,11 @@
  * @see docs/next-codebase-guide/rules/no-mixed-concerns-rule.md
  */
 
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
-import { getProjectIndex, resolveSpecifier, symbolKey, type ProjectIndex } from "../project/index";
+import { resolveSpecifier, symbolKey, type ProjectIndex } from "../project/index";
 import type { ExportKind } from "../project/parse-module";
 import { parseComponentInfo } from "./component-conventions";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 type ComponentSupportKind = Extract<ExportKind, "constant" | "type" | "schema">;
 
@@ -51,7 +49,7 @@ function componentSupportExport(
 
   for (const forwarded of module.reexports) {
     if (forwarded.names.length > 0 && !forwarded.names.includes(name)) continue;
-    const target = resolveSpecifier(file, forwarded.specifier, index.sourceRoot);
+    const target = resolveSpecifier(file, forwarded.specifier, index);
     if (!target) continue;
     const exported = componentSupportExport(target, name, index, visited);
     if (exported) return exported;
@@ -59,7 +57,7 @@ function componentSupportExport(
   return undefined;
 }
 
-export const noMixedConcernsRule: Rule.RuleModule = {
+export const noMixedConcerns: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -67,7 +65,7 @@ export const noMixedConcernsRule: Rule.RuleModule = {
       description: "Enforce one React component per .tsx file and colocated exports consumed alongside it.",
     },
   },
-  create(context) {
+  create(context, index) {
     if (!context.filename.endsWith(".tsx")) return {};
 
     return {
@@ -89,8 +87,6 @@ export const noMixedConcernsRule: Rule.RuleModule = {
         const componentName = components[0]?.name;
         if (!componentName) return;
         const file = path.resolve(context.filename);
-        const sourceRoot = sourceRootOf(context);
-        const index = getProjectIndex(sourceRoot);
         const componentConsumers = index?.symbolConsumers.get(symbolKey(file, componentName)) ?? new Set<string>();
         const isNextPageOrLayout = /(?:^|[/\\])src[/\\]app[/\\](?:[^/\\]+[/\\])*(?:page|layout)\.tsx$/.test(
           context.filename,
@@ -103,7 +99,7 @@ export const noMixedConcernsRule: Rule.RuleModule = {
         if (index && !isNextPageOrLayout) {
           const examined = new Set<string>();
           for (const imported of index.modules.get(file)?.imports ?? []) {
-            const importedFile = resolveSpecifier(file, imported.specifier, sourceRoot);
+            const importedFile = resolveSpecifier(file, imported.specifier, index);
             if (!importedFile) continue;
 
             for (const name of imported.names) {
@@ -199,12 +195,14 @@ export const noMixedConcernsRule: Rule.RuleModule = {
               continue;
             }
             const target =
-              typeof statement.source?.value === "string"
-                ? resolveSpecifier(file, statement.source.value, sourceRoot)
+              index && typeof statement.source?.value === "string"
+                ? resolveSpecifier(file, statement.source.value, index)
                 : undefined;
-            const forwardedComponents = target?.endsWith(".tsx")
-              ? parseComponentInfo(readFileSync(target, "utf8"), target).map((component) => component.name)
-              : [];
+            const targetText = target && index?.sources.get(target);
+            const forwardedComponents =
+              target?.endsWith(".tsx") && targetText !== undefined
+                ? parseComponentInfo(targetText, target).map((component) => component.name)
+                : [];
 
             for (const specifier of statement.specifiers) {
               if (/^type\b/.test(context.sourceCode.getText(specifier))) continue;
@@ -238,3 +236,5 @@ export const noMixedConcernsRule: Rule.RuleModule = {
     };
   },
 };
+
+export const noMixedConcernsRule = projectRule(noMixedConcerns);

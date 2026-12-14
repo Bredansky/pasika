@@ -6,14 +6,12 @@
  *
  * @see docs/next-tailwind-guide/rules/global-stylesheet-rule.md
  */
-import { existsSync } from "node:fs";
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import { parse, toPlainObject } from "@eslint/css-tree";
 import type { StyleSheetPlain } from "@eslint/css-tree";
 import { sourceRootOf } from "../project-root";
+import { projectRule, type CssProjectRule } from "../project-rule";
 import { atrulesNamed, blockChildren, preludeIdentifiers, selectorNames } from "./helpers";
-import { cachedTextReader } from "./source-files";
 import { importedSpecifiers, resolveSpecifier } from "./stylesheet-graph";
 
 function collectBodyUtilities(node: StyleSheetPlain): { hasBaseLayer: boolean; names: string[] } {
@@ -37,7 +35,7 @@ function collectBodyUtilities(node: StyleSheetPlain): { hasBaseLayer: boolean; n
   return { hasBaseLayer, names };
 }
 
-export const baseLayerPairRule: CSSRuleDefinition = {
+export const baseLayerPair: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -45,8 +43,8 @@ export const baseLayerPairRule: CSSRuleDefinition = {
       description: "Require the global CSS tree's base layer to apply canvas and ink utilities to body.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, project) {
+    const sourceRoot = project?.sourceRoot ?? sourceRootOf(context);
     const current = path.normalize(path.resolve(context.filename));
     const entryPoint = path.normalize(path.join(sourceRoot, "app", "styles", "globals.css"));
     if (current !== entryPoint) return {};
@@ -66,7 +64,8 @@ export const baseLayerPairRule: CSSRuleDefinition = {
         collectThemeColors(context.sourceCode.text);
         const seen = new Set<string>([current]);
         const queue: { file: string; source: string }[] = [{ file: current, source: context.sourceCode.text }];
-        const textOf = cachedTextReader();
+        const sources = new Map(project?.sources);
+        sources.set(current, context.sourceCode.text);
 
         while (queue.length > 0) {
           const from = queue.shift();
@@ -75,9 +74,9 @@ export const baseLayerPairRule: CSSRuleDefinition = {
             const target = resolveSpecifier(from.file, specifier, sourceRoot);
             if (!target || path.extname(target) !== ".css") continue;
             const filename = path.normalize(target);
-            if (seen.has(filename) || !existsSync(filename)) continue;
+            const source = sources.get(filename);
+            if (seen.has(filename) || source === undefined) continue;
             seen.add(filename);
-            const source = textOf(filename);
             collectThemeColors(source);
             const parsed = toPlainObject(parse(source, { parseAtrulePrelude: true }));
             if (parsed.type !== "StyleSheet") continue;
@@ -106,3 +105,5 @@ export const baseLayerPairRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const baseLayerPairRule = projectRule(baseLayerPair);

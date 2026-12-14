@@ -1,34 +1,20 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
+import ts from "typescript";
 import { vi } from "vitest";
+import { fixtureProgram } from "../project/fixture-program";
+import { buildRepositorySources } from "../project/repository-sources";
 import { CwdAwareRuleTester, describe } from "../rule-tester";
-import { constantEnumReuseRule } from "./constant-enum-reuse";
+import { createConstantEnumReuseRule } from "./constant-enum-reuse";
 
 vi.setConfig({ testTimeout: 20_000 });
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-css-transform-reuse-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
 function file(name: string, code: string): { filename: string; code: string } {
   const filename = path.join(root, "src", name);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files.set(filename, code);
   return { filename, code };
 }
-writeFileSync(
-  path.join(root, "tsconfig.json"),
-  JSON.stringify({
-    compilerOptions: {
-      strict: true,
-      target: "ES2022",
-      module: "ESNext",
-      moduleResolution: "Bundler",
-      jsx: "preserve",
-      skipLibCheck: true,
-    },
-    include: ["src/**/*"],
-  }),
-);
 file(
   "constants/fragments.ts",
   'export const start = "translate("; export const separator = "px, "; export const end = "px)";',
@@ -56,18 +42,10 @@ file(
   "features/utils/transform.ts",
   `export function translate(x: number, y: number) { return \`translate(\${x}px, \${y}px)\`; }`,
 );
-const tester = new CwdAwareRuleTester({
-  languageOptions: {
-    parser: tsParser,
-    ecmaVersion: 2022,
-    sourceType: "module",
-    parserOptions: { projectService: true, tsconfigRootDir: root },
-  },
-});
 const error = { message: /Repeated CSS transform construction/ };
 
 void describe("Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.", () => {
-  tester.run("constant-enum-reuse: CSS transforms", constantEnumReuseRule, {
+  const cases: Parameters<CwdAwareRuleTester["run"]>[2] = {
     valid: [
       file(
         "features/reused.tsx",
@@ -122,5 +100,27 @@ void describe("Repeated construction of the same supported CSS transform functio
         errors: [error, error],
       },
     ],
+  };
+  const program = fixtureProgram(root, files, {
+    strict: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    jsx: ts.JsxEmit.Preserve,
+    skipLibCheck: true,
   });
+  const repository = buildRepositorySources(root, files);
+  const constantEnumReuseRule = createConstantEnumReuseRule(() => repository);
+  const tester = new CwdAwareRuleTester(
+    {
+      languageOptions: {
+        parser: tsParser,
+        ecmaVersion: 2022,
+        sourceType: "module",
+        parserOptions: { programs: [program], tsconfigRootDir: root },
+      },
+    },
+    root,
+  );
+  tester.run("constant-enum-reuse: CSS transforms", constantEnumReuseRule, cases);
 });

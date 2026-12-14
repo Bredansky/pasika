@@ -13,12 +13,11 @@
  */
 
 import path from "node:path";
-import type { Rule } from "eslint";
 import { describeConsumers, segmentsOf } from "../project/ccf";
-import { getProjectIndex, symbolKey } from "../project/index";
-import { sourceRootOf } from "./project-root";
+import { symbolKey } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const typeExtractionRule: Rule.RuleModule = {
+export const typeExtraction: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -27,14 +26,12 @@ export const typeExtractionRule: Rule.RuleModule = {
         "Require unused type and schema exports to stay local, and independently consumed ones to be extracted.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     const segments = segmentsOf(file, sourceRoot);
     if (segments.length === 0) return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     const module = index.modules.get(file);
     if (!module) return {};
@@ -104,3 +101,5 @@ export const typeExtractionRule: Rule.RuleModule = {
     };
   },
 };
+
+export const typeExtractionRule = projectRule(typeExtraction);

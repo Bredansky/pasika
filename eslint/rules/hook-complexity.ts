@@ -24,9 +24,10 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import ts from "typescript";
 import type { FunctionDeclarationNode } from "../ast-types";
-import { getProjectIndex, symbolKey } from "../project/index";
+import { isTestConsumer, symbolKey } from "../project/index";
 import { parseComponentInfo, type ComponentInfo } from "./component-conventions";
 import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const REACT_HOOKS = new Set([
   "useState",
@@ -191,7 +192,7 @@ function computeInlineComponentExtractionScore(component: ComponentInfo): number
   return score(hookNames, sideEffectCategories);
 }
 
-export const hookComplexityRule: Rule.RuleModule = {
+export const hookComplexity: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -199,15 +200,14 @@ export const hookComplexityRule: Rule.RuleModule = {
       description: "Require extraction of complex inline or single-consumer hook logic and inline of simple hooks.",
     },
   },
-  create(context) {
-    const filename = context.filename;
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    const filename = path.resolve(context.filename);
+    const sourceRoot = index?.sourceRoot ?? sourceRootOf(context);
     const relative = path.relative(sourceRoot, filename);
     if (relative.startsWith("..")) return {};
 
     const segments = relative.split(path.sep);
     const sourceText = context.sourceCode.text;
-    const index = getProjectIndex(sourceRoot);
     const localHookCalls = new Set<string>();
     const hooks: {
       node: Rule.Node;
@@ -253,7 +253,11 @@ export const hookComplexityRule: Rule.RuleModule = {
       for (const { node, name, body, exported } of hooks) {
         const extractionScore = computeExtractionScore(body, sourceText);
         const hasLocalConsumer = localHookCalls.has(name);
-        const externalConsumerCount = exported ? (index?.symbolConsumers.get(symbolKey(filename, name))?.size ?? 0) : 0;
+        // Test imports observe the hook but must not establish an additional production consumer.
+        const externalConsumerCount = exported
+          ? [...(index?.symbolConsumers.get(symbolKey(filename, name)) ?? [])].filter((file) => !isTestConsumer(file))
+              .length
+          : 0;
 
         if (extractionScore >= 2) {
           if (!inSupportFolder && (exported || hasLocalConsumer)) {
@@ -324,3 +328,5 @@ export const hookComplexityRule: Rule.RuleModule = {
     };
   },
 };
+
+export const hookComplexityRule = projectRule(hookComplexity);

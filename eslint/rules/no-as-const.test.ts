@@ -1,11 +1,9 @@
-import { mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
+import { describe, fixtureRuleTester } from "../rule-tester";
 import { noAsConstRule } from "./no-as-const";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-no-as-const-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const ruleTester = fixtureRuleTester(root);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const DOC = "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";

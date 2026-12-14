@@ -20,11 +20,11 @@
  * The exit code is 0 when the run itself succeeds — the target's problem
  * count is informational (printed as "Exit code would be").
  */
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { ESLint } from "eslint";
+import { withDogfoodConfig } from "./utils/dogfood-config";
 import { log, logError } from "./utils/logger";
 
 const PRESETS = ["pasikaNextjsApp", "pasikaApp"] as const;
@@ -133,8 +133,6 @@ async function main(): Promise<void> {
 
   // A dedicated config file that replaces (not merges into) the target's own
   // eslint config, importing pasika's built preset from this repo.
-  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "pasika-dogfood-"));
-  const configFile = path.join(tmpDir, "eslint.config.mjs");
   const selectedRule = flags.rule ? `pasika/${flags.rule.replace(/^pasika\//, "")}` : null;
   const configSource = `import { ${flags.preset} } from ${JSON.stringify(pathToFileURL(distEntry).href)};
 const selectedRule = ${JSON.stringify(selectedRule)};
@@ -147,21 +145,16 @@ export default selectedRule
     }))
   : ${flags.preset};
 `;
-  const results = await (async () => {
-    try {
-      writeFileSync(configFile, configSource);
-      const eslint = new ESLint({
-        cwd: targetRoot,
-        overrideConfigFile: configFile,
-        // Never touch the target repo.
-        fix: false,
-        cache: false,
-      });
-      return await eslint.lintFiles(["."]);
-    } finally {
-      rmSync(tmpDir, { recursive: true, force: true });
-    }
-  })();
+  const results = await withDogfoodConfig(configSource, async (configFile) => {
+    const eslint = new ESLint({
+      cwd: targetRoot,
+      overrideConfigFile: configFile,
+      // Never touch the target repo.
+      fix: false,
+      cache: false,
+    });
+    return eslint.lintFiles(["."]);
+  });
 
   const tally = new Map<string, number>();
   const findings: Finding[] = [];

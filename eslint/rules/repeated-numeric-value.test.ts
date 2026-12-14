@@ -1,12 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import ts from "typescript";
-import { afterAll, expect, it, vi } from "vitest";
-import { clearProjectIndex } from "../project/index";
-import { describe, ruleTester } from "../rule-tester";
+import { expect, it, vi } from "vitest";
+import { fixtureProgram } from "../project/fixture-program";
+import { describe, fixtureRuleTester } from "../rule-tester";
 import { repeatedNumericValueRule } from "./repeated-numeric-value";
 
 // These fixtures build real TypeScript programs and can run alongside coverage workers.
@@ -38,58 +36,37 @@ const FIXTURE: Record<string, string> = {
   "features/remotion/custom.tsx": "export const custom = <Composition durationInFrames={300} />;\n",
 };
 
-const originalWorkingDirectory = process.cwd();
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-repeated-numeric-value-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
-afterAll(() => {
-  process.chdir(originalWorkingDirectory);
-  rmSync(root, { recursive: true, force: true });
-});
+const root = path.resolve("/__pasika_fixture__");
+const ruleTester = fixtureRuleTester(root);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 
 function lintTypedNumeric(files: Record<string, string>, entry: string): string[] {
-  const project = mkdtempSync(path.join(tmpdir(), "pasika-numeric-contracts-"));
-  try {
-    const sources = Object.entries(files).map(([relative, code]) => {
-      const sourceFile = path.join(project, "src", relative);
-      mkdirSync(path.dirname(sourceFile), { recursive: true });
-      writeFileSync(sourceFile, code);
-      return sourceFile;
-    });
-    const program = ts.createProgram(sources, {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      types: [],
-    });
-    const filename = path.join(project, "src", entry);
-    clearProjectIndex();
-    return new Linter({ cwd: project })
-      .verify(
-        readFileSync(filename, "utf8"),
-        [
-          {
-            files: ["**/*.ts"],
-            languageOptions: { parser: tsParser, parserOptions: { programs: [program] } },
-            plugins: { pasika: { rules: { "repeated-numeric-value": repeatedNumericValueRule } } },
-            rules: { "pasika/repeated-numeric-value": "error" },
-          },
-        ],
-        { filename },
-      )
-      .map((item) => item.message);
-  } finally {
-    clearProjectIndex();
-    rmSync(project, { recursive: true, force: true });
-  }
+  const project = path.resolve("/__pasika_numeric__");
+  const sources = new Map(Object.entries(files).map(([relative, code]) => [path.join(project, "src", relative), code]));
+  const program = fixtureProgram(project, sources, {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    types: [],
+  });
+  const filename = path.join(project, "src", entry);
+  return new Linter({ cwd: project })
+    .verify(
+      sources.get(filename) ?? "",
+      [
+        {
+          files: ["**/*.ts"],
+          languageOptions: { parser: tsParser, parserOptions: { programs: [program] } },
+          plugins: { pasika: { rules: { "repeated-numeric-value": repeatedNumericValueRule } } },
+          rules: { "pasika/repeated-numeric-value": "error" },
+        },
+      ],
+      { filename },
+    )
+    .map((item) => item.message);
 }
 
 void describe("Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.", () => {
@@ -100,7 +77,7 @@ void describe("Identical numeric values MUST reuse one canonical definition when
 
   it("reports repeated numbers within one explicit typed contract, but not unrelated domains", () => {
     const numericFile = path.join(root, "src", "constants", "timeout.ts");
-    mkdirSync(path.dirname(numericFile), { recursive: true });
+
     const code = [
       "type TimeoutMs = 100 | 200;",
       "export const timeoutMs = 100;",
@@ -109,25 +86,23 @@ void describe("Identical numeric values MUST reuse one canonical definition when
       "schedule(timeoutMs);",
       "schedule(repeatedTimeoutMs);",
     ].join("\n");
-    writeFileSync(numericFile, code);
 
     const unrelatedFile = path.join(root, "src", "features", "other", "retry.ts");
-    mkdirSync(path.dirname(unrelatedFile), { recursive: true });
+
     const unrelatedCode = [
       "type RetryCount = 100 | 200;",
       "const retryCount = 100;",
       "declare function retry(count: RetryCount): void;",
       "retry(retryCount);",
     ].join("\n");
-    writeFileSync(unrelatedFile, unrelatedCode);
 
-    const tsconfig = path.join(root, "tsconfig.json");
-    writeFileSync(
-      tsconfig,
-      JSON.stringify({
-        compilerOptions: { strict: true, module: "ESNext", target: "ESNext", noEmit: true },
-        include: ["src/**/*.ts", "src/**/*.tsx"],
-      }),
+    const program = fixtureProgram(
+      root,
+      new Map([
+        [numericFile, code],
+        [unrelatedFile, unrelatedCode],
+      ]),
+      { strict: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
     );
 
     const linter = new Linter({ configType: "flat", cwd: root });
@@ -136,16 +111,16 @@ void describe("Identical numeric values MUST reuse one canonical definition when
         files: ["**/*.ts"],
         languageOptions: {
           parser: tsParser,
-          parserOptions: { project: tsconfig, tsconfigRootDir: root },
+          parserOptions: { programs: [program], tsconfigRootDir: root },
         },
         plugins: { pasika: { rules: { "repeated-numeric-value": repeatedNumericValueRule } } },
         rules: { "pasika/repeated-numeric-value": "error" as const },
       },
     ];
 
-    const findings = linter.verify(readFileSync(numericFile, "utf8"), config, { filename: numericFile });
+    const findings = linter.verify(code, config, { filename: numericFile });
     expect(findings.map((item) => item.message)).toEqual([expect.stringContaining("Reuse timeoutMs")]);
-    const unrelatedFindings = linter.verify(readFileSync(unrelatedFile, "utf8"), config, {
+    const unrelatedFindings = linter.verify(unrelatedCode, config, {
       filename: unrelatedFile,
     });
     expect(unrelatedFindings).toHaveLength(0);

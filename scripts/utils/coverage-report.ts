@@ -3,7 +3,7 @@ import path from "node:path";
 import { allPasikaRuleIds } from "../../eslint/index";
 import type { Registry, Requirement } from "../types";
 import { normalizeRequirement } from "./normalize";
-import { parseDocs, type ParsedRequirement } from "./parse-docs";
+import { parseDocs, type ParsedDoc, type ParsedRequirement } from "./parse-docs";
 
 export interface CoverageIssue {
   kind: "new" | "changed" | "removed" | "unknown-ref" | "missing-test" | "unassigned-rule";
@@ -84,8 +84,16 @@ export function buildCoverageReport(options: {
   rulesDir: string;
 }): CoverageReport {
   const { docsRoot, registry, rulesDir } = options;
-  const docs = parseDocs(docsRoot);
-  const testTitles = collectTestTitles(rulesDir);
+  return analyzeCoverage({ docs: parseDocs(docsRoot), registry, testTitles: collectTestTitles(rulesDir) });
+}
+
+/** Reconcile a registry using preloaded documentation and test titles. */
+export function analyzeCoverage(options: {
+  docs: readonly ParsedDoc[];
+  registry: Registry;
+  testTitles: ReadonlySet<string>;
+}): CoverageReport {
+  const { docs, registry, testTitles } = options;
 
   const byHash = new Map(registry.requirements.map((requirement) => [requirement.hash, requirement]));
   const matched = new Set<string>();

@@ -1,31 +1,30 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester, srcFile } from "../rule-tester";
-import { importBoundariesRule } from "./import-boundaries";
+import { buildProjectIndex } from "../project/index";
+import { describe, ruleTester } from "../rule-tester";
+import { importBoundaries } from "./import-boundaries";
+import { projectRule } from "./project-rule";
 
 const BOUNDARY_MESSAGE = "This import violates the src layer boundary.";
 
 const choice = (preferred: string, other: string): string => `Use "${preferred}" instead of "${other}".`;
 
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
+const srcFile = (relative: string): string => path.join(root, "src", relative);
 function createNestedComponentFixture(): { root: string; consumer: string; owner: string } {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-import-boundary-"));
   const componentDir = path.join(root, "src", "shared", "carousel");
   const consumer = path.join(root, "src", "features", "editor", "media-preview.tsx");
-  mkdirSync(componentDir, { recursive: true });
-  mkdirSync(path.dirname(consumer), { recursive: true });
-  writeFileSync(path.join(componentDir, "index.ts"), 'export { Carousel } from "./carousel";\n');
-  writeFileSync(path.join(componentDir, "carousel.tsx"), "export function Carousel() { return <section />; }\n");
-  writeFileSync(
-    path.join(componentDir, "carousel-item.tsx"),
-    "export function CarouselItem() { return <article />; }\n",
-  );
-  writeFileSync(consumer, "export function MediaPreview() { return <div />; }\n");
+
+  files.set(path.join(componentDir, "index.ts"), 'export { Carousel } from "./carousel";\n');
+  files.set(path.join(componentDir, "carousel.tsx"), "export function Carousel() { return <section />; }\n");
+  files.set(path.join(componentDir, "carousel-item.tsx"), "export function CarouselItem() { return <article />; }\n");
+  files.set(consumer, "export function MediaPreview() { return <div />; }\n");
   return { root, consumer, owner: path.join(componentDir, "carousel.tsx") };
 }
 
 const nestedComponentFixture = createNestedComponentFixture();
-process.chdir(nestedComponentFixture.root);
+const index = buildProjectIndex(path.join(root, "src"), files);
+const importBoundariesRule = projectRule(importBoundaries, () => index);
 
 void describe("An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with ./ or ../.", () => {
   ruleTester.run("import-boundaries", importBoundariesRule, {

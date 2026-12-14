@@ -3,7 +3,9 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { it } from "vitest";
 import { pasikaNextjsApp } from "../../index";
-import { noCssCommentsRule } from "./no-css-comments";
+import { buildProjectIndex } from "../../project/index";
+import { projectRule } from "../project-rule";
+import { noCssComments, noCssCommentsRule } from "./no-css-comments";
 import { describe, tailwindRuleTester } from "./rule-tester";
 
 const filename = path.resolve("src/app/styles/globals.css");
@@ -47,6 +49,35 @@ void describe("Reject ordinary CSS comments while preserving required annotation
         filename,
         code: "/* first */\n/* second */\n@theme inline { --color-ink: red; }",
         errors: [{ message }, { message }],
+      },
+    ],
+  });
+});
+
+void describe("Only external package annotations MUST remain when captured sibling stylesheets own no matching CSS variable.", () => {
+  const root = path.resolve("/__pasika_css_comment_fixture__/src");
+  const current = path.join(root, "app", "styles", "globals.css");
+  const sibling = path.join(root, "app", "styles", "shared.css");
+  const index = buildProjectIndex(
+    root,
+    new Map([
+      [sibling, ":root { --local-color: red; }"],
+      [current, ":root { --stale-color: blue; }"],
+    ]),
+  );
+  const rule = projectRule(noCssComments, () => index);
+  tailwindRuleTester.run("no-css-comments:snapshot", rule, {
+    valid: [
+      {
+        filename: current,
+        code: "@theme inline { --color-brand: var(--stale-color); /* @company/tokens */ }",
+      },
+    ],
+    invalid: [
+      {
+        filename: current,
+        code: "@theme inline { --color-brand: var(--local-color); /* @company/tokens */ }",
+        errors: [{ message }],
       },
     ],
   });

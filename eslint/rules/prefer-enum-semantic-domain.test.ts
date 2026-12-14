@@ -1,27 +1,19 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
+import ts from "typescript";
 import { vi } from "vitest";
+import { fixtureProgram } from "../project/fixture-program";
 import { CwdAwareRuleTester, describe } from "../rule-tester";
 import { preferEnumRule } from "./prefer-enum";
 
 vi.setConfig({ testTimeout: 45_000 });
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-semantic-enum-domain-")));
-process.chdir(root);
-writeFileSync(
-  path.join(root, "tsconfig.json"),
-  JSON.stringify({
-    compilerOptions: { noEmit: true, target: "ES2022", module: "ESNext", moduleResolution: "Bundler", jsx: "preserve" },
-    include: ["src/**/*"],
-  }),
-);
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
 
 function file(relative: string, code: string): { filename: string; code: string } {
   const filename = path.join(root, "src", relative);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files.set(filename, code);
   return { filename, code };
 }
 
@@ -284,14 +276,23 @@ const selectedColumn = CredentialColumn.EncryptedValue;
 select(selectedColumn);`,
 );
 
-const tester = new CwdAwareRuleTester({
-  languageOptions: {
-    parser: tsParser,
-    ecmaVersion: 2022,
-    sourceType: "module",
-    parserOptions: { projectService: true, tsconfigRootDir: root },
-  },
+const program = fixtureProgram(root, files, {
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  jsx: ts.JsxEmit.Preserve,
 });
+const tester = new CwdAwareRuleTester(
+  {
+    languageOptions: {
+      parser: tsParser,
+      ecmaVersion: 2022,
+      sourceType: "module",
+      parserOptions: { programs: [program], tsconfigRootDir: root },
+    },
+  },
+  root,
+);
 
 const error = {
   message: /Enum member .* does not fit the destination's closed type/u,

@@ -15,12 +15,11 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { CssNodePlain, StyleSheetPlain } from "@eslint/css-tree";
 import { sourceRootOf } from "../project-root";
-import { buildCssDependencyGraph } from "./css-dependency-graph";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { buildCssDependencyGraph, cssProjectSources } from "./css-dependency-graph";
 import { atrulesNamed, blockChildren, preludeIdentifiers, rules } from "./helpers";
-import { CSS_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 import { themeClassesForTokens } from "./tailwind-theme-classes";
 
 function applyOperationCount(utility: CssNodePlain, textOf: (node: CssNodePlain) => string): number {
@@ -464,7 +463,7 @@ function themeMigrationGuidance(candidate: ThemeCandidate, utilityName: string):
   return `${action}${classGuidance} and compare compiled CSS before removing the utility.${resetWarning}`;
 }
 
-export const utilityMappingRule: CSSRuleDefinition = {
+export const utilityMapping: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -473,19 +472,14 @@ export const utilityMappingRule: CSSRuleDefinition = {
         "Require one styling operation per custom utility and enforce theme tokens instead of redundant mappings.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, project) {
+    const sourceRoot = project?.sourceRoot ?? sourceRootOf(context);
     const current = path.normalize(path.resolve(context.filename));
-    const textOf = cachedTextReader();
-    const graph = buildCssDependencyGraph({
-      sourceRoot,
-      css: findFiles(sourceRoot, CSS_EXTENSIONS).map((file) => ({
-        path: file,
-        content: path.normalize(file) === current ? context.sourceCode.text : textOf(file),
-      })),
-      modules: [],
-      includeReferences: false,
+    const { css } = cssProjectSources(project?.sources ?? new Map(), {
+      path: current,
+      content: context.sourceCode.text,
     });
+    const graph = buildCssDependencyGraph({ sourceRoot, css, modules: [], includeReferences: false });
     const projectTokens = graph.definitions.filter((symbol) => symbol.kind === "theme-token");
     const rootDefinitions = new Map<string, { value: string; scope: string }[]>();
     for (const symbol of graph.definitions) {
@@ -803,3 +797,5 @@ export const utilityMappingRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const utilityMappingRule = projectRule(utilityMapping);

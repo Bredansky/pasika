@@ -1,19 +1,26 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { cssEntryPointRule } from "./css-entry-point";
+import type { ProjectIndex } from "../../project/index";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
+import { cssEntryPoint } from "./css-entry-point";
 import { describe, tailwindRuleTester } from "./rule-tester";
 
-/** <p>Builds a temp fixture project with the given files under `src/`.</p> */
+/** Build one isolated virtual project; no filesystem writes or cwd changes. */
+let nextFixture = 0;
+const projects = new Map<string, ProjectIndex>();
 function buildFixture(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-css-entry-point-")));
-  for (const [relativePath, contents] of Object.entries(files)) {
-    const filePath = path.join(root, "src", relativePath);
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    writeFileSync(filePath, contents);
-  }
+  const root = path.resolve("/__pasika_fixture__", String(++nextFixture));
+  projects.set(root, projectFixture(path.join(root, "src"), files));
   return root;
 }
+
+const rule = projectRule(cssEntryPoint, (context) => {
+  const filename = path.normalize(path.resolve(context.filename));
+  for (const [root, project] of projects) {
+    if (filename.startsWith(path.join(root, "src") + path.sep)) return project;
+  }
+  return undefined;
+});
 
 const srcPath = (root: string, relativePath: string): string => path.join(root, "src", relativePath);
 
@@ -26,8 +33,8 @@ void describe("Project stylesheets MUST live under `src/app/styles/`, with `glob
     "app/layout.tsx": `import "./globals.css";
 `,
   });
-  process.chdir(misplacedEntry);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [],
     invalid: [
       {
@@ -49,8 +56,8 @@ void describe("Project stylesheets MUST live under `src/app/styles/`, with `glob
 }
 `,
   });
-  process.chdir(misplacedStylesheet);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [],
     invalid: [
       {
@@ -74,8 +81,8 @@ void describe("Other than `globals.css`, a project stylesheet MUST be named `<fe
     "features/home/.keep": "",
     "features/mod-page/.keep": "",
   });
-  process.chdir(valid);
-  tailwindRuleTester.run("css-entry-point-feature-names", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point-feature-names", rule, {
     valid: [
       { code: "@layer base { body { @apply bg-base-canvas; } }", filename: srcPath(valid, "app/styles/home.css") },
       { code: "@keyframes book-open { to { opacity: 1; } }", filename: srcPath(valid, "app/styles/mod-page.css") },
@@ -100,8 +107,8 @@ void describe("Other than `globals.css`, a project stylesheet MUST be named `<fe
   };
   for (const name of invalidNames) invalidFiles[`app/styles/${name}`] = css;
   const invalid = buildFixture(invalidFiles);
-  process.chdir(invalid);
-  tailwindRuleTester.run("css-entry-point-feature-names", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point-feature-names", rule, {
     valid: [],
     invalid: invalidNames.map((name) => ({
       code: css,
@@ -124,8 +131,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "app/layout.tsx": `import "./styles/globals.css";\n`,
     "features/home/.keep": "",
   });
-  process.chdir(valid);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [
       // The entry point registered and imported exactly once, importing home.css.
       { code: `${ENTRY}@import "./home.css";\n`, filename: srcPath(valid, "app/styles/globals.css") },
@@ -142,8 +149,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "app/styles/home.css": `@layer base {\n  body {\n    @apply bg-base-canvas;\n  }\n}\n`,
     "features/home/.keep": "",
   });
-  process.chdir(stray);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [],
     invalid: [
       {
@@ -168,8 +175,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "features/home/.keep": "",
     "features/stream/.keep": "",
   });
-  process.chdir(transitive);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [
       // The direct child is import-only and reaches stream.css.
       { code: `@import "./stream.css";\n`, filename: srcPath(transitive, "app/styles/home.css") },
@@ -196,8 +203,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "features/home/.keep": "",
     "features/stream/.keep": "",
   });
-  process.chdir(importOnly);
-  tailwindRuleTester.run("css-entry-point-direct-imports", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point-direct-imports", rule, {
     valid: [{ code: '@import "./stream.css";', filename: srcPath(importOnly, "app/styles/home.css") }],
     invalid: [
       {
@@ -216,8 +223,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "features/home/.keep": "",
     "features/stream/.keep": "",
   });
-  process.chdir(directImportOnly);
-  tailwindRuleTester.run("css-entry-point-direct-imports", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point-direct-imports", rule, {
     valid: [
       { code: '@import "./stream.css";', filename: srcPath(directImportOnly, "app/styles/home.css") },
       { code: "/* no project declarations */", filename: srcPath(directImportOnly, "app/styles/stream.css") },
@@ -230,8 +237,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "app/styles/globals.css": ENTRY,
     "app/styles/editor.css": ENTRY,
   });
-  process.chdir(multiGlobal);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [],
     invalid: [
       {
@@ -246,8 +253,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
   const noImport = buildFixture({
     "app/styles/globals.css": ENTRY,
   });
-  process.chdir(noImport);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [],
     invalid: [
       {
@@ -269,8 +276,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "app/styles/globals.css": ENTRY,
     "app/page.tsx": 'import "./styles/globals.css";',
   });
-  process.chdir(nonLayout);
-  tailwindRuleTester.run("css-entry-point-root-layout", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point-root-layout", rule, {
     valid: [],
     invalid: [
       {
@@ -291,8 +298,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "app/styles/other/globals.css": ":root { --test: 1px; }",
     "app/layout.tsx": 'import "./styles/other/globals.css";',
   });
-  process.chdir(wrongTarget);
-  tailwindRuleTester.run("css-entry-point-root-layout", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point-root-layout", rule, {
     valid: [],
     invalid: [
       {
@@ -312,8 +319,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "app/styles/globals.css": ENTRY,
     "app/layout.tsx": 'import "@/app/styles/globals.css";',
   });
-  process.chdir(aliasImport);
-  tailwindRuleTester.run("css-entry-point-root-layout", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point-root-layout", rule, {
     valid: [{ code: ENTRY, filename: srcPath(aliasImport, "app/styles/globals.css") }],
     invalid: [],
   });
@@ -323,8 +330,8 @@ void describe("The root layout (`src/app/layout`) MUST be the sole importer of `
     "app/layout.tsx": `import "./styles/globals.css";\n`,
     "app/other.tsx": `import "./styles/globals.css";\n`,
   });
-  process.chdir(twoImports);
-  tailwindRuleTester.run("css-entry-point", cssEntryPointRule, {
+
+  tailwindRuleTester.run("css-entry-point", rule, {
     valid: [],
     invalid: [
       {

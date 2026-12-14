@@ -1,7 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
 import ts from "typescript";
+import type { ProjectIndex } from "./index";
 
 const NODE_BUILTINS = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?)$/u;
@@ -58,18 +58,15 @@ export function moduleDependencies(source: ts.SourceFile): ModuleDependency[] {
   return dependencies;
 }
 
-function parseFile(file: string): ts.SourceFile | undefined {
-  try {
-    return ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-  } catch {
-    return undefined;
-  }
+function parseFile(file: string, sources: ReadonlyMap<string, string>): ts.SourceFile | undefined {
+  const code = sources.get(file);
+  return code === undefined ? undefined : ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
 }
 
 /** Server-only support files are identified by runtime dependencies or by their server barrel, never filenames. */
-export function serverSupportModules(directory: string): Set<string> {
+export function serverSupportModules(directory: string, project: ProjectIndex): Set<string> {
   const names = new Set<string>();
-  const serverEntry = parseFile(path.join(directory, "server.ts"));
+  const serverEntry = parseFile(path.join(directory, "server.ts"), project.sources);
   for (const statement of serverEntry?.statements ?? []) {
     if (
       !ts.isExportDeclaration(statement) ||
@@ -90,16 +87,13 @@ export function serverSupportModules(directory: string): Set<string> {
     }
   }
 
-  let entries: string[];
-  try {
-    entries = readdirSync(directory);
-  } catch {
-    return names;
-  }
+  const entries = [...project.files]
+    .filter((file) => path.dirname(file) === directory)
+    .map((file) => path.basename(file));
   const locals = new Map<string, ModuleDependency[]>();
   for (const entry of entries) {
     if (!SOURCE_FILE.test(entry) || entry === "index.ts" || entry === "server.ts") continue;
-    const source = parseFile(path.join(directory, entry));
+    const source = parseFile(path.join(directory, entry), project.sources);
     if (!source) continue;
     const stem = entry.replace(SOURCE_FILE, "");
     const dependencies = moduleDependencies(source).filter((dependency) => dependency.runtime);

@@ -1,7 +1,6 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { ciChecksRule } from "./ci-checks";
+import { createCiChecksRule } from "./ci-checks";
+import type { WorkflowInputs } from "./project-config-files";
 import { describe, packageJsonRuleTester } from "./rule-tester";
 
 const CHECKS = [
@@ -33,26 +32,25 @@ const SCRIPTS = {
 };
 const PACKAGE_JSON = JSON.stringify({ scripts: SCRIPTS });
 
+const fixtures = new Map<string, WorkflowInputs | undefined>();
+let nextFixture = 0;
 function fixture(checks?: string): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-ci-checks-")));
-  if (checks !== undefined) {
-    const dir = path.join(root, ".github", "workflows");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, "quality.yaml"), checks);
-  }
-  return path.join(root, "package.json");
+  const file = path.resolve("/__pasika_fixture__", String(++nextFixture), "package.json");
+  fixtures.set(file, checks === undefined ? undefined : { files: new Map([["quality.yaml", checks]]), errors: [] });
+  return file;
 }
+const ciChecksRule = createCiChecksRule((file) => fixtures.get(file));
 
 void describe("A repository using GitHub Actions MUST run validation for pull requests and pushes to a named branch.", () => {
   const complete = fixture(CHECKS);
-  process.chdir(path.dirname(complete));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [{ filename: complete, code: PACKAGE_JSON }],
     invalid: [],
   });
 
   const missing = fixture(CHECKS.replace("  pull_request:\n", ""));
-  process.chdir(path.dirname(missing));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [],
     invalid: [
@@ -67,7 +65,7 @@ void describe("A repository using GitHub Actions MUST run validation for pull re
   const eventsWithoutBranches = fixture(
     CHECKS.replace("on:\n  pull_request:\n  push:\n    branches: [main]", "on: [pull_request, push]"),
   );
-  process.chdir(path.dirname(eventsWithoutBranches));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [],
     invalid: [
@@ -79,8 +77,28 @@ void describe("A repository using GitHub Actions MUST run validation for pull re
     ],
   });
 
+  // Preserve deterministic validation when several workflow files coexist.
+  const mixedWorkflows = fixture(CHECKS);
+  fixtures.set(mixedWorkflows, {
+    files: new Map([
+      ["z-malformed.yaml", "jobs: ["],
+      ["b-quality.yml", CHECKS],
+      ["a-manual.yaml", "on: [workflow_dispatch]\njobs: {}"],
+    ]),
+    errors: [],
+  });
+  packageJsonRuleTester.run("ci-checks", ciChecksRule, {
+    valid: [],
+    invalid: [
+      {
+        filename: mixedWorkflows,
+        code: PACKAGE_JSON,
+        errors: [{ message: /Invalid GitHub Actions workflow: z-malformed\.yaml:/u }],
+      },
+    ],
+  });
   const withoutGitHub = fixture();
-  process.chdir(path.dirname(withoutGitHub));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [{ filename: withoutGitHub, code: PACKAGE_JSON }],
     invalid: [],
@@ -89,7 +107,7 @@ void describe("A repository using GitHub Actions MUST run validation for pull re
 
 void describe("A repository using GitHub Actions MUST check out the source and install dependencies with npm ci before validation.", () => {
   const missingCheckout = fixture(CHECKS.replace("      - uses: actions/checkout@v6\n", ""));
-  process.chdir(path.dirname(missingCheckout));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [],
     invalid: [
@@ -107,7 +125,7 @@ void describe("A repository using GitHub Actions MUST check out the source and i
       "      - run: npm run test:unit:coverage:check\n      - run: npm ci",
     ),
   );
-  process.chdir(path.dirname(lateInstall));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [],
     invalid: [
@@ -120,7 +138,7 @@ void describe("A repository using GitHub Actions MUST check out the source and i
   });
 
   const missingInstall = fixture(CHECKS.replace("      - run: npm ci\n", ""));
-  process.chdir(path.dirname(missingInstall));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [],
     invalid: [
@@ -137,7 +155,7 @@ void describe("A repository using GitHub Actions MUST run npm run format, npm ru
   const missingCoverage = fixture(
     CHECKS.replace("      - run: npm run test:unit:coverage:check", "      - run: npm run test:unit:coverage"),
   );
-  process.chdir(path.dirname(missingCoverage));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [],
     invalid: [
@@ -150,7 +168,7 @@ void describe("A repository using GitHub Actions MUST run npm run format, npm ru
   });
 
   const withoutBuildScript = fixture(CHECKS);
-  process.chdir(path.dirname(withoutBuildScript));
+
   const { build: _build, ...appScripts } = SCRIPTS;
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [{ filename: withoutBuildScript, code: JSON.stringify({ scripts: appScripts }) }],
@@ -160,7 +178,7 @@ void describe("A repository using GitHub Actions MUST run npm run format, npm ru
 
 void describe("A repository using GitHub Actions MUST declare test:unit:coverage:check as a script that disables coverage threshold auto-updates and checks the Git diff after running aggregate coverage.", () => {
   const broken = fixture(CHECKS);
-  process.chdir(path.dirname(broken));
+
   packageJsonRuleTester.run("ci-checks", ciChecksRule, {
     valid: [],
     invalid: [

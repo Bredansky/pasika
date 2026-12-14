@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { typeExtractionRule } from "./type-extraction";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { typeExtraction } from "./type-extraction";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project.
- * Node runs each test file in its own process, which makes the `chdir` below
- * safe: the rule resolves its source root from the working directory.
- */
 const FIXTURE: Record<string, string> = {
   // A type in a component file, imported without the component.
   "features/billing/invoice.tsx":
@@ -46,13 +40,9 @@ const FIXTURE: Record<string, string> = {
     "interface PublicationFilter { draftId?: string }\nexport function listLocalPublications(filter: PublicationFilter = {}) { return filter; }\n",
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-type-extraction-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(typeExtraction, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -60,7 +50,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 const DOC = "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
 
 void describe("Unused type exports are reported", () => {
-  ruleTester.run("type-extraction", typeExtractionRule, {
+  ruleTester.run("type-extraction", rule, {
     valid: [
       {
         code: read("features/publishing/utils/local-publications.ts"),
@@ -82,7 +72,7 @@ void describe("Unused type exports are reported", () => {
 });
 
 void describe("A type or schema declared in a component MUST stay in that component file until another file imports it without the component where it is defined.", () => {
-  ruleTester.run("type-extraction", typeExtractionRule, {
+  ruleTester.run("type-extraction", rule, {
     valid: [
       // The consumer imports the schema alongside the component: no extraction.
       {
@@ -109,7 +99,7 @@ void describe("A type or schema declared in a component MUST stay in that compon
 });
 
 void describe("A type or schema declared outside a component MUST stay in its file until another file needs it without using the code in that file.", () => {
-  ruleTester.run("type-extraction", typeExtractionRule, {
+  ruleTester.run("type-extraction", rule, {
     valid: [
       // The consumer imports the type together with the code in the file.
       {

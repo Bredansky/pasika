@@ -1,15 +1,16 @@
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import type { VitestConfigText } from "./project-config-files";
 import { describe, packageJsonRuleTester } from "./rule-tester";
-import { vitestCoverageRule } from "./vitest-coverage";
+import { createVitestCoverageRule } from "./vitest-coverage";
 
-/** Builds a temp fixture project's root, with the given vitest.config.ts content. */
-function buildFixture(vitestConfig?: string): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-vitest-coverage-")));
-  if (vitestConfig !== undefined) writeFileSync(path.join(root, "vitest.config.ts"), vitestConfig);
+const configs = new Map<string, VitestConfigText | undefined>();
+let nextFixture = 0;
+function buildFixture(config?: string): string {
+  const root = path.resolve("/__pasika_fixture__", String(++nextFixture));
+  configs.set(root, config === undefined ? undefined : { name: "vitest.config.ts", content: config });
   return root;
 }
+const vitestCoverageRule = createVitestCoverageRule((file) => configs.get(path.dirname(file)));
 
 // Satisfies the config-side checks this rule makes: nonzero base thresholds
 // and the monotonic buffered autoUpdate formatter. Staged related tests run without coverage.
@@ -93,11 +94,7 @@ const COMPLETE_MANIFEST = {
   "lint-staged": COMPLETE_LINT_STAGED,
 };
 
-// Every case in this file reads a vitest config from context.cwd, so each
-// fixture with distinct config content needs its own chdir before the Linter
-// (recreated once per `.run()` call) captures process.cwd().
 const ratcheted = buildFixture(RATCHETED_CONFIG);
-process.chdir(ratcheted);
 
 void describe("A repository MUST declare vitest and @vitest/coverage-v8 in devDependencies.", () => {
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
@@ -193,7 +190,7 @@ void describe("A repository MUST declare a test:unit:coverage script in package.
 });
 
 void describe("A repository MUST configure its vitest config with a coverage threshold above zero for lines, functions, branches, and statements.", () => {
-  // cwd is still `ratcheted` from the block above.
+  // Every case receives the config captured for its own package.json path.
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [
       {
@@ -205,7 +202,7 @@ void describe("A repository MUST configure its vitest config with a coverage thr
   });
 
   const noConfig = buildFixture();
-  process.chdir(noConfig);
+
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [],
     invalid: [
@@ -224,7 +221,7 @@ void describe("A repository MUST configure its vitest config with a coverage thr
   });
 
   const zeroed = buildFixture(ZEROED_CONFIG);
-  process.chdir(zeroed);
+
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [],
     invalid: [
@@ -248,21 +245,20 @@ void describe("A repository MUST configure its vitest config with a coverage thr
 });
 
 void describe("A repository MUST enable `coverage.thresholds.autoUpdate` with `true` or the monotonic 0.1-point buffered formatter; the formatter SHOULD be used when the installed Vitest version supports the two-argument callback so cross-platform V8 noise does not over-tighten thresholds.", () => {
-  process.chdir(ratcheted);
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [{ code: JSON.stringify(COMPLETE_MANIFEST), filename: path.join(ratcheted, "package.json") }],
     invalid: [],
   });
 
   const autoUpdateTrue = buildFixture(AUTO_UPDATE_TRUE_CONFIG);
-  process.chdir(autoUpdateTrue);
+
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [{ code: JSON.stringify(COMPLETE_MANIFEST), filename: path.join(autoUpdateTrue, "package.json") }],
     invalid: [],
   });
 
   const bare = buildFixture(BARE_CONFIG);
-  process.chdir(bare);
+
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [],
     invalid: [
@@ -282,7 +278,7 @@ void describe("A repository MUST enable `coverage.thresholds.autoUpdate` with `t
   const unsafeRatchet = buildFixture(
     RATCHETED_CONFIG.replace("Number(String(previousThreshold))", "previousThreshold"),
   );
-  process.chdir(unsafeRatchet);
+
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [],
     invalid: [
@@ -301,7 +297,6 @@ void describe("A repository MUST enable `coverage.thresholds.autoUpdate` with `t
 });
 
 void describe("A repository MUST declare a test:unit:staged script in package.json that runs vitest related without coverage and configure lint-staged to run it (npm run test:unit:staged --) for staged JavaScript or TypeScript files.", () => {
-  process.chdir(ratcheted);
   packageJsonRuleTester.run("vitest-coverage", vitestCoverageRule, {
     valid: [{ code: JSON.stringify(COMPLETE_MANIFEST), filename: path.join(ratcheted, "package.json") }],
     invalid: [

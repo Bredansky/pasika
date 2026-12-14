@@ -1,14 +1,14 @@
-import fs from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import ts from "typescript";
 import { segmentsOf } from "../project/ccf";
-import { getProjectIndex, resolveSpecifier } from "../project/index";
+import { resolveSpecifier, type ProjectIndex } from "../project/index";
+import { getProjectIndex } from "../project/load-project";
 import { moduleDependencies, serverSupportModules } from "../project/server-support-modules";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const SUPPORT_FOLDERS = new Set(["constants", "types", "schemas"]);
 
-export const importThroughIndexRule: Rule.RuleModule = {
+export const importThroughIndex: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -16,22 +16,23 @@ export const importThroughIndexRule: Rule.RuleModule = {
       description: "Enforce public configuration and support barrels and direct sibling constants imports.",
     },
   },
-  create(context) {
+  create(context, project) {
+    if (!project) return {};
     const filename = path.resolve(context.filename);
-    const sourceRoot = sourceRootOf(context, filename);
+    const sourceRoot = project.sourceRoot;
     const importerSegments = segmentsOf(filename, sourceRoot);
     const serverModulesCache = new Map<string, Set<string>>();
     return {
       Program(node) {
         const source = ts.createSourceFile(filename, context.sourceCode.text, ts.ScriptTarget.Latest, true);
         for (const { specifier, runtime } of moduleDependencies(source)) {
-          const target = resolveSpecifier(filename, specifier, sourceRoot);
+          const target = resolveSpecifier(filename, specifier, project);
           if (!target) continue;
           const targetSegments = segmentsOf(target, sourceRoot);
           const isConfigModuleTarget = targetSegments[0] === "config" && targetSegments.length >= 3;
           const isSameConfigModule = importerSegments[0] === "config" && importerSegments[1] === targetSegments[1];
           const isConfigModuleEntry = targetSegments.length === 3 && path.basename(target) === "index.ts";
-          if (isIndexEntry(target) && indexDependsOn(target, filename, sourceRoot)) {
+          if (isIndexEntry(target) && indexDependsOn(target, filename, project)) {
             context.report({
               node,
               message: `Importing "${specifier}" creates a circular dependency through its index.ts entry point. Import the dependency directly. See the next-codebase-guide exports and imports rule.`,
@@ -56,13 +57,13 @@ export const importThroughIndexRule: Rule.RuleModule = {
           const indexedGroup =
             groupDirectory !== undefined &&
             targetSegments.length > supportFolderIndex + 2 &&
-            fs.existsSync(path.join(groupDirectory, "index.ts"));
+            project.files.has(path.join(groupDirectory, "index.ts"));
           const entryFolder = indexedGroup && candidateGroup ? [...folderIndex, candidateGroup] : folderIndex;
           const supportDirectory = path.join(sourceRoot, ...entryFolder);
 
           let serverModules = serverModulesCache.get(supportDirectory);
           if (!serverModules) {
-            serverModules = serverSupportModules(supportDirectory);
+            serverModules = serverSupportModules(supportDirectory, project);
             serverModulesCache.set(supportDirectory, serverModules);
           }
           const serverTarget = serverModules.has(path.basename(target).replace(/\.[cm]?[jt]sx?$/u, ""));
@@ -95,7 +96,7 @@ export const importThroughIndexRule: Rule.RuleModule = {
           // Enforcing a public barrel must not create the very cycle this rule forbids.
           // Evaluate the candidate entry, even though the current import is direct.
           const entry = path.join(supportDirectory, "index.ts");
-          if (fs.existsSync(entry) && indexDependsOn(entry, filename, sourceRoot)) continue;
+          if (project.files.has(entry) && indexDependsOn(entry, filename, project)) continue;
           const expected = `@/${entryFolder.join("/")}`;
           context.report({
             node,
@@ -111,10 +112,7 @@ export const importThroughIndexRule: Rule.RuleModule = {
 
 const isIndexEntry = (file: string): boolean => /^index\.[cm]?[jt]sx?$/u.test(path.basename(file));
 
-function indexDependsOn(entry: string, importer: string, sourceRoot: string): boolean {
-  const project = getProjectIndex(sourceRoot);
-  if (!project) return false;
-
+function indexDependsOn(entry: string, importer: string, project: ProjectIndex): boolean {
   const visited = new Set<string>();
   const pending = [entry];
   while (pending.length > 0) {
@@ -123,7 +121,7 @@ function indexDependsOn(entry: string, importer: string, sourceRoot: string): bo
     if (file === importer) return true;
     visited.add(file);
     for (const dependency of project.modules.get(file)?.imports ?? []) {
-      const target = resolveSpecifier(file, dependency.specifier, sourceRoot);
+      const target = resolveSpecifier(file, dependency.specifier, project);
       if (target && !visited.has(target)) pending.push(target);
     }
   }
@@ -136,3 +134,7 @@ function sourceRootOf(context: { cwd?: string }, filename: string): string {
   if (srcIndex >= 0) return filename.slice(0, srcIndex + marker.length - 1);
   return path.resolve(context.cwd ?? process.cwd(), "src");
 }
+
+export const importThroughIndexRule = projectRule(importThroughIndex, (context) =>
+  getProjectIndex(sourceRootOf(context, path.resolve(context.filename))),
+);

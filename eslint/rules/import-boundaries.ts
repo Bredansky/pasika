@@ -9,10 +9,10 @@
  * @see docs/next-codebase-guide/rules/exports-and-imports-rule.md
  */
 import path from "node:path";
-import type { Rule } from "eslint";
 import { hasComponentOwner, hasExactEntry } from "../project/ccf";
-import { resolveSpecifier } from "../project/index";
+import { resolveSpecifier, type ProjectIndex } from "../project/index";
 import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const rootSupportFolders = new Set(["config", "constants", "hooks", "locales", "schemas", "types", "utils"]);
 const architecturalLayers = new Set(["app", "compositions", "features", "shared"]);
@@ -48,13 +48,14 @@ function isWithin(root: string, candidate: string): boolean {
 }
 
 /** Component folders containing a target, nearest first. */
-function componentFolderAncestors(targetFile: string, sourceRoot: string): string[] {
+function componentFolderAncestors(targetFile: string, index: ProjectIndex): string[] {
+  const sourceRoot = index.sourceRoot;
   const folders: string[] = [];
   let current = path.dirname(targetFile);
 
   while (current !== sourceRoot && isWithin(sourceRoot, current)) {
     const folderName = path.basename(current);
-    if (hasComponentOwner(current, folderName) && hasExactEntry(current, "index.ts")) {
+    if (hasComponentOwner(index, current, folderName) && hasExactEntry(index, current, "index.ts")) {
       folders.push(current);
     }
 
@@ -96,14 +97,14 @@ function prefersRelative(filename: string, resolvedPath: string, sourceRoot: str
   );
 }
 
-export const importBoundariesRule: Rule.RuleModule = {
+export const importBoundaries: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
   },
-  create(context) {
+  create(context, index) {
     const filename = context.filename;
-    const sourceRoot = sourceRootOf(context);
+    const sourceRoot = index?.sourceRoot ?? sourceRootOf(context);
 
     if (!filename) {
       return {};
@@ -115,10 +116,10 @@ export const importBoundariesRule: Rule.RuleModule = {
       }
 
       const importPath = source.value;
-      const resolvedModule = resolveSpecifier(filename, importPath, sourceRoot);
+      const resolvedModule = index && resolveSpecifier(filename, importPath, index);
 
-      if (resolvedModule) {
-        for (const componentFolder of componentFolderAncestors(resolvedModule, sourceRoot)) {
+      if (index && resolvedModule) {
+        for (const componentFolder of componentFolderAncestors(resolvedModule, index)) {
           if (isWithin(componentFolder, filename)) continue;
 
           const componentEntry = path.join(componentFolder, "index.ts");
@@ -241,3 +242,5 @@ export const importBoundariesRule: Rule.RuleModule = {
     };
   },
 };
+
+export const importBoundariesRule = projectRule(importBoundaries);

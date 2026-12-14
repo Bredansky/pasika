@@ -3,7 +3,7 @@ import { generate, parse } from "@eslint/css-tree";
 import * as ts from "typescript";
 import type { CssDependencyGraph, CssSource } from "./css-dependency-graph";
 import { bodiesOf, dependencies, symbolId } from "./css-ownership";
-import { escapeRegExp } from "./source-files";
+import { escapeRegExp } from "./regex";
 import { themeClassesForTokens } from "./tailwind-theme-classes";
 
 function contains(text: string, name: string): boolean {

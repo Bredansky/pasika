@@ -1,7 +1,6 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { guideLinkAnchorsRule } from "./guide-link-anchors";
+import { buildDocsSnapshot } from "./docs-snapshot";
+import { createGuideLinkAnchorsRule, guideLinkAnchorsRule } from "./guide-link-anchors";
 import { describe, documentationRuleTester } from "./rule-tester";
 
 void describe("A step that links another Guide MUST link directly to the relevant How To section.", () => {
@@ -28,12 +27,8 @@ void describe("A step that links another Guide MUST link directly to the relevan
   });
 });
 
-/**
- * The anchor check reads the linked document from disk, so its cases lint a
- * guide that sits next to a real reference. Node runs each test file in its own
- * process, which keeps the temp root safe.
- */
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-anchors-")));
+/** Files used for anchor resolution exist only in the captured fixture. */
+const root = path.resolve("/__pasika_fixture__");
 const guideFile = path.join(root, "docs", "example-guide", "example-guide.md");
 
 const REFERENCE = [
@@ -53,14 +48,12 @@ const FIXTURE: Record<string, string> = {
   "docs/example-guide/references/terms-reference.md": REFERENCE,
 };
 
-for (const [relativePath, content] of Object.entries(FIXTURE)) {
-  const target = path.join(root, relativePath);
-  mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, content);
-}
+const sources = new Map(Object.entries(FIXTURE).map(([relative, content]) => [path.join(root, relative), content]));
+const snapshot = buildDocsSnapshot(path.join(root, "docs"), sources);
+const rule = createGuideLinkAnchorsRule(() => snapshot);
 
 void describe("A link that carries a `#` anchor MUST point at a heading the linked document contains.", () => {
-  documentationRuleTester.run("guide-link-anchors", guideLinkAnchorsRule, {
+  documentationRuleTester.run("guide-link-anchors", rule, {
     valid: [
       {
         // The anchor matches the heading the linked document renders.

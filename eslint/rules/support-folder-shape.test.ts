@@ -1,23 +1,33 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import type { Rule } from "eslint";
+import { buildProjectIndex } from "../project/index";
 import { describe, ruleTester } from "../rule-tester";
-import { supportFolderShapeRule } from "./support-folder-shape";
+import { projectRule } from "./project-rule";
+import { supportFolderShape } from "./support-folder-shape";
+
+const sourceRoot = path.resolve("/__pasika_fixture__/src");
+const files = new Map<string, string>();
+let fixtureId = 0;
+const nextFixtureRoot = (): string => path.join(sourceRoot, String(++fixtureId));
+const rule = (): Rule.RuleModule => {
+  const project = buildProjectIndex(sourceRoot, files);
+  return projectRule(supportFolderShape, () => project);
+};
 
 function fixture(folder: string, index: string, sibling: string): string {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-support-shape-"));
+  const root = nextFixtureRoot();
   const directory = path.join(root, "src", "features", "billing", folder);
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(directory, "index.ts"), index);
-  writeFileSync(path.join(directory, sibling), "export const value = 1;\n");
+
+  files.set(path.join(directory, "index.ts"), index);
+  files.set(path.join(directory, sibling), "export const value = 1;\n");
   return path.join(directory, "index.ts");
 }
 
 function emptyFixture(folder: string, index: string): string {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-support-shape-"));
+  const root = nextFixtureRoot();
   const directory = path.join(root, "src", "features", "billing", folder);
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(directory, "index.ts"), index);
+
+  files.set(path.join(directory, "index.ts"), index);
   return path.join(directory, "index.ts");
 }
 
@@ -28,7 +38,7 @@ void describe("A `constants/` folder MUST expose shared constants through `index
     'export { value } from "./retry";\nexport { timeout } from "./timeout";\n',
     "retry.ts",
   );
-  writeFileSync(path.join(path.dirname(grouped), "timeout.ts"), "export const timeout = 1;\n");
+  files.set(path.join(path.dirname(grouped), "timeout.ts"), "export const timeout = 1;\n");
   const singleReExport = fixture("constants", 'export { value } from "./retry";\n', "retry.ts");
   const singleWildcardReExport = fixture("constants", 'export * from "./retry";\n', "retry.ts");
   const invalid = fixture("constants", "\n", "retry.ts");
@@ -40,7 +50,7 @@ void describe("A `constants/` folder MUST expose shared constants through `index
     "retry.ts",
   );
   const mixedAndWildcard = fixture("constants", 'export const value = 1;\nexport * from "./retry";\n', "retry.ts");
-  ruleTester.run("support-folder-shape", supportFolderShapeRule, {
+  ruleTester.run("support-folder-shape", rule(), {
     valid: [
       { code: "export const value = 1;", filename: valid },
       { code: 'export { value } from "./retry";\nexport { timeout } from "./timeout";', filename: grouped },
@@ -75,7 +85,7 @@ void describe("A `types/` or `schemas/` folder with no sibling file MUST define 
     'export type * from "./invoice";\nexport type * from "./payment";\n',
     "invoice.ts",
   );
-  writeFileSync(path.join(path.dirname(groupedTypeWildcardReExports), "payment.ts"), "export type Payment = string;\n");
+  files.set(path.join(path.dirname(groupedTypeWildcardReExports), "payment.ts"), "export type Payment = string;\n");
   const invalid = fixture("schemas", "\n", "invoice-schema.ts");
   const emptyDirect = emptyFixture("types", "export type Value = string;\n");
   const externalTypeProxy = emptyFixture("types", 'export * from "@/features/editor/Poster/types";\n');
@@ -91,7 +101,7 @@ void describe("A `types/` or `schemas/` folder with no sibling file MUST define 
     'export const value = 1;\nexport * from "./invoice-schema";\n',
     "invoice-schema.ts",
   );
-  ruleTester.run("support-folder-shape", supportFolderShapeRule, {
+  ruleTester.run("support-folder-shape", rule(), {
     valid: [
       { code: "export interface Invoice { id: string; }", filename: direct },
       { code: "export type Value = string;", filename: emptyDirect },
@@ -135,18 +145,18 @@ void describe("A `types/` or `schemas/` folder with no sibling file MUST define 
 });
 
 void describe("Server-only support files must not be re-exported through the shared index.", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-server-barrel-"));
+  const root = nextFixtureRoot();
   const directory = path.join(root, "src", "constants");
-  mkdirSync(directory, { recursive: true });
-  const index = path.join(directory, "index.ts");
-  writeFileSync(path.join(directory, "public-a.ts"), "export const a = 1;\n");
-  writeFileSync(path.join(directory, "public-b.ts"), "export const b = 2;\n");
-  writeFileSync(path.join(directory, "auth.ts"), 'import "server-only";\nexport const secret = 3;\n');
-  writeFileSync(path.join(directory, "server.ts"), 'import "server-only";\nexport * from "./auth";\n');
-  const safeSource = 'export * from "./public-a";\nexport * from "./public-b";\n';
-  writeFileSync(index, safeSource);
 
-  ruleTester.run("support-folder-shape", supportFolderShapeRule, {
+  const index = path.join(directory, "index.ts");
+  files.set(path.join(directory, "public-a.ts"), "export const a = 1;\n");
+  files.set(path.join(directory, "public-b.ts"), "export const b = 2;\n");
+  files.set(path.join(directory, "auth.ts"), 'import "server-only";\nexport const secret = 3;\n');
+  files.set(path.join(directory, "server.ts"), 'import "server-only";\nexport * from "./auth";\n');
+  const safeSource = 'export * from "./public-a";\nexport * from "./public-b";\n';
+  files.set(index, safeSource);
+
+  ruleTester.run("support-folder-shape", rule(), {
     valid: [{ code: safeSource, filename: index }],
     invalid: [
       {
@@ -159,16 +169,16 @@ void describe("Server-only support files must not be re-exported through the sha
 });
 
 void describe("The server barrel owns private implementations regardless of their file names.", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-server-barrel-members-"));
+  const root = nextFixtureRoot();
   const directory = path.join(root, "src", "constants");
-  mkdirSync(directory, { recursive: true });
+
   const index = path.join(directory, "index.ts");
   const server = path.join(directory, "server.ts");
-  writeFileSync(index, "export const publicValue = 1;\n");
-  writeFileSync(path.join(directory, "private-config.ts"), "export const secret = 2;\n");
-  writeFileSync(server, 'import "server-only";\nexport * from "./private-config";\n');
+  files.set(index, "export const publicValue = 1;\n");
+  files.set(path.join(directory, "private-config.ts"), "export const secret = 2;\n");
+  files.set(server, 'import "server-only";\nexport * from "./private-config";\n');
 
-  ruleTester.run("support-folder-shape", supportFolderShapeRule, {
+  ruleTester.run("support-folder-shape", rule(), {
     valid: [
       { filename: index, code: "export const publicValue = 1;" },
       { filename: server, code: 'import "server-only";\nexport * from "./private-config";' },
@@ -184,17 +194,17 @@ void describe("The server barrel owns private implementations regardless of thei
 });
 
 void describe("A nested support group keeps server-only exports out of its shared index", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-nested-support-shape-"));
+  const root = nextFixtureRoot();
   const directory = path.join(root, "src", "schemas", "api");
-  mkdirSync(directory, { recursive: true });
+
   const index = path.join(directory, "index.ts");
   const server = path.join(directory, "server.ts");
-  writeFileSync(index, 'export * from "./public";\nexport * from "./public-b";\n');
-  writeFileSync(path.join(directory, "public.ts"), "export const publicValue = 1;\n");
-  writeFileSync(path.join(directory, "public-b.ts"), "export const otherValue = 2;\n");
-  writeFileSync(path.join(directory, "private.ts"), "export const privateValue = 1;\n");
-  writeFileSync(server, 'import "server-only"; export * from "./private";\n');
-  ruleTester.run("support-folder-shape", supportFolderShapeRule, {
+  files.set(index, 'export * from "./public";\nexport * from "./public-b";\n');
+  files.set(path.join(directory, "public.ts"), "export const publicValue = 1;\n");
+  files.set(path.join(directory, "public-b.ts"), "export const otherValue = 2;\n");
+  files.set(path.join(directory, "private.ts"), "export const privateValue = 1;\n");
+  files.set(server, 'import "server-only"; export * from "./private";\n');
+  ruleTester.run("support-folder-shape", rule(), {
     valid: [
       { filename: index, code: 'export * from "./public";\nexport * from "./public-b";' },
       { filename: server, code: 'import "server-only"; export * from "./private";' },

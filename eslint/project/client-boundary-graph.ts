@@ -6,11 +6,10 @@
  *
  * @see docs/next-codebase-guide/rules/client-boundary-rule.md
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { isServerOnlySpecifier, moduleDependencies } from "./server-support-modules";
-import { getProjectIndex, resolveSpecifier } from "./index";
+import { resolveSpecifier, type ProjectIndex } from "./index";
 
 const ROUTE_ENTRY = /(?:^|[/\\])(?:page|layout|template|loading|not-found|default)\.[cm]?[jt]sx?$/u;
 const SAFE_EXTERNALS = new Set([
@@ -56,7 +55,7 @@ export interface ClientGraph {
   clientReachable: Set<string>;
 }
 
-const graphs = new WeakMap<object, ClientGraph>();
+const graphs = new WeakMap<ProjectIndex, ClientGraph>();
 
 function isClientHook(node: ts.CallExpression): boolean {
   const callee = node.expression;
@@ -84,8 +83,8 @@ function usesBrowserGlobal(node: ts.Identifier): boolean {
   return true;
 }
 
-function parseClientModule(file: string, sourceRoot: string): ClientModule {
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+function parseClientModule(file: string, code: string, index: ProjectIndex): ClientModule {
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
   const first = source.statements[0];
   const client =
     first !== undefined &&
@@ -106,7 +105,7 @@ function parseClientModule(file: string, sourceRoot: string): ClientModule {
       clientSignal = true;
       return;
     }
-    const target = resolveSpecifier(file, specifier, sourceRoot);
+    const target = resolveSpecifier(file, specifier, index);
     if (target) {
       imports.add(target);
     } else if (!specifier.startsWith(".") && !specifier.startsWith("@/") && !SAFE_EXTERNALS.has(specifier)) {
@@ -148,17 +147,18 @@ function traverse(roots: string[], modules: Map<string, ClientModule>, stopAtCli
   return reached;
 }
 
-export function getClientGraph(sourceRoot: string): ClientGraph | undefined {
-  const index = getProjectIndex(sourceRoot);
-  if (!index) return undefined;
+export function analyzeClientGraph(index: ProjectIndex): ClientGraph {
+  const sourceRoot = index.sourceRoot;
   const cached = graphs.get(index);
   if (cached) return cached;
 
   const modules = new Map<string, ClientModule>();
   for (const file of index.modules.keys()) {
     if (!/\.[cm]?[jt]sx?$/u.test(file)) continue;
+    const code = index.sources.get(file);
+    if (code === undefined) continue;
     try {
-      modules.set(file, parseClientModule(file, sourceRoot));
+      modules.set(file, parseClientModule(file, code, index));
     } catch {
       // A partially saved file is handled by the parser during ordinary ESLint.
     }

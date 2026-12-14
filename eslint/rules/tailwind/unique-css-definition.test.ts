@@ -1,18 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
 import { describe, tailwindRuleTester } from "./rule-tester";
-import { uniqueCssDefinitionRule } from "./unique-css-definition";
-
-function fixture(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-css-definitions-")));
-  for (const [name, content] of Object.entries(files)) {
-    const filename = path.join(root, "src", name);
-    mkdirSync(path.dirname(filename), { recursive: true });
-    writeFileSync(filename, content);
-  }
-  return root;
-}
+import { uniqueCssDefinition } from "./unique-css-definition";
 
 const canonical = [
   ":root { --layout-gap: 1rem; }",
@@ -51,50 +41,46 @@ const withinFileNames = {
   keyframes: "repeated",
   font: "nova",
 };
-const cwd = fixture({
+const cwd = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(cwd, "src"), {
   "app/styles/globals.css": '@import "tailwindcss";\n@import "./a.css";',
   "app/styles/a.css": canonical,
   "app/styles/c-scoped.css": scoped,
   ...Object.fromEntries(Object.entries(duplicates).map(([kind, source]) => [`app/styles/b-${kind}.css`, source])),
   ...Object.fromEntries(Object.entries(withinFile).map(([kind, source]) => [`app/styles/d-${kind}.css`, source])),
 });
+const rule = projectRule(uniqueCssDefinition, () => index);
 function validCase(code: string, filename: string): { code: string; filename: string } {
   return { code, filename: path.join(cwd, "src/app/styles", filename) };
 }
 function runRule(kind: keyof typeof duplicates, label: string, name: string, checkScoped = false): void {
-  const originalDirectory = process.cwd();
-  process.chdir(cwd);
-  try {
-    tailwindRuleTester.run("unique-css-definition", uniqueCssDefinitionRule, {
-      valid: [validCase(canonical, "a.css"), ...(checkScoped ? [validCase(scoped, "c-scoped.css")] : [])],
-      invalid: [
-        {
-          code: duplicates[kind],
-          filename: path.join(cwd, "src/app/styles", `b-${kind}.css`),
-          errors: [
-            {
-              message: `${label} "${name}" is also defined in ${path.join(
-                "app",
-                "styles",
-                "a.css",
-              )}; define it in only one CSS file.`,
-            },
-          ],
-        },
-        {
-          code: withinFile[kind],
-          filename: path.join(cwd, "src/app/styles", `d-${kind}.css`),
-          errors: [
-            {
-              message: `${label} "${withinFileNames[kind]}" is defined more than once in this CSS file; define it only once.`,
-            },
-          ],
-        },
-      ],
-    });
-  } finally {
-    process.chdir(originalDirectory);
-  }
+  tailwindRuleTester.run("unique-css-definition", rule, {
+    valid: [validCase(canonical, "a.css"), ...(checkScoped ? [validCase(scoped, "c-scoped.css")] : [])],
+    invalid: [
+      {
+        code: duplicates[kind],
+        filename: path.join(cwd, "src/app/styles", `b-${kind}.css`),
+        errors: [
+          {
+            message: `${label} "${name}" is also defined in ${path.join(
+              "app",
+              "styles",
+              "a.css",
+            )}; define it in only one CSS file.`,
+          },
+        ],
+      },
+      {
+        code: withinFile[kind],
+        filename: path.join(cwd, "src/app/styles", `d-${kind}.css`),
+        errors: [
+          {
+            message: `${label} "${withinFileNames[kind]}" is defined more than once in this CSS file; define it only once.`,
+          },
+        ],
+      },
+    ],
+  });
 }
 
 void describe("`@utility`, `@theme inline`, default `:root`, and `@keyframes` names MUST be unique within each category across project CSS, including within one file; `@variant` overrides of runtime `:root` values are allowed.", () => {

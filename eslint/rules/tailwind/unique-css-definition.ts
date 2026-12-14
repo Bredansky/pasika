@@ -8,11 +8,9 @@
  * @see docs/next-tailwind-guide/rules/theme-and-utility-definition-rule.md
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { StyleSheetPlain } from "@eslint/css-tree";
-import { sourceRootOf } from "../project-root";
-import { buildCssDependencyGraph, type CssSymbol } from "./css-dependency-graph";
-import { CSS_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { buildCssDependencyGraph, cssProjectSources, type CssSymbol } from "./css-dependency-graph";
 
 function ownershipKey(symbol: CssSymbol): string | undefined {
   // Repeated selectors may intentionally participate in the cascade.
@@ -38,7 +36,7 @@ function symbolLabel(symbol: CssSymbol): string {
   }
 }
 
-export const uniqueCssDefinitionRule: CSSRuleDefinition = {
+export const uniqueCssDefinition: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -47,21 +45,12 @@ export const uniqueCssDefinitionRule: CSSRuleDefinition = {
         "Reject duplicate CSS definitions both within and across stylesheets while preserving scoped overrides.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, project) {
+    if (!project) return {};
+    const sourceRoot = project.sourceRoot;
     const current = path.normalize(path.resolve(context.filename));
-    const cssFiles = findFiles(sourceRoot, CSS_EXTENSIONS);
-    if (cssFiles.length === 0) return {};
-    const textOf = cachedTextReader();
-    const graph = buildCssDependencyGraph({
-      sourceRoot,
-      css: cssFiles.map((file) => ({
-        path: file,
-        content: path.normalize(file) === current ? context.sourceCode.text : textOf(file),
-      })),
-      modules: [],
-      includeReferences: false,
-    });
+    const { css } = cssProjectSources(project.sources, { path: current, content: context.sourceCode.text });
+    const graph = buildCssDependencyGraph({ sourceRoot, css, modules: [], includeReferences: false });
 
     const groups = new Map<string, CssSymbol[]>();
     for (const symbol of graph.definitions) {
@@ -99,3 +88,5 @@ export const uniqueCssDefinitionRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const uniqueCssDefinitionRule = projectRule(uniqueCssDefinition);

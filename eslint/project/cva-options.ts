@@ -3,7 +3,6 @@
  * Only a statically provable closed set is considered dead. Dynamic props,
  * unresolvable component imports, and indirect calls make a dimension unknown.
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { isProductionSource } from "./source-kind";
@@ -35,8 +34,9 @@ export function parseProject(index: ProjectIndex): ProjectSources {
   const enums = new Map<string, Map<string, Map<string, string>>>();
   for (const file of index.modules.keys()) {
     if (!isProductionSource(file, index.sourceRoot)) continue;
+    const code = index.sources.get(file);
+    if (code === undefined) continue;
     try {
-      const code = readFileSync(file, "utf8");
       const source = ts.createSourceFile(
         file,
         code,
@@ -126,7 +126,7 @@ function declaredEnum(
     ) {
       continue;
     }
-    const target = resolveSpecifier(file, statement.moduleSpecifier.text, sources.index.sourceRoot);
+    const target = resolveSpecifier(file, statement.moduleSpecifier.text, sources.index);
     if (!target) continue;
     let forwarded = name;
     if (statement.exportClause) {
@@ -159,7 +159,7 @@ function enumMember(
     if (!items || !ts.isNamedImports(items)) continue;
     const item = items.elements.find((element) => element.name.text === name && !element.isTypeOnly);
     if (!item) continue;
-    const target = resolveSpecifier(currentFile, statement.moduleSpecifier.text, sources.index.sourceRoot);
+    const target = resolveSpecifier(currentFile, statement.moduleSpecifier.text, sources.index);
     if (!target) return undefined;
     return declaredEnum(target, item.propertyName?.text ?? item.name.text, sources)?.get(expression.name.text);
   }

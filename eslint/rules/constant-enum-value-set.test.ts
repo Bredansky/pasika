@@ -1,16 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { constantEnumReuseRule } from "./constant-enum-reuse";
+import { buildRepositorySources } from "../project/repository-sources";
+import { describe, fixtureRuleTester } from "../rule-tester";
+import { createConstantEnumReuseRule } from "./constant-enum-reuse";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-enum-value-set-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
+const ruleTester = fixtureRuleTester(root);
 
 function file(relative: string, code: string): { filename: string; code: string } {
   const filename = path.join(root, "src", relative);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files.set(filename, code);
   return { filename, code };
 }
 
@@ -66,6 +65,9 @@ const incompleteEnum = file(
   "features/flags/incomplete.ts",
   'declare const externallyComputed: string; enum DynamicValues { First = externallyComputed, Second = "route-second" }',
 );
+
+const repository = buildRepositorySources(root, files);
+const constantEnumReuseRule = createConstantEnumReuseRule(() => repository);
 
 void describe("Two complete TypeScript enums with identical value sets MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: renamed members", constantEnumReuseRule, {

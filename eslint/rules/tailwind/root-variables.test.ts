@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { rootVariablesRule } from "./root-variables";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
+import { rootVariables } from "./root-variables";
+const rootVariablesRule = projectRule(rootVariables, () => undefined);
 import { describe, tailwindRuleTester } from "./rule-tester";
 
 const INLINE_ONLY = "Define all Tailwind theme tokens in @theme inline, including fixed values and resets.";
@@ -282,49 +283,40 @@ void describe("Fixed theme tokens MUST NOT be overridden outside `@theme inline`
 });
 
 void describe("A theme token MUST NOT directly alias a different theme token through `var()`.", () => {
-  const fixture = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-inline-only-")));
+  const fixture = path.resolve("/__pasika_fixture__");
   const filename = (name: string): string => path.join(fixture, "src/app/styles", name);
-  mkdirSync(path.dirname(filename("globals.css")), { recursive: true });
-  writeFileSync(
-    filename("tokens.css"),
-    ":root { --color-primary-canvas: #fff; --vendor-color: blue; --radius-programmatic: 8px; @variant dark { --color-primary-canvas: #000; } }",
-  );
-  writeFileSync(
-    path.join(fixture, "src/app/page.tsx"),
-    'document.documentElement.style.setProperty("--radius-programmatic", "10px");',
-  );
-  const originalDirectory = process.cwd();
-  process.chdir(fixture);
-  try {
-    tailwindRuleTester.run("root-variables-cross-file", rootVariablesRule, {
-      valid: [
-        {
-          filename: filename("globals.css"),
-          code: "@theme inline { --color-primary-canvas: var(--color-primary-canvas); --shadow-card: 0 0 3px var(--color-primary-canvas); --radius-base: 8px; --font-sans: var(--font-loader, Arial); }",
-        },
-      ],
-      invalid: [
-        { filename: filename("globals.css"), code: "@theme { --*: initial; }", errors: [{ message: INLINE_ONLY }] },
-        {
-          filename: filename("globals.css"),
-          code: "@theme inline { --other: blue; --color-primary-canvas: var(--other); }",
-          errors: [{ message: wrong("--color-primary-canvas", "--other") }],
-        },
-        {
-          filename: filename("globals.css"),
-          code: "@theme inline { --color-brand-canvas: var(--vendor-color, red); }",
-          errors: [{ message: mapping("--color-brand-canvas") }],
-        },
-        {
-          filename: filename("globals.css"),
-          code: "@theme inline { --radius-programmatic: var(--radius-programmatic); }",
-          errors: [{ message: redundant("--radius-programmatic") }],
-        },
-      ],
-    });
-  } finally {
-    process.chdir(originalDirectory);
-  }
+  const index = projectFixture(path.join(fixture, "src"), {
+    "app/styles/tokens.css":
+      ":root { --color-primary-canvas: #fff; --vendor-color: blue; --radius-programmatic: 8px; @variant dark { --color-primary-canvas: #000; } }",
+    "app/page.tsx": 'document.documentElement.style.setProperty("--radius-programmatic", "10px");',
+  });
+  const rule = projectRule(rootVariables, () => index);
+  tailwindRuleTester.run("root-variables-cross-file", rule, {
+    valid: [
+      {
+        filename: filename("globals.css"),
+        code: "@theme inline { --color-primary-canvas: var(--color-primary-canvas); --shadow-card: 0 0 3px var(--color-primary-canvas); --radius-base: 8px; --font-sans: var(--font-loader, Arial); }",
+      },
+    ],
+    invalid: [
+      { filename: filename("globals.css"), code: "@theme { --*: initial; }", errors: [{ message: INLINE_ONLY }] },
+      {
+        filename: filename("globals.css"),
+        code: "@theme inline { --other: blue; --color-primary-canvas: var(--other); }",
+        errors: [{ message: wrong("--color-primary-canvas", "--other") }],
+      },
+      {
+        filename: filename("globals.css"),
+        code: "@theme inline { --color-brand-canvas: var(--vendor-color, red); }",
+        errors: [{ message: mapping("--color-brand-canvas") }],
+      },
+      {
+        filename: filename("globals.css"),
+        code: "@theme inline { --radius-programmatic: var(--radius-programmatic); }",
+        errors: [{ message: redundant("--radius-programmatic") }],
+      },
+    ],
+  });
 });
 
 void describe("Tokens without their own `@variant` overrides MUST define fixed values or composite effects in `@theme inline`, or map to external CSS variables through `var()` with optional literal fallbacks.", () => {

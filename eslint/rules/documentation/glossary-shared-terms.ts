@@ -4,12 +4,12 @@
  *
  * @see docs/documentation-guide/rules/reference-creation-rule.md
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { MarkdownRuleDefinition } from "@eslint/markdown";
 import type { Nodes, Root } from "mdast";
+import type { DocsSnapshot } from "./docs-snapshot";
+import { loadDocsSnapshot } from "./docs-snapshot-loader";
 import { getFilename, getTextContent } from "./helpers";
-import { findDocsRoot, getProjectDocs } from "./project-index";
 
 const LETTER_OR_NUMBER = /[\p{L}\p{N}_]/u;
 
@@ -105,40 +105,46 @@ function glossaryTerms(root: Root): TermCell[] {
   return terms;
 }
 
-export const glossarySharedTermsRule: MarkdownRuleDefinition = {
-  meta: {
-    type: "problem",
-    docs: {
-      description: "Require each glossary term to be used in two other docs from the same guide.",
-      recommended: true,
-    },
-  },
-  create(context) {
-    return {
-      root(node: Root) {
-        const file = path.resolve(getFilename(context));
-        const basename = path.basename(file);
-        if (!basename.includes("glossary") || !basename.endsWith("-reference.md")) return;
-        const docsRoot = findDocsRoot(file);
-        if (!docsRoot) return;
-        const guideRoot = path.dirname(path.dirname(file));
-        const guidePrefix = `${guideRoot}${path.sep}`;
-        const otherDocuments = getProjectDocs(docsRoot)
-          .filter((doc) => doc.filePath.startsWith(guidePrefix) && doc.filePath !== file)
-          .map((doc) => unfencedText(readFileSync(doc.filePath, "utf8")));
-        for (const term of glossaryTerms(node)) {
-          const names = spellings(term.name).flatMap((name) =>
-            name.endsWith("y") ? [name, `${name.slice(0, -1)}ies`] : [name],
-          );
-          const count = otherDocuments.filter((content) => names.some((name) => containsTerm(content, name))).length;
-          if (count < 2) {
-            context.report({
-              node: term.node,
-              message: `glossary term "${term.name}" appears in ${String(count)} other documentation file(s) in its guide; a shared glossary requires at least two. See docs/documentation-guide/rules/reference-creation-rule.md`,
-            });
-          }
-        }
+export function createGlossarySharedTermsRule(
+  snapshotFor: (file: string) => DocsSnapshot | undefined,
+): MarkdownRuleDefinition {
+  return {
+    meta: {
+      type: "problem",
+      docs: {
+        description: "Require each glossary term to be used in two other docs from the same guide.",
+        recommended: true,
       },
-    };
-  },
-};
+    },
+    create(context) {
+      return {
+        root(node: Root) {
+          const file = path.resolve(getFilename(context));
+          const basename = path.basename(file);
+          if (!basename.includes("glossary") || !basename.endsWith("-reference.md")) return;
+          const snapshot = snapshotFor(file);
+          if (!snapshot) return;
+          const guideRoot = path.dirname(path.dirname(file));
+          const guidePrefix = `${guideRoot}${path.sep}`;
+          const otherDocuments = snapshot.docs
+            .filter((doc) => doc.filePath.startsWith(guidePrefix) && doc.filePath !== file)
+            .map((doc) => unfencedText(snapshot.sources.get(doc.filePath) ?? ""));
+          for (const term of glossaryTerms(node)) {
+            const names = spellings(term.name).flatMap((name) =>
+              name.endsWith("y") ? [name, `${name.slice(0, -1)}ies`] : [name],
+            );
+            const count = otherDocuments.filter((content) => names.some((name) => containsTerm(content, name))).length;
+            if (count < 2) {
+              context.report({
+                node: term.node,
+                message: `glossary term "${term.name}" appears in ${String(count)} other documentation file(s) in its guide; a shared glossary requires at least two. See docs/documentation-guide/rules/reference-creation-rule.md`,
+              });
+            }
+          }
+        },
+      };
+    },
+  };
+}
+
+export const glossarySharedTermsRule = createGlossarySharedTermsRule(loadDocsSnapshot);

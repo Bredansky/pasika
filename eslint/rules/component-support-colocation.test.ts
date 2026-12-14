@@ -1,9 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { enumPlacementRule } from "./enum-placement";
-import { noMixedConcernsRule } from "./no-mixed-concerns";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { enumPlacement } from "./enum-placement";
+import { noMixedConcerns } from "./no-mixed-concerns";
+import { projectRule } from "./project-rule";
 
 const FIXTURE: Record<string, string> = {
   "shared/divider.tsx":
@@ -109,13 +108,10 @@ const FIXTURE: Record<string, string> = {
     'import type { IndependentInterfaceProps } from "./independent-test-interface-export"; export const example: IndependentInterfaceProps = { value: "test" };',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-component-owned-support-")));
-for (const [name, code] of Object.entries(FIXTURE)) {
-  const file = path.join(root, "src", name);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, code);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const noMixedConcernsRule = projectRule(noMixedConcerns, () => index);
+const enumPlacementRule = projectRule(enumPlacement, () => index);
 const fixture = (name: string): { code: string; filename: string } => ({
   code: FIXTURE[name] ?? "",
   filename: path.join(root, "src", name),

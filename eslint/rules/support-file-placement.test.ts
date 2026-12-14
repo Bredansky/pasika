@@ -1,8 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { supportFilePlacementRule } from "./support-file-placement";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { supportFilePlacement } from "./support-file-placement";
 
 /**
  * One fixture tree covering every placement outcome. Node runs each test file in
@@ -265,13 +264,9 @@ const FIXTURE: Record<string, string> = {
 
 // realpath: on macOS the temp dir is a symlink, and the rule resolves its source
 // root from the working directory, so the two spellings have to agree.
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-support-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const supportFilePlacementRule = projectRule(supportFilePlacement, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";

@@ -1,15 +1,13 @@
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, tailwindRuleTester } from "./rule-tester";
-import { unusedCssDefinitionRule } from "./unused-css-definition";
+import { projectRule } from "../project-rule";
+import { describe, fixtureTailwindRuleTester } from "./rule-tester";
+import { unusedCssDefinition } from "./unused-css-definition";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-unused-css-definition-no-src-")));
-writeFileSync(path.join(root, "src"), "not a directory");
-process.chdir(root);
+const root = path.resolve("/__pasika_no_project_fixture__");
+const ruleWithoutProject = projectRule(unusedCssDefinition, () => undefined);
 
 void describe("The unused CSS definition rule MUST be inert when the source root is not a directory.", () => {
-  tailwindRuleTester.run("unused-css-definition", unusedCssDefinitionRule, {
+  fixtureTailwindRuleTester(root).run("unused-css-definition", ruleWithoutProject, {
     valid: [{ code: "@utility orphan { @apply px-1; }", filename: path.join(root, "styles.css") }],
     invalid: [],
   });

@@ -7,9 +7,9 @@
  * @see docs/next-codebase-guide/rules/exports-and-imports-rule.md
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import type { Rule } from "eslint";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const INDEX_FILES = new Set(["index.ts", "index.tsx", "index.mts", "index.cts"]);
 
@@ -21,7 +21,7 @@ function isExternalSource(directory: string, specifier: unknown): boolean {
   return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
 }
 
-export const noExternalBarrelReexportsRule: Rule.RuleModule = {
+export const noExternalBarrelReexports: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -29,7 +29,7 @@ export const noExternalBarrelReexportsRule: Rule.RuleModule = {
       description: "Disallow index barrels forwarding exports owned by other directories.",
     },
   },
-  create(context) {
+  create(context, index) {
     const filename = path.resolve(context.filename);
     const basename = path.basename(filename);
     const directory = path.dirname(filename);
@@ -40,7 +40,8 @@ export const noExternalBarrelReexportsRule: Rule.RuleModule = {
       !INDEX_FILES.has(basename) &&
       !(
         basename === "server.ts" &&
-        (support.includes(parent) || (support.includes(grandparent) && fs.existsSync(path.join(directory, "index.ts"))))
+        (support.includes(parent) ||
+          (support.includes(grandparent) && index?.files.has(path.join(directory, "index.ts"))))
       )
     ) {
       return {};
@@ -68,3 +69,5 @@ export const noExternalBarrelReexportsRule: Rule.RuleModule = {
     };
   },
 };
+
+export const noExternalBarrelReexportsRule = projectRule(noExternalBarrelReexports);

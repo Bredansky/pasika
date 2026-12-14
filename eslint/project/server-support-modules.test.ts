@@ -1,9 +1,8 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { moduleDependencies, serverSupportModules } from "./server-support-modules";
+import { buildProjectIndex } from "./index";
 
 function dependencies(text: string): { specifier: string; runtime: boolean }[] {
   return moduleDependencies(ts.createSourceFile("example.ts", text, ts.ScriptTarget.Latest, true));
@@ -58,27 +57,17 @@ describe("Module dependency classification", () => {
 
 describe("Server support module detection", () => {
   it("recognizes barrel members and transitive runtime dependencies, not type-only Node imports", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "pasika-server-dependencies-"));
-    try {
-      const directory = path.join(root, "src", "schemas", "api");
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(path.join(directory, "index.ts"), "export const shared = 1;");
-      writeFileSync(path.join(directory, "server.ts"), 'import "server-only"; export * from "./private";');
-      writeFileSync(path.join(directory, "private.ts"), "export const secret = 1;");
-      writeFileSync(path.join(directory, "bridge.ts"), 'export * from "./private";');
-      writeFileSync(
-        path.join(directory, "types-only.ts"),
-        'import { type Stats } from "node:fs"; export type Info = Stats;',
-      );
-      writeFileSync(path.join(directory, "dynamic.ts"), 'export const load = () => import("node:fs");');
-      writeFileSync(
-        path.join(directory, "named-node.ts"),
-        'import type { Stats } from "node:fs"; export type Info = Stats;',
-      );
-      const names = serverSupportModules(directory);
-      expect([...names].sort()).toEqual(["bridge", "dynamic", "private"].sort());
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    const root = path.resolve("/__pasika_fixture__/src");
+    const directory = path.join(root, "schemas", "api");
+    const files = new Map<string, string>();
+    files.set(path.join(directory, "index.ts"), "export const shared = 1;");
+    files.set(path.join(directory, "server.ts"), 'import "server-only"; export * from "./private";');
+    files.set(path.join(directory, "private.ts"), "export const secret = 1;");
+    files.set(path.join(directory, "bridge.ts"), 'export * from "./private";');
+    files.set(path.join(directory, "types-only.ts"), 'import { type Stats } from "node:fs"; export type Info = Stats;');
+    files.set(path.join(directory, "dynamic.ts"), 'export const load = () => import("node:fs");');
+    files.set(path.join(directory, "named-node.ts"), 'import type { Stats } from "node:fs"; export type Info = Stats;');
+    const names = serverSupportModules(directory, buildProjectIndex(root, files));
+    expect([...names].sort()).toEqual(["bridge", "dynamic", "private"].sort());
   });
 });

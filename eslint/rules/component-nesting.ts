@@ -10,12 +10,10 @@
  */
 
 import path from "node:path";
-import type { Rule } from "eslint";
 import { segmentsOf } from "../project/ccf";
-import { getProjectIndex } from "../project/index";
-import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const componentNestingRule: Rule.RuleModule = {
+export const componentNesting: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -23,16 +21,14 @@ export const componentNestingRule: Rule.RuleModule = {
       description: "Require a nested component to have exclusive child components, not only support files.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     const segments = segmentsOf(file, sourceRoot);
     // A component file directly inside a feature subfolder:
     // src/features/<feature>/<folder>/<file>
     if (segments.length !== 4 || segments[0] !== "features") return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     const module = index.modules.get(file);
     if (!module?.exports.some((exp) => exp.kind === "component")) return {};
@@ -74,3 +70,5 @@ export const componentNestingRule: Rule.RuleModule = {
     };
   },
 };
+
+export const componentNestingRule = projectRule(componentNesting);

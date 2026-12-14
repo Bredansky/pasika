@@ -1,19 +1,17 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { noRedundantClientBoundaryRule, requireClientBoundaryRule } from "./client-boundary";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { noRedundantClientBoundary, requireClientBoundary } from "./client-boundary";
+import { projectRule } from "./project-rule";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-client-boundary-")));
+const root = path.resolve("/__pasika_fixture__");
+const files: Record<string, string> = {};
 const file = (rel: string): string => path.join(root, "src", rel);
 const write = (rel: string, source: string): void => {
-  const filename = file(rel);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, source);
+  files[rel] = source;
 };
 const fixture = (rel: string): { filename: string; code: string } => ({
   filename: file(rel),
-  code: readFileSync(file(rel), "utf8"),
+  code: files[rel] ?? "",
 });
 
 write("app/required/error.tsx", "export default function Error() { return <p>Error</p>; }");
@@ -110,7 +108,9 @@ write(
 
 write("features/unconsumed/pure.tsx", '"use client";\nexport function Pure() { return <span />; }');
 
-process.chdir(root);
+const index = projectFixture(path.join(root, "src"), files);
+const requireClientBoundaryRule = projectRule(requireClientBoundary, () => index);
+const noRedundantClientBoundaryRule = projectRule(noRedundantClientBoundary, () => index);
 
 void describe('An App Router file MUST declare `"use client"` as its first directive if it is `error.tsx` or `global-error.tsx`, and MUST NOT declare it otherwise unless it or its imports require client-only features (Next.js error file convention).', () => {
   ruleTester.run("require-client-boundary", requireClientBoundaryRule, {

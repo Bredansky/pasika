@@ -1,7 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import type * as fsNative from "node:fs";
 import path from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   log: vi.fn(),
@@ -10,21 +9,24 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(() => ({ requirements: [] })),
   write: vi.fn(),
   classify: vi.fn(),
+  existing: new Set<string>(),
 }));
 
 vi.mock("./utils/logger", () => ({ log: mocks.log, logError: mocks.logError }));
 vi.mock("./utils/coverage-report", () => ({ buildCoverageReport: mocks.build }));
 vi.mock("./utils/registry", () => ({ readRegistry: mocks.read, writeRegistry: mocks.write }));
 vi.mock("./utils/classify", () => ({ classifyRequirement: mocks.classify }));
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof fsNative>();
+  return { ...fs, existsSync: (file: string) => mocks.existing.has(path.normalize(file)) };
+});
 
-const originalCwd = process.cwd();
 const originalArgv = process.argv;
-const project = mkdtempSync(path.join(tmpdir(), "pasika-cli-"));
+const project = path.resolve("/__pasika_virtual_coverage_cli__");
 const registry = path.join(project, "scripts", "registry.json");
 const docs = path.join(project, "docs");
-mkdirSync(path.dirname(registry), { recursive: true });
-mkdirSync(docs, { recursive: true });
-writeFileSync(registry, "{}");
+mocks.existing.add(registry);
+mocks.existing.add(docs);
 
 const clean = (): {
   total: number;
@@ -42,7 +44,7 @@ const clean = (): {
 
 async function invoke(args: string[] = [], cwd = project): Promise<void> {
   vi.resetModules();
-  process.chdir(cwd);
+  vi.spyOn(process, "cwd").mockReturnValue(cwd);
   process.argv = ["node", "coverage.ts", ...args];
   const exit = vi.spyOn(process, "exit").mockImplementation((code) => {
     throw new Error(`EXIT:${String(code)}`);
@@ -52,19 +54,17 @@ async function invoke(args: string[] = [], cwd = project): Promise<void> {
 }
 
 afterEach(() => {
-  process.chdir(originalCwd);
   process.argv = originalArgv;
   vi.restoreAllMocks();
+  mocks.existing.clear();
+  mocks.existing.add(registry);
+  mocks.existing.add(docs);
   mocks.log.mockReset();
   mocks.logError.mockReset();
   mocks.build.mockReset();
   mocks.read.mockClear();
   mocks.write.mockClear();
   mocks.classify.mockReset();
-});
-
-afterAll((): void => {
-  rmSync(project, { recursive: true, force: true });
 });
 
 void describe("coverage CLI", () => {
@@ -142,26 +142,15 @@ void describe("coverage CLI", () => {
   });
 
   it("rejects a project with no documentation directory", async () => {
-    const emptyDocs = mkdtempSync(path.join(tmpdir(), "pasika-cli-no-docs-"));
-    try {
-      mkdirSync(path.join(emptyDocs, "scripts"), { recursive: true });
-      writeFileSync(path.join(emptyDocs, "scripts", "registry.json"), "{}");
-      await invoke([], emptyDocs);
-      expect(mocks.logError).toHaveBeenCalledWith(expect.stringContaining("No documentation folder"));
-    } finally {
-      process.chdir(originalCwd);
-      rmSync(emptyDocs, { recursive: true, force: true });
-    }
+    const emptyDocs = path.resolve("/__pasika_virtual_coverage_no_docs__");
+    mocks.existing.add(path.join(emptyDocs, "scripts", "registry.json"));
+    await invoke([], emptyDocs);
+    expect(mocks.logError).toHaveBeenCalledWith(expect.stringContaining("No documentation folder"));
   });
 
   it("rejects a location with no registry in its ancestor tree", async () => {
-    const missing = mkdtempSync(path.join(tmpdir(), "pasika-cli-missing-"));
-    try {
-      await invoke([], missing);
-      expect(mocks.logError).toHaveBeenCalledWith(expect.stringContaining("No scripts"));
-    } finally {
-      process.chdir(originalCwd);
-      rmSync(missing, { recursive: true, force: true });
-    }
+    const missing = path.resolve("/__pasika_virtual_coverage_missing__");
+    await invoke([], missing);
+    expect(mocks.logError).toHaveBeenCalledWith(expect.stringContaining("No scripts"));
   });
 });

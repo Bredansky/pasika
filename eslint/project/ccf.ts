@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { supportFeatureOwner } from "./support-feature-ownership";
 import { resolveSpecifier } from "./index";
@@ -68,7 +67,7 @@ export function componentConsumers(componentFile: string, index: ProjectIndex): 
       const module = index.modules.get(consumer);
       const barrelReexportsTarget =
         path.parse(consumer).name === "index" &&
-        module?.reexports.some((reexport) => resolveSpecifier(consumer, reexport.specifier, index.sourceRoot) === file);
+        module?.reexports.some((reexport) => resolveSpecifier(consumer, reexport.specifier, index) === file);
       if (barrelReexportsTarget) {
         visit(consumer);
       } else {
@@ -149,25 +148,22 @@ export function resolveComponentPlacement(componentFile: string, index: ProjectI
 export const formatFolder = (folder: string[]): string => `src/${folder.join("/")}/`;
 
 /** Whether a directory contains an entry with exactly this spelling and casing. */
-export function hasExactEntry(directory: string, entryName: string): boolean {
-  try {
-    return fs.readdirSync(directory).includes(entryName);
-  } catch {
-    return false;
-  }
+export function hasExactEntry(index: ProjectIndex, directory: string, entryName: string): boolean {
+  const entry = path.join(directory, entryName);
+  return index.files.has(entry) || index.directories.has(entry);
 }
 
 /** Whether a folder contains its exactly same-named component owner. */
-export function hasComponentOwner(folderPath: string, folderName: string): boolean {
-  return hasExactEntry(folderPath, `${folderName}.tsx`);
+export function hasComponentOwner(index: ProjectIndex, folderPath: string, folderName: string): boolean {
+  return hasExactEntry(index, folderPath, `${folderName}.tsx`);
 }
 
 /** Whether a folder is a structurally valid named component folder. */
-function isValidComponentFolder(folder: string[], sourceRoot: string): boolean {
+function isValidComponentFolder(folder: string[], index: ProjectIndex): boolean {
   const name = folder[folder.length - 1];
   if (!name || SUPPORT_FOLDERS.has(name)) return false;
-  const folderPath = path.join(sourceRoot, ...folder);
-  return hasComponentOwner(folderPath, name) && hasExactEntry(folderPath, "index.ts");
+  const folderPath = path.join(index.sourceRoot, ...folder);
+  return hasComponentOwner(index, folderPath, name) && hasExactEntry(index, folderPath, "index.ts");
 }
 
 /**
@@ -177,8 +173,8 @@ function isValidComponentFolder(folder: string[], sourceRoot: string): boolean {
  * folder; this keeps a non-component grouping folder from changing a support
  * file's CCF.
  */
-function owningFolderOf(consumer: string, sourceRoot: string): string[] {
-  const result = outOfSupportFolders(folderSegmentsOf(consumer, sourceRoot));
+function owningFolderOf(consumer: string, index: ProjectIndex): string[] {
+  const result = outOfSupportFolders(folderSegmentsOf(consumer, index.sourceRoot));
   const [topLevel] = result;
   // Next.js entrypoints can consume support, but cannot own support folders.
   // Project them to src/ so app-only and app-plus-feature usage resolve to root.
@@ -186,7 +182,7 @@ function owningFolderOf(consumer: string, sourceRoot: string): string[] {
   let minimumDepth = result.length;
   if (topLevel === "features") minimumDepth = 2;
   if (topLevel === "compositions" || topLevel === "shared") minimumDepth = 1;
-  while (result.length > minimumDepth && !isValidComponentFolder(result, sourceRoot)) result.pop();
+  while (result.length > minimumDepth && !isValidComponentFolder(result, index)) result.pop();
   return result;
 }
 
@@ -240,7 +236,7 @@ export function resolveSupportPlacement(
     };
   }
 
-  const shared = commonPrefix(consumers.map((consumer) => owningFolderOf(consumer, index.sourceRoot)));
+  const shared = commonPrefix(consumers.map((consumer) => owningFolderOf(consumer, index)));
 
   if (shared.length === 1 && shared[0] === "features") {
     return { countedConsumers: consumers, expectedFolder: [supportFolder], reason: "across-features" };

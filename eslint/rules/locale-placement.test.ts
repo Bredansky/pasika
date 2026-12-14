@@ -1,8 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { localePlacementRule } from "./locale-placement";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { localePlacement } from "./locale-placement";
+import { projectRule } from "./project-rule";
 
 const INDEX = [
   'import { global } from "./global";',
@@ -22,18 +21,16 @@ const FIXTURE: Record<string, string> = {
 };
 
 function verify(overrides: Record<string, string | null> = {}, messages: RegExp[] = []): void {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-locale-flat-")));
+  const root = path.resolve("/__pasika_fixture__");
   const files = { ...FIXTURE, ...overrides };
-  for (const [name, contents] of Object.entries(files)) {
-    if (contents === null) continue;
-    const filePath = path.join(root, "src", name);
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    writeFileSync(filePath, contents);
-  }
-  process.chdir(root);
+  const index = projectFixture(
+    path.join(root, "src"),
+    Object.fromEntries(Object.entries(files).filter((entry): entry is [string, string] => entry[1] !== null)),
+  );
+  const rule = projectRule(localePlacement, () => index);
   const filename = path.join(root, "src/locales/index.ts");
   const code = files["locales/index.ts"] ?? INDEX;
-  ruleTester.run("locale-placement", localePlacementRule, {
+  ruleTester.run("locale-placement", rule, {
     valid: messages.length === 0 ? [{ filename, code }] : [],
     invalid:
       messages.length > 0

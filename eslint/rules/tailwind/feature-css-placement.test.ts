@@ -1,25 +1,16 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { featureCssPlacementRule } from "./feature-css-placement";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
+import { featureCssPlacement } from "./feature-css-placement";
 import { describe, tailwindRuleTester } from "./rule-tester";
 
-function project(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-feature-css-")));
-  for (const [name, content] of Object.entries(files)) {
-    const filename = path.join(root, "src", name);
-    mkdirSync(path.dirname(filename), { recursive: true });
-    writeFileSync(filename, content);
-  }
-  return root;
-}
-
 function check(files: Record<string, string>, target: string, errors: RegExp[] = []): void {
-  const root = project(files);
-  process.chdir(root);
-  const filename = path.join(root, "src", target);
+  const sourceRoot = path.resolve("/__pasika_fixture__/src");
+  const index = projectFixture(sourceRoot, files);
+  const filename = path.join(sourceRoot, target);
+  const rule = projectRule(featureCssPlacement, () => index);
   const code = files[target] ?? "";
-  tailwindRuleTester.run("feature-css-placement", featureCssPlacementRule, {
+  tailwindRuleTester.run("feature-css-placement", rule, {
     valid: errors.length === 0 ? [{ filename, code }] : [],
     invalid: errors.length > 0 ? [{ filename, code, errors: errors.map((message) => ({ message })) }] : [],
   });

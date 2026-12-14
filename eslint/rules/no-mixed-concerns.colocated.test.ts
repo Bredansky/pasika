@@ -1,8 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { noMixedConcernsRule } from "./no-mixed-concerns";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { noMixedConcerns } from "./no-mixed-concerns";
+import { projectRule } from "./project-rule";
 
 const FIXTURE: Record<string, string> = {
   "features/ui/badge.tsx":
@@ -26,13 +25,9 @@ const FIXTURE: Record<string, string> = {
     'import { helperValue as size } from "./helper";\nexport function HelperConsumer() { return <div>{size}</div>; }\n',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-component-colocated-exports-")));
-for (const [relative, contents] of Object.entries(FIXTURE)) {
-  const file = path.join(root, "src", relative);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const noMixedConcernsRule = projectRule(noMixedConcerns, () => index);
 const filename = (relative: string): string => path.join(root, "src", relative);
 const code = (relative: string): string => FIXTURE[relative] ?? "";
 

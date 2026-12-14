@@ -7,12 +7,12 @@
  * @see docs/next-tailwind-guide/rules/theme-and-utility-definition-rule.md
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import { generate } from "@eslint/css-tree";
 import type { StyleSheetPlain } from "@eslint/css-tree";
+import { isModulePath } from "../../project/index";
 import { sourceRootOf } from "../project-root";
+import { projectRule, type CssProjectRule } from "../project-rule";
 import { atrulesNamed, rules, walkNodes } from "./helpers";
-import { MODULE_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 
 const MODE_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const MODE_REFERENCE = /(?:^|[^a-z0-9-])(?<name>[a-z][a-z0-9]*(?:-[a-z0-9]+)*):(?=[a-z[(])/gu;
@@ -61,18 +61,20 @@ function registeredModes(source: string): Set<string> {
   return result;
 }
 
-export const themeModeRule: CSSRuleDefinition = {
+export const themeMode: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
     docs: { description: "Require data-theme appearance modes to use canonical variants and have runtime activation." },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, project) {
+    const sourceRoot = project?.sourceRoot ?? sourceRootOf(context);
     const current = path.normalize(path.resolve(context.filename));
     const globalFile = path.normalize(path.join(sourceRoot, "app", "styles", "globals.css"));
     if (path.dirname(current) !== path.dirname(globalFile)) return {};
-    const read = cachedTextReader();
+    const sources = project?.sources ?? new Map<string, string>();
+    const modules = [...sources.keys()].filter(isModulePath);
+    const read = (file: string): string => sources.get(file) ?? "";
 
     return {
       "StyleSheet:exit"(node: StyleSheetPlain) {
@@ -107,7 +109,7 @@ export const themeModeRule: CSSRuleDefinition = {
         // data-theme attribute identifies it as one; built-in variants stay untouched.
         const modeHints = new Set<string>();
         let hasDynamicModeActivation = false;
-        for (const file of findFiles(sourceRoot, MODULE_EXTENSIONS)) {
+        for (const file of modules) {
           // Test fixtures and stories do not establish actual application support.
           if (/(?:[\\/\\\\]__tests__[\\/\\\\]|\.(?:test|spec|stories)\.[cm]?[jt]sx?$)/u.test(file)) continue;
           const source = read(file);
@@ -167,7 +169,7 @@ export const themeModeRule: CSSRuleDefinition = {
 
         if (current !== globalFile) return;
         const referenced = new Set<string>();
-        for (const file of findFiles(sourceRoot, MODULE_EXTENSIONS)) {
+        for (const file of modules) {
           for (const match of read(file).matchAll(MODE_REFERENCE)) {
             const name = match.groups?.name;
             if (!name) continue;
@@ -188,3 +190,5 @@ export const themeModeRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const themeModeRule = projectRule(themeMode);

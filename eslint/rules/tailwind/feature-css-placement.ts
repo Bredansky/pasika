@@ -8,12 +8,11 @@
  * @see docs/next-tailwind-guide/rules/global-stylesheet-rule.md
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { StyleSheetPlain } from "@eslint/css-tree";
 import { sourceRootOf } from "../project-root";
-import { buildCssDependencyGraph } from "./css-dependency-graph";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { buildCssDependencyGraph, cssProjectSources } from "./css-dependency-graph";
 import { inferCssOwners, symbolId } from "./css-ownership";
-import { CSS_EXTENSIONS, MODULE_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 
 const STYLES_DIR = path.join("app", "styles");
 const GLOBALS = "globals.css";
@@ -26,7 +25,7 @@ const LABELS: Record<string, string> = {
   selector: "selector",
 };
 
-export const featureCssPlacementRule: CSSRuleDefinition = {
+export const featureCssPlacement: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -34,15 +33,16 @@ export const featureCssPlacementRule: CSSRuleDefinition = {
       description: "Enforce ownership of CSS definitions and their transitive dependencies across feature scopes.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    const sourceRoot = index?.sourceRoot ?? sourceRootOf(context);
     const current = path.normalize(path.resolve(context.filename));
     const relative = path.relative(sourceRoot, current);
     const styles = path.join(sourceRoot, STYLES_DIR);
     if (!relative.startsWith(`${STYLES_DIR}${path.sep}`)) return {};
-    const read = cachedTextReader();
-    const css = findFiles(sourceRoot, CSS_EXTENSIONS).map((file) => ({ path: file, content: read(file) }));
-    const modules = findFiles(sourceRoot, MODULE_EXTENSIONS).map((file) => ({ path: file, content: read(file) }));
+    const { css, modules } = cssProjectSources(index?.sources ?? new Map(), {
+      path: current,
+      content: context.sourceCode.text,
+    });
     const graph = buildCssDependencyGraph({ sourceRoot, css, modules });
     const owners = inferCssOwners({ graph, css, modules, sourceRoot });
 
@@ -68,3 +68,5 @@ export const featureCssPlacementRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const featureCssPlacementRule = projectRule(featureCssPlacement);

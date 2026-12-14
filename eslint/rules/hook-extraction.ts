@@ -9,12 +9,11 @@
  */
 
 import path from "node:path";
-import type { Rule } from "eslint";
 import { folderSegmentsOf, segmentsOf } from "../project/ccf";
-import { getProjectIndex, symbolKey } from "../project/index";
-import { sourceRootOf } from "./project-root";
+import { symbolKey } from "../project/index";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const hookExtractionRule: Rule.RuleModule = {
+export const hookExtraction: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -22,14 +21,12 @@ export const hookExtractionRule: Rule.RuleModule = {
       description: "Require a custom hook with two or more consumers to live in its own hooks/ file.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     const segments = segmentsOf(file, sourceRoot);
     if (segments.length === 0) return {};
-
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
 
     const module = index.modules.get(file);
     if (!module) return {};
@@ -60,3 +57,5 @@ export const hookExtractionRule: Rule.RuleModule = {
     };
   },
 };
+
+export const hookExtractionRule = projectRule(hookExtraction);

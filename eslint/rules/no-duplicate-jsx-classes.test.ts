@@ -1,10 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
-import { getJsxReuseAnalysis } from "../project/jsx-class-reuse";
-import { describe, ruleTester } from "../rule-tester";
-import { noDuplicateJsxClassesRule } from "./no-duplicate-jsx-classes";
+import { analyzeJsxReuse } from "../project/jsx-class-reuse";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { noDuplicateJsxClasses } from "./no-duplicate-jsx-classes";
+import { projectRule } from "./project-rule";
 
 const examples: Record<string, string> = {
   "a-equal.tsx": '<div className="equal-a equal-b equal-c equal-d equal-e"><span>One</span></div>',
@@ -44,12 +43,7 @@ const examples: Record<string, string> = {
   "b-cn-extra.tsx": '<summary className="cn-extra-a cn-extra-b cn-extra-c cn-extra-d cn-extra-e" />',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-jsx-style-reuse-")));
-for (const [name, code] of Object.entries(examples)) {
-  const file = path.join(root, "src", "features", "examples", name);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, code);
-}
+const root = path.resolve("/__pasika_fixture__");
 const sharedClasses: Record<string, string> = {
   "constants/control-classes.ts":
     'import { cn } from "pasika/cn"; const surface = "border-2 bg-mc-button p-2 shadow-mc text-sm"; const behavior = "cursor-pointer hover:bg-mc-button-hover focus-visible:ring-2"; export const minecraftControlClassName = cn(surface, behavior);',
@@ -83,13 +77,13 @@ const sharedClasses: Record<string, string> = {
   "shared/indexed-dynamic.tsx":
     'import { variantMap } from "@/constants/variant-map"; export function Dynamic({ variant }: { variant: string }) { return <Skeleton className={variantMap[variant as keyof typeof variantMap]} />; }',
 };
-for (const [name, code] of Object.entries(sharedClasses)) {
-  const file = path.join(root, "src", name);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, code);
-}
-
-process.chdir(root);
+const index = projectFixture(path.join(root, "src"), {
+  ...Object.fromEntries(
+    Object.entries(examples).map(([name, code]) => [path.join("features", "examples", name), code]),
+  ),
+  ...sharedClasses,
+});
+const rule = projectRule(noDuplicateJsxClasses, () => index);
 
 function fixture(name: string): { code: string; filename: string } {
   return {
@@ -107,7 +101,7 @@ function message(tag: string, amount: number, reference: string): string {
 }
 
 void describe("Native JSX elements in different source files MUST share a component when they either have the same tag and identical static sets of at least five classes or use the same exported static class set of at least two classes.", () => {
-  ruleTester.run("no-duplicate-jsx-classes", noDuplicateJsxClassesRule, {
+  ruleTester.run("no-duplicate-jsx-classes", rule, {
     valid: [
       "a-equal.tsx",
       "a-layout.tsx",
@@ -145,7 +139,7 @@ void describe("Native JSX elements in different source files MUST share a compon
 });
 
 test("Only complete class-set equality forms a cross-file group, including classes from cn() and layout utilities.", () => {
-  const analysis = getJsxReuseAnalysis(root);
+  const analysis = analyzeJsxReuse(index);
   expect(analysis.groups).toHaveLength(5);
   expect(analysis.groups.find((group) => group.tag === "div")?.members).toHaveLength(4);
   expect(analysis.groups.find((group) => group.tag === "header")?.commonClasses).toHaveLength(11);
@@ -154,16 +148,14 @@ test("Only complete class-set equality forms a cross-file group, including class
 });
 
 test("Adding or replacing even one class cannot form a reuse group.", () => {
-  const grouped = new Set(
-    getJsxReuseAnalysis(root).groups.flatMap((group) => group.members.map((member) => member.file)),
-  );
+  const grouped = new Set(analyzeJsxReuse(index).groups.flatMap((group) => group.members.map((member) => member.file)));
   for (const name of ["b-extra.tsx", "b-replace.tsx", "b-partial-long.tsx", "b-cn-extra.tsx", "b-four.tsx"]) {
     expect(grouped.has(fixture(name).filename)).toBe(false);
   }
 });
 
 void describe("Exported class compositions are detected across different native elements even when the styling is imported through a barrel.", () => {
-  ruleTester.run("no-duplicate-jsx-classes:shared-constants", noDuplicateJsxClassesRule, {
+  ruleTester.run("no-duplicate-jsx-classes:shared-constants", rule, {
     valid: [
       sharedFixture("features/showcase/minecraft-button.tsx"),
       sharedFixture("shared/one-off.tsx"),
@@ -213,7 +205,7 @@ void describe("Exported class compositions are detected across different native 
 });
 
 test("Shared class compositions follow a barrel, aliases, local cn() values and dynamic consumer variants.", () => {
-  const shared = getJsxReuseAnalysis(path.join(root, "src")).shared;
+  const shared = analyzeJsxReuse(index).shared;
   expect(shared.get(sharedFixture("shared/minecraft-link.tsx").filename)).toHaveLength(1);
   expect(shared.get(sharedFixture("shared/custom-component.tsx").filename)).toHaveLength(1);
   expect(shared.get(sharedFixture("features/showcase/minecraft-button.tsx").filename)).toBeUndefined();
@@ -223,7 +215,7 @@ test("Shared class compositions follow a barrel, aliases, local cn() values and 
 });
 
 test("Reports exported class-map reuse through JSX custom components and class composition helpers.", () => {
-  const shared = getJsxReuseAnalysis(path.join(root, "src")).shared;
+  const shared = analyzeJsxReuse(index).shared;
   const indexed = shared.get(sharedFixture("shared/indexed-b.tsx").filename);
   expect(indexed).toHaveLength(1);
   expect(indexed?.[0]?.occurrence.classes).toEqual(["bg-gradient-to-r", "from-primary", "to-accent"]);
@@ -231,7 +223,7 @@ test("Reports exported class-map reuse through JSX custom components and class c
 });
 
 test("Ignores unresolved class-map keys while keeping separate static variants distinct.", () => {
-  const shared = getJsxReuseAnalysis(path.join(root, "src")).shared;
+  const shared = analyzeJsxReuse(index).shared;
   expect(shared.get(sharedFixture("shared/indexed-dynamic.tsx").filename)).toBeUndefined();
   expect(shared.get(sharedFixture("shared/indexed-other.tsx").filename)).toBeUndefined();
 });

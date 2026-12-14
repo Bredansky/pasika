@@ -1,12 +1,11 @@
-import fs from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import { serverSupportModules } from "../project/server-support-modules";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const SUPPORT_FOLDERS = new Set(["constants", "types", "schemas"]);
 const INDEX_NAMES = new Set(["index.ts", "index.tsx", "index.mts", "index.cts"]);
 
-export const supportFolderShapeRule: Rule.RuleModule = {
+export const supportFolderShape: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -15,7 +14,8 @@ export const supportFolderShapeRule: Rule.RuleModule = {
         "Require a support folder to either define its exports directly in index.ts or re-export its local sibling modules, never proxy an external module from an otherwise empty support folder or mix both.",
     },
   },
-  create(context) {
+  create(context, index) {
+    if (!index) return {};
     const filename = path.resolve(context.filename);
     const baseName = path.basename(filename);
     if (!INDEX_NAMES.has(baseName) && baseName !== "server.ts") return {};
@@ -26,21 +26,19 @@ export const supportFolderShapeRule: Rule.RuleModule = {
     const folder = SUPPORT_FOLDERS.has(ownFolder) ? ownFolder : parentFolder;
     if (
       !SUPPORT_FOLDERS.has(folder) ||
-      (baseName === "server.ts" && ownFolder !== folder && !fs.existsSync(path.join(directory, "index.ts")))
+      (baseName === "server.ts" && ownFolder !== folder && !index.files.has(path.join(directory, "index.ts")))
     ) {
       return {};
     }
     const serverEntry = baseName === "server.ts";
 
-    let entries: string[];
-    try {
-      entries = fs.readdirSync(directory);
-    } catch {
-      return {};
-    }
+    if (!index.directories.has(directory)) return {};
+    const entries = [...index.files]
+      .filter((file) => path.dirname(file) === directory)
+      .map((file) => path.basename(file));
 
     // The server barrel owns server-only siblings; the shared index owns client-safe siblings.
-    const serverModules = serverSupportModules(directory);
+    const serverModules = serverSupportModules(directory, index);
     const serverOnlyModules = entries.filter(
       (entry) => /\.(?:[cm]?tsx?|jsx?)$/u.test(entry) && serverModules.has(entry.replace(/\.(?:[cm]?tsx?|jsx?)$/u, "")),
     );
@@ -125,3 +123,5 @@ export const supportFolderShapeRule: Rule.RuleModule = {
     };
   },
 };
+
+export const supportFolderShapeRule = projectRule(supportFolderShape);

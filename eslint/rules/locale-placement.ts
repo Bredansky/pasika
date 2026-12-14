@@ -6,23 +6,21 @@
  *
  * @see docs/next-codebase-guide/rules/locales-rule.md
  */
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
 import ts from "typescript";
 import { segmentsOf } from "../project/ccf";
-import { getProjectIndex, resolveSpecifier } from "../project/index";
-import { readLocaleDefinitions } from "./locale-definitions";
-import { sourceRootOf } from "./project-root";
+import { resolveSpecifier } from "../project/index";
+import { analyzeLocaleDefinitions } from "./locale-definitions";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const DOC = "See docs/next-codebase-guide/rules/locales-rule.md";
 
 function localeAccesses(
   file: string,
+  contents: string,
   globalKeys: ReadonlySet<string> | undefined,
   featureNamespaces: ReadonlySet<string>,
 ): { namespace: string; key?: string }[] {
-  const contents = readFileSync(file, "utf8");
   const kind = /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true, kind);
   const accesses: { namespace: string; key?: string }[] = [];
@@ -56,7 +54,7 @@ function localeAccesses(
   return accesses;
 }
 
-export const localePlacementRule: Rule.RuleModule = {
+export const localePlacement: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -64,21 +62,20 @@ export const localePlacementRule: Rule.RuleModule = {
       description: "Enforce locale placement from consumer folders, with cross-scope strings in global.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, index) {
+    if (!index) return {};
+    const sourceRoot = index.sourceRoot;
     const file = path.resolve(context.filename);
     const segments = segmentsOf(file, sourceRoot);
     if (segments.length === 0) return {};
 
-    const index = getProjectIndex(sourceRoot);
-    if (!index) return {};
     const localesFile = [...index.modules.keys()].find((candidate) => {
       const parts = segmentsOf(candidate, sourceRoot);
       return parts.length === 2 && parts[0] === "locales" && parts[1] === "index.ts";
     });
     if (!localesFile || file !== localesFile) return {};
 
-    const { definitions, errors } = readLocaleDefinitions(localesFile);
+    const { definitions, errors } = analyzeLocaleDefinitions(localesFile, index);
     const findings = [...errors];
     const globalKeys = definitions.get("global")?.keys;
     const featureNamespaces = new Set([...definitions.keys()].filter((namespace) => namespace !== "global"));
@@ -89,7 +86,7 @@ export const localePlacementRule: Rule.RuleModule = {
       const candidateSegments = segmentsOf(candidateFile, sourceRoot);
       if (candidateSegments[0] !== "locales") {
         const bypassesIndex = module.imports.some((moduleImport) => {
-          const resolved = resolveSpecifier(candidateFile, moduleImport.specifier, sourceRoot);
+          const resolved = resolveSpecifier(candidateFile, moduleImport.specifier, index);
           if (!resolved) return false;
           const target = segmentsOf(resolved, sourceRoot);
           return target[0] === "locales" && target.length > 1 && target[1] !== "index.ts";
@@ -97,11 +94,13 @@ export const localePlacementRule: Rule.RuleModule = {
         if (bypassesIndex) findings.push(`Locale dictionaries must be imported through src/locales/index.ts. ${DOC}`);
       }
       const importsLocales = module.imports.some(
-        (moduleImport) => resolveSpecifier(candidateFile, moduleImport.specifier, sourceRoot) === localesFile,
+        (moduleImport) => resolveSpecifier(candidateFile, moduleImport.specifier, index) === localesFile,
       );
       if (!importsLocales) continue;
 
-      for (const { namespace, key } of localeAccesses(candidateFile, globalKeys, featureNamespaces)) {
+      const code = index.sources.get(candidateFile);
+      if (code === undefined) continue;
+      for (const { namespace, key } of localeAccesses(candidateFile, code, globalKeys, featureNamespaces)) {
         if (key) {
           if (!definitions.get(namespace)?.keys.has(key) || namespace === "global") {
             findings.push(`Locale locales.${namespace}.${key} is not defined in a feature dictionary. ${DOC}`);
@@ -168,3 +167,5 @@ export const localePlacementRule: Rule.RuleModule = {
     };
   },
 };
+
+export const localePlacementRule = projectRule(localePlacement);

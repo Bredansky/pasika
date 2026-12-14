@@ -13,13 +13,17 @@ import { CwdAwareRuleTester } from "../../rule-tester";
 CwdAwareRuleTester.describe = describe;
 CwdAwareRuleTester.it = it;
 
-export const tailwindRuleTester = new CwdAwareRuleTester({
-  language: "css/css",
+const config = {
+  language: "css/css" as const,
   languageOptions: { tolerant: true },
-  plugins: {
-    css,
-    pasika: { rules: tailwindRules },
-  },
-});
+  plugins: { css, pasika: { rules: tailwindRules } },
+};
+
+export const tailwindRuleTester = new CwdAwareRuleTester(config);
+
+/** Use a virtual project root without mutating process.cwd(). */
+export function fixtureTailwindRuleTester(root: string): CwdAwareRuleTester {
+  return new CwdAwareRuleTester(config, root);
+}
 
 export { describe };

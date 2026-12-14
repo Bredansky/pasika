@@ -14,18 +14,7 @@ import { classifyRequirement } from "./utils/classify";
 import { buildCoverageReport, type CoverageIssue } from "./utils/coverage-report";
 import { log, logError } from "./utils/logger";
 import { readRegistry, writeRegistry } from "./utils/registry";
-
-const REGISTRY_RELATIVE_PATH = path.join("scripts", "registry.json");
-
-function findRegistryRoot(startDir: string): string | undefined {
-  let dir = path.resolve(startDir);
-  for (;;) {
-    if (existsSync(path.join(dir, REGISTRY_RELATIVE_PATH))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
+import { findRegistryRoot, REGISTRY_RELATIVE_PATH } from "./utils/registry-root";
 
 const ISSUE_LABELS: Record<CoverageIssue["kind"], string> = {
   new: "new       ",

@@ -1,16 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { constantEnumReuseRule } from "./constant-enum-reuse";
+import { buildRepositorySources } from "../project/repository-sources";
+import { describe, fixtureRuleTester } from "../rule-tester";
+import { createConstantEnumReuseRule } from "./constant-enum-reuse";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-constant-enum-reuse-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
+const ruleTester = fixtureRuleTester(root);
 
 function projectFile(relative: string, code: string): { filename: string; code: string } {
   const filename = path.join(root, relative);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files.set(filename, code);
   return { filename, code };
 }
 
@@ -171,6 +170,9 @@ projectFile("dist/generated.ts", 'enum GeneratedOnly { Hidden = "generated-outpu
 const generatedValue = file("features/alpha/generated-value.ts", 'const generatedValue = "generated-output-string";');
 projectFile("node_modules/vendor/index.ts", 'enum VendorOnly { Hidden = "dependency-owned-string" }');
 const vendorValue = file("features/alpha/vendor-value.ts", 'const vendorValue = "dependency-owned-string";');
+
+const repository = buildRepositorySources(root, files);
+const constantEnumReuseRule = createConstantEnumReuseRule(() => repository);
 
 void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {

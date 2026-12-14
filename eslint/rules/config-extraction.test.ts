@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { configExtractionRule } from "./config-extraction";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { configExtraction } from "./config-extraction";
+import { projectRule } from "./project-rule";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project.
- * Node runs each test file in its own process, which makes the `chdir` below
- * safe: the rule resolves its source root from the working directory.
- */
 const FIXTURE: Record<string, string> = {
   // A type still declared in the module entry file, used only inside the module.
   "config/home-feed/index.ts":
@@ -28,13 +22,9 @@ const FIXTURE: Record<string, string> = {
     'import type { ThemeName } from "./types";\nexport const themeConfig: { theme: ThemeName } = { theme: "light" };\n',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-config-extraction-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(configExtraction, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -42,7 +32,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 const DOC = "See docs/next-codebase-guide/rules/configuration-rule.md";
 
 void describe("A type, schema, or utility used only to implement one configuration module MUST be extracted even with one consumer.", () => {
-  ruleTester.run("config-extraction", configExtractionRule, {
+  ruleTester.run("config-extraction", rule, {
     valid: [
       // A type already in the module's types/ folder is the extraction destination.
       {

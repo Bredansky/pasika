@@ -1,37 +1,27 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { getConstantDomains } from "./constant-domains";
+import { fixtureProgram } from "./fixture-program";
 
 // These fixtures build real TypeScript programs and can run alongside coverage workers.
 vi.setConfig({ testTimeout: 20_000 });
 
 function provenGroups(files: Record<string, string>, entry: string): string[][] {
-  const project = mkdtempSync(path.join(tmpdir(), "pasika-contract-domains-"));
+  const project = path.resolve("/__pasika_fixture__");
   const root = path.join(project, "src");
-  try {
-    const sources = Object.entries(files).map(([name, text]) => {
-      const file = path.join(root, name);
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, text);
-      return file;
-    });
-    const program = ts.createProgram(sources, {
-      strict: true,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      target: ts.ScriptTarget.ES2022,
-      jsx: ts.JsxEmit.Preserve,
-      types: [],
-    });
-    return (getConstantDomains(program, root).repeatedValues.get(path.join(root, entry)) ?? []).map((group) =>
-      group.map((item) => item.name ?? JSON.stringify(item.value)),
-    );
-  } finally {
-    rmSync(project, { recursive: true, force: true });
-  }
+  const sources = new Map(Object.entries(files).map(([name, text]) => [path.join(root, name), text]));
+  const program = fixtureProgram(project, sources, {
+    strict: true,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ts.ScriptTarget.ES2022,
+    jsx: ts.JsxEmit.Preserve,
+    types: [],
+  });
+  return (getConstantDomains(program, root).repeatedValues.get(path.join(root, entry)) ?? []).map((group) =>
+    group.map((item) => item.name ?? JSON.stringify(item.value)),
+  );
 }
 
 void describe("Semantic domains MUST come from TypeScript contracts or language-defined operators, not hardcoded API names.", () => {

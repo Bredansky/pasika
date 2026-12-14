@@ -21,6 +21,7 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import ts from "typescript";
 import type { FunctionDeclarationNode } from "../ast-types";
+import { projectRule, type ProjectRule } from "./project-rule";
 import { singleUseResponseDelegate } from "./route-single-use-delegation";
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
@@ -161,7 +162,7 @@ function collectLocallyDeclaredNames(programBody: ESTree.Program["body"]): Set<s
   return names;
 }
 
-export const routeHandlerShapeRule: Rule.RuleModule = {
+export const routeHandlerShape: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -170,7 +171,7 @@ export const routeHandlerShapeRule: Rule.RuleModule = {
         "Require withResponse route handlers to construct an explicit { data } or { body } return object, without inline control flow or local helper functions.",
     },
   },
-  create(context) {
+  create(context, index) {
     if (path.basename(context.filename) !== "route.ts") return {};
 
     const sourceText = context.sourceCode.text;
@@ -208,7 +209,7 @@ export const routeHandlerShapeRule: Rule.RuleModule = {
         return;
       }
 
-      const singleUseDelegate = singleUseResponseDelegate(context, handler);
+      const singleUseDelegate = singleUseResponseDelegate(context, handler, index);
       if (singleUseDelegate) {
         context.report({
           node,
@@ -268,3 +269,5 @@ export const routeHandlerShapeRule: Rule.RuleModule = {
     };
   },
 };
+
+export const routeHandlerShapeRule = projectRule(routeHandlerShape);

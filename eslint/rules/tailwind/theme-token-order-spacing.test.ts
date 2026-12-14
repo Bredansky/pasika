@@ -1,33 +1,24 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { projectFixture } from "../../rule-tester";
+import { projectRule } from "../project-rule";
 import { describe, tailwindRuleTester } from "./rule-tester";
-import { themeTokenOrderRule } from "./theme-token-order";
+import { themeTokenOrder } from "./theme-token-order";
 
 const group = "/* Group: features/home/banner.tsx */";
 const consumer = 'const styles = "bg-a bg-b shadow-a shadow-b badge";';
 
 function check(css: string, errors: RegExp[] = [], output?: string, stylesheet = "app/styles/globals.css"): void {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-css-group-spacing-")));
-  const filename = path.join(root, "src", stylesheet);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, css);
-  const component = path.join(root, "src/features/home/banner.tsx");
-  mkdirSync(path.dirname(component), { recursive: true });
-  writeFileSync(component, consumer);
-  const previous = process.cwd();
-  process.chdir(root);
-  try {
-    tailwindRuleTester.run("theme-token-order", themeTokenOrderRule, {
-      valid: errors.length === 0 ? [{ filename, code: css }] : [],
-      invalid:
-        errors.length > 0
-          ? [{ filename, code: css, errors: errors.map((message) => ({ message })), ...(output ? { output } : {}) }]
-          : [],
-    });
-  } finally {
-    process.chdir(previous);
-  }
+  const sourceRoot = path.resolve("/__pasika_fixture__/src");
+  const index = projectFixture(sourceRoot, { [stylesheet]: css, "features/home/banner.tsx": consumer });
+  const filename = path.join(sourceRoot, stylesheet);
+  const rule = projectRule(themeTokenOrder, () => index);
+  tailwindRuleTester.run("theme-token-order", rule, {
+    valid: errors.length === 0 ? [{ filename, code: css }] : [],
+    invalid:
+      errors.length > 0
+        ? [{ filename, code: css, errors: errors.map((message) => ({ message })), ...(output ? { output } : {}) }]
+        : [],
+  });
 }
 
 void describe("CSS consumer group comments MUST immediately precede their first definition without blank lines, and consecutive @theme or :root declarations in the same group MUST NOT be separated by blank lines.", () => {

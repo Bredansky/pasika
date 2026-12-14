@@ -1,15 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { componentPlacementRule } from "./component-placement";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { componentPlacement } from "./component-placement";
+import { projectRule } from "./project-rule";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project. Node
- * runs each test file in its own process, which makes the `chdir` below safe: the
- * rule resolves its source root from the working directory, exactly as it does in
- * a repository.
- */
 const FIXTURE: Record<string, string> = {
   // A component used by a route and by its own feature: correctly placed.
   "app/products/page.tsx":
@@ -134,13 +127,9 @@ const FIXTURE: Record<string, string> = {
 
 // realpath: on macOS the temp dir is a symlink, and the rule resolves its source
 // root from the working directory, so the two spellings have to agree.
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-placement-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const componentPlacementRule = projectRule(componentPlacement, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";

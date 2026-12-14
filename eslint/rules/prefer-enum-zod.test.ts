@@ -1,23 +1,21 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import ts from "typescript";
 import { expect, it, vi } from "vitest";
+import { fixtureProgram } from "../project/fixture-program";
 import { CwdAwareRuleTester, describe } from "../rule-tester";
 import { preferEnumRule } from "./prefer-enum";
 import { semanticZodEnumMembers } from "./prefer-enum-zod";
 
 vi.setConfig({ testTimeout: 40_000 });
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-zod-enum-semantics-")));
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
 const srcRoot = path.join(root, "src");
-process.chdir(root);
 
 function source(relativePath: string, content: string): string {
   const filename = path.join(srcRoot, relativePath);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, content);
+  files.set(filename, content);
   return filename;
 }
 
@@ -77,14 +75,16 @@ const diagnostic =
 
 void describe("Semantically detect closed Zod enum sets without relying on constant names.", () => {
   it("finds Telegram media alternatives and aliased imports without flagging partial or unrelated sets", () => {
-    const program = ts.createProgram(
+    const program = fixtureProgram(
+      root,
+      files,
+      { noEmit: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext },
       [
         telegramFile,
         arbitrary,
         path.join(srcRoot, "schemas/telegram-api-payload.ts"),
         path.join(srcRoot, "schemas/other.ts"),
       ],
-      { noEmit: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext },
     );
     const members = semanticZodEnumMembers(program, srcRoot);
     for (const name of [
@@ -138,11 +138,16 @@ void describe("Semantically detect closed Zod enum sets without relying on const
         "export const accountSchema = z.enum([accepted, rejected]);",
       ].join("\n"),
     );
-    const program = ts.createProgram([testValues, mockValues, specConsumer, mockConsumer], {
-      noEmit: true,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      module: ts.ModuleKind.ESNext,
-    });
+    const program = fixtureProgram(
+      root,
+      files,
+      {
+        noEmit: true,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        module: ts.ModuleKind.ESNext,
+      },
+      [testValues, mockValues, specConsumer, mockConsumer],
+    );
     const members = semanticZodEnumMembers(program, srcRoot);
     const cases: [string, string][] = [
       [testValues, "accepted"],
@@ -155,28 +160,24 @@ void describe("Semantically detect closed Zod enum sets without relying on const
     }
   });
 
-  writeFileSync(
-    path.join(root, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: {
-        noEmit: true,
-        target: "ES2022",
-        module: "ESNext",
-        moduleResolution: "Bundler",
-        strict: true,
-      },
-      include: ["src/**/*.ts"],
-    }),
-  );
-
-  const typedRuleTester = new CwdAwareRuleTester({
-    languageOptions: {
-      parser: tsParser,
-      ecmaVersion: 2022,
-      sourceType: "module",
-      parserOptions: { projectService: true, tsconfigRootDir: root },
-    },
+  const program = fixtureProgram(root, files, {
+    strict: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
   });
+
+  const typedRuleTester = new CwdAwareRuleTester(
+    {
+      languageOptions: {
+        parser: tsParser,
+        ecmaVersion: 2022,
+        sourceType: "module",
+        parserOptions: { programs: [program], tsconfigRootDir: root },
+      },
+    },
+    root,
+  );
 
   typedRuleTester.run("prefer-enum: imported constants in a Zod closed set", preferEnumRule, {
     valid: [

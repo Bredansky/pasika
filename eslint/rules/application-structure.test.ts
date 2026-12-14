@@ -1,15 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { buildProjectIndex } from "../project/index";
 import { describe, ruleTester } from "../rule-tester";
-import { applicationStructureRule } from "./application-structure";
+import { applicationStructure } from "./application-structure";
+import { projectRule } from "./project-rule";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-structure-")));
+const root = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const write = (relativePath: string, contents: string): void => {
   const filename = file(relativePath);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, contents);
+  files.set(filename, contents);
 };
 
 write("features/billing/invoice.tsx", "export function Invoice() { return <span />; }\n");
@@ -79,7 +79,12 @@ write("shared/dialog-content.tsx", "export function DialogContent() { return <di
 write("shared/public-dialog/index.ts", 'export { PublicDialog } from "./public-dialog";\n');
 write("shared/public-dialog/public-dialog.tsx", "export function PublicDialog() { return <div />; }\n");
 
-process.chdir(root);
+write("constants/api/index.ts", 'export * from "./donation-progress";\n');
+write("constants/api/donation-progress.ts", "export const donationProgressApiContract = 1;\n");
+write("constants/orphan/donation-progress.ts", "export const donationProgressApiContract = 1;\n");
+
+const index = buildProjectIndex(path.join(root, "src"), files);
+const applicationStructureRule = projectRule(applicationStructure, () => index);
 
 const valid = (relativePath: string): { code: string; filename: string } => ({
   code: "export const value = 1;",
@@ -383,10 +388,6 @@ void describe("A non-index .ts module MUST NOT merely forward a sibling componen
     ],
   });
 });
-
-write("constants/api/index.ts", 'export * from "./donation-progress";\n');
-write("constants/api/donation-progress.ts", "export const donationProgressApiContract = 1;\n");
-write("constants/orphan/donation-progress.ts", "export const donationProgressApiContract = 1;\n");
 
 void describe("Indexed subgroups under constants/ MAY hold API contracts without leaking them through the root barrel.", () => {
   ruleTester.run("application-structure", applicationStructureRule, {

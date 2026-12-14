@@ -1,9 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterAll } from "vitest";
 import { describe, ruleTester } from "../rule-tester";
-import { zirkaBaselineRule } from "./zirka-baseline";
+import { createZirkaBaselineRule } from "./zirka-baseline";
 
 const COMPLIANT_ESLINT_CONFIG = `import { styleguide } from "zirka"; export default styleguide({}).eslintConfig;`;
 const COMPLIANT_TSCONFIG = `{ "extends": "zirka/typescript" }`;
@@ -14,25 +11,17 @@ interface Project {
   eslintConfig: string;
 }
 
+const projects = new Map<string, ReadonlyMap<string, string>>();
+let nextProject = 0;
 function makeProject(files: Record<string, string>): Project {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zirka-baseline-"));
-  for (const [name, content] of Object.entries(files)) {
-    fs.writeFileSync(path.join(dir, name), content);
-  }
+  const dir = path.resolve("/__pasika_fixture__", String(++nextProject));
+  projects.set(dir, new Map(Object.entries(files).map(([name, content]) => [path.join(dir, name), content])));
   return { dir, eslintConfig: path.join(dir, "eslint.config.ts") };
 }
+const zirkaBaselineRule = createZirkaBaselineRule((file) => projects.get(path.dirname(file)) ?? new Map());
 
 void describe("A repository MUST take its lint, format, and TypeScript configuration from zirka and its rules from pasika rather than restating them locally.", () => {
-  const projectDirs: string[] = [];
-  afterAll(() => {
-    for (const dir of projectDirs) fs.rmSync(dir, { recursive: true, force: true });
-  });
-
-  const project = (files: Record<string, string>): Project => {
-    const created = makeProject(files);
-    projectDirs.push(created.dir);
-    return created;
-  };
+  const project = makeProject;
 
   ruleTester.run("zirka-baseline", zirkaBaselineRule, {
     valid: [

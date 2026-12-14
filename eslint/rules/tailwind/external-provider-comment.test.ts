@@ -1,5 +1,7 @@
 import path from "node:path";
-import { externalProviderCommentRule } from "./external-provider-comment";
+import { buildProjectIndex } from "../../project/index";
+import { projectRule } from "../project-rule";
+import { externalProviderComment, externalProviderCommentRule } from "./external-provider-comment";
 import { describe, tailwindRuleTester } from "./rule-tester";
 
 void describe("Theme tokens that map to CSS variables supplied by external packages MUST end with a comment naming the source npm package on the same declaration line.", () => {
@@ -48,6 +50,48 @@ void describe("Theme tokens that map to CSS variables supplied by external packa
         filename,
         code: "@theme inline {\n --spacing-radix-select-available: var(--radix-select-content-available-height); /* @radix-ui/react-select */\n --font-sans: var(--font-inter, Arial);\n}",
         errors: [error("--font-sans")],
+      },
+    ],
+  });
+});
+
+void describe("External mappings MUST distinguish project-authored CSS variables from true external-provider variables across captured stylesheets.", () => {
+  const sourceRoot = path.resolve("/__pasika_external_mapping_fixture__/src");
+  const filename = path.join(sourceRoot, "app", "styles", "globals.css");
+  const shared = path.join(sourceRoot, "app", "styles", "shared.css");
+  const project = buildProjectIndex(
+    sourceRoot,
+    new Map([
+      [shared, ":root { --local-color: red; }"],
+      [filename, ":root { --stale-color: blue; }"],
+    ]),
+  );
+  const rule = projectRule(externalProviderComment, () => project);
+  tailwindRuleTester.run("external-provider-comment:snapshot", rule, {
+    valid: [
+      { filename, code: "@theme inline { --color-brand: var(--local-color); }" },
+      { filename, code: "@utility local { @apply bg-(--local-color); }" },
+    ],
+    invalid: [
+      {
+        filename,
+        code: "@theme inline { --color-brand: var(--stale-color); }",
+        errors: [
+          {
+            message:
+              "External CSS variable mapping --color-brand MUST end with /* <npm-package-name> */ on the declaration line.",
+          },
+        ],
+      },
+      {
+        filename,
+        code: "@utility external { @apply bg-(--external-color); }",
+        errors: [
+          {
+            message:
+              "External CSS variable mapping --external-color in @apply MUST end with /* <npm-package-name> */ on the at-rule line.",
+          },
+        ],
       },
     ],
   });

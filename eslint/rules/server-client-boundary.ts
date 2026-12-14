@@ -8,11 +8,11 @@
  *
  * @see docs/next-codebase-guide/rules/client-boundary-rule.md
  */
-import fs from "node:fs";
 import path from "node:path";
-import type { Rule } from "eslint";
-import { getClientGraph, type ClientGraph } from "../project/client-boundary-graph";
+import { analyzeClientGraph, type ClientGraph } from "../project/client-boundary-graph";
+import type { ProjectIndex } from "../project/index";
 import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 const SUPPORT_FOLDERS = new Set(["constants", "schemas", "types"]);
 const DOC = "docs/next-codebase-guide/rules/client-boundary-rule.md";
@@ -23,12 +23,13 @@ function isSupportEntry(file: string): boolean {
   return SUPPORT_FOLDERS.has(path.basename(parent)) || SUPPORT_FOLDERS.has(path.basename(path.dirname(parent)));
 }
 
-function isServerEntry(file: string): boolean {
+function isServerEntry(file: string, index: ProjectIndex | undefined): boolean {
   if (path.basename(file) !== "server.ts") return false;
   const directory = path.dirname(file);
   return (
     SUPPORT_FOLDERS.has(path.basename(directory)) ||
-    (SUPPORT_FOLDERS.has(path.basename(path.dirname(directory))) && fs.existsSync(path.join(directory, "index.ts")))
+    (SUPPORT_FOLDERS.has(path.basename(path.dirname(directory))) &&
+      index?.files.has(path.join(directory, "index.ts")) === true)
   );
 }
 
@@ -52,7 +53,7 @@ function pathToServerOnly(start: string, graph: ClientGraph): string[] | undefin
   return undefined;
 }
 
-export const serverClientBoundaryRule: Rule.RuleModule = {
+export const serverClientBoundary: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -60,14 +61,14 @@ export const serverClientBoundaryRule: Rule.RuleModule = {
       description: "Prevent server-only boundary leaks and require server-only markers to precede other imports.",
     },
   },
-  create(context) {
+  create(context, index) {
     const file = path.resolve(context.filename);
-    const sourceRoot = sourceRootOf(context);
-    const graph = getClientGraph(sourceRoot);
+    const sourceRoot = index?.sourceRoot ?? sourceRootOf(context);
+    const graph = index ? analyzeClientGraph(index) : undefined;
     const module = graph?.modules.get(file);
     const clientEntry = module?.client === true;
     const sharedEntry = isSupportEntry(file);
-    const serverEntry = isServerEntry(file);
+    const serverEntry = isServerEntry(file, index);
     if (!file.startsWith(sourceRoot + path.sep)) return {};
 
     return {
@@ -106,3 +107,5 @@ export const serverClientBoundaryRule: Rule.RuleModule = {
     };
   },
 };
+
+export const serverClientBoundaryRule = projectRule(serverClientBoundary);

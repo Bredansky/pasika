@@ -7,12 +7,10 @@
  * @see docs/next-tailwind-guide/rules/theme-and-utility-definition-rule.md
  */
 import path from "node:path";
-import type { CSSRuleDefinition } from "@eslint/css";
 import type { StyleSheetPlain } from "@eslint/css-tree";
-import { sourceRootOf } from "../project-root";
-import { buildCssDependencyGraph, type CssSymbol } from "./css-dependency-graph";
+import { projectRule, type CssProjectRule } from "../project-rule";
+import { buildCssDependencyGraph, cssProjectSources, type CssSymbol } from "./css-dependency-graph";
 import { CSS_NAMED_COLORS } from "./css-named-colors";
-import { CSS_EXTENSIONS, cachedTextReader, findFiles } from "./source-files";
 
 /** Compare fixed colors without changing their source format or rounding precision. */
 export function normalizedColor(text: string): string | undefined {
@@ -100,7 +98,7 @@ function compareLocations(left: CssSymbol, right: CssSymbol): number {
   return file || left.line - right.line;
 }
 
-export const uniqueCssTokenValueRule: CSSRuleDefinition = {
+export const uniqueCssTokenValue: CssProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -108,20 +106,12 @@ export const uniqueCssTokenValueRule: CSSRuleDefinition = {
       description: "Reject distinct CSS design tokens with duplicate static values across the project.",
     },
   },
-  create(context) {
-    const sourceRoot = sourceRootOf(context);
+  create(context, project) {
+    if (!project) return {};
+    const sourceRoot = project.sourceRoot;
     const current = path.normalize(path.resolve(context.filename));
-    const textOf = cachedTextReader();
-    const cssFiles = findFiles(sourceRoot, CSS_EXTENSIONS);
-    const graph = buildCssDependencyGraph({
-      sourceRoot,
-      css: cssFiles.map((file) => ({
-        path: file,
-        content: path.normalize(file) === current ? context.sourceCode.text : textOf(file),
-      })),
-      modules: [],
-      includeReferences: false,
-    });
+    const { css } = cssProjectSources(project.sources, { path: current, content: context.sourceCode.text });
+    const graph = buildCssDependencyGraph({ sourceRoot, css, modules: [], includeReferences: false });
 
     const byValue = new Map<string, CssSymbol[]>();
     for (const definition of graph.definitions) {
@@ -191,3 +181,5 @@ export const uniqueCssTokenValueRule: CSSRuleDefinition = {
     };
   },
 };
+
+export const uniqueCssTokenValueRule = projectRule(uniqueCssTokenValue);

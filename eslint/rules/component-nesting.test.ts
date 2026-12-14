@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { componentNestingRule } from "./component-nesting";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { componentNesting } from "./component-nesting";
+import { projectRule } from "./project-rule";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project.
- * Node runs each test file in its own process, which makes the `chdir` below
- * safe: the rule resolves its source root from the working directory.
- */
 const FIXTURE: Record<string, string> = {
   // Nested only because of support files: no exclusive child components.
   "features/blog/BlogPage/index.ts": 'export { BlogPage } from "./BlogPage";\n',
@@ -26,13 +20,9 @@ const FIXTURE: Record<string, string> = {
     'import { OrderCard } from "./OrderCard";\nexport function OrdersPage() { return <OrderCard />; }\n',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-component-nesting-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(componentNesting, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -40,7 +30,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 const DOC = "See docs/next-codebase-guide/rules/folder-nesting-rule.md";
 
 void describe("A component MUST NOT be nested only because it has support files.", () => {
-  ruleTester.run("component-nesting", componentNestingRule, {
+  ruleTester.run("component-nesting", rule, {
     valid: [
       // A nested folder with an exclusive child component is justified.
       {

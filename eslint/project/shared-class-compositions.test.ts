@@ -1,23 +1,14 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
+import { projectFixture } from "../rule-tester";
 import { sharedClassReuses } from "./shared-class-compositions";
-import { getProjectIndex } from "./index";
 
 function project(fixtures: Record<string, string>): {
   sourceRoot: string;
   matches: ReturnType<typeof sharedClassReuses>;
 } {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-shared-class-")));
-  const sourceRoot = path.join(root, "src");
-  for (const [name, code] of Object.entries(fixtures)) {
-    const file = path.join(sourceRoot, name);
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, code);
-  }
-  const index = getProjectIndex(sourceRoot);
-  if (!index) throw new Error("Fixture project was not indexed");
+  const sourceRoot = path.resolve("/__pasika_fixture__/src");
+  const index = projectFixture(sourceRoot, fixtures);
   return { sourceRoot, matches: sharedClassReuses(index) };
 }
 

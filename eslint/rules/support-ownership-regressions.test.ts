@@ -1,9 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { rootSupportPlacementRule } from "./root-support-placement";
-import { supportFilePlacementRule } from "./support-file-placement";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { rootSupportPlacement } from "./root-support-placement";
+import { supportFilePlacement } from "./support-file-placement";
 
 const FIXTURE: Record<string, string> = {
   "features/media-analytics/view.tsx": "export function Analytics() { return <div />; }",
@@ -123,13 +122,10 @@ const FIXTURE: Record<string, string> = {
   "features/editor/fixture.test.ts":
     'import { testFixture } from "./constants/test-fixture"; export const result = testFixture;',
 };
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-feature-owned-support-")));
-for (const [relative, contents] of Object.entries(FIXTURE)) {
-  const full = path.join(root, "src", relative);
-  mkdirSync(path.dirname(full), { recursive: true });
-  writeFileSync(full, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rootSupportPlacementRule = projectRule(rootSupportPlacement, () => index);
+const supportFilePlacementRule = projectRule(supportFilePlacement, () => index);
 const testFile = (name: string): { filename: string; code: string } => ({
   filename: path.join(root, "src", name),
   code: FIXTURE[name] ?? "",

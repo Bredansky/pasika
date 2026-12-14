@@ -1,9 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterAll } from "vitest";
 import { describe, vulykRuleTester } from "./rule-tester";
-import { trackedDocsRule } from "./tracked-docs";
+import { createTrackedDocsRule } from "./tracked-docs";
 
 /** Tracks every required tracked doc: the baseline set plus the Next.js-app set. */
 const PASIKA_CONFIG = `import { defineConfig } from "vulyk/config";
@@ -58,24 +55,15 @@ interface Project {
   packageJson: string;
 }
 
+const projects = new Map<string, ReadonlyMap<string, string>>();
+let nextProject = 0;
 function makeProject(files: Record<string, string>): Project {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tracked-docs-"));
-  for (const [name, content] of Object.entries(files)) {
-    fs.writeFileSync(path.join(dir, name), content);
-  }
+  const dir = path.resolve("/__pasika_fixture__", String(++nextProject));
+  projects.set(dir, new Map(Object.entries(files).map(([name, content]) => [path.join(dir, name), content])));
   return { dir, packageJson: path.join(dir, "package.json") };
 }
-
-const projectDirs: string[] = [];
-afterAll(() => {
-  for (const dir of projectDirs) fs.rmSync(dir, { recursive: true, force: true });
-});
-
-const project = (files: Record<string, string>): Project => {
-  const created = makeProject(files);
-  projectDirs.push(created.dir);
-  return created;
-};
+const project = makeProject;
+const trackedDocsRule = createTrackedDocsRule((file) => projects.get(path.dirname(file)) ?? new Map());
 
 void describe("A repository adopting the framework MUST track the framework's `documentation-guide`, `pasika-adoption-guide`, and `repository-policy` tracked docs from `pasika` in `vulyk.config.ts`.", () => {
   vulykRuleTester.run("tracked-docs", trackedDocsRule, {

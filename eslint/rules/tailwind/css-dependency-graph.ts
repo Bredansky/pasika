@@ -5,7 +5,8 @@
  */
 import path from "node:path";
 import { generate, parse, walk } from "@eslint/css-tree";
-import { escapeRegExp } from "./source-files";
+import { isModulePath } from "../../project/index";
+import { escapeRegExp } from "./regex";
 import { importedSpecifiers, resolveSpecifier } from "./stylesheet-graph";
 import { themeClassesForTokens } from "./tailwind-theme-classes";
 export { themeClasses } from "./tailwind-theme-classes";
@@ -16,6 +17,22 @@ export interface CssSource {
   path: string;
   content: string;
 }
+/** Project text with the current ESLint buffer overlaid, including during autofixes. */
+export function cssProjectSources(
+  sources: ReadonlyMap<string, string>,
+  current: CssSource,
+): { css: CssSource[]; modules: CssSource[] } {
+  const texts = new Map(sources);
+  texts.set(current.path, current.content);
+  const css: CssSource[] = [];
+  const modules: CssSource[] = [];
+  for (const [file, content] of texts) {
+    if (file === current.path || path.extname(file) === ".css") css.push({ path: file, content });
+    else if (isModulePath(file)) modules.push({ path: file, content });
+  }
+  return { css, modules };
+}
+
 export interface CssSymbol {
   kind: CssSymbolKind;
   name: string;

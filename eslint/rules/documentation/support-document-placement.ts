@@ -2,15 +2,20 @@
  * @fileoverview Rules and references must live in the matching subfolder of a
  * guide folder that has its entry point.
  */
-import { existsSync } from "node:fs";
 import path from "node:path";
 import type { MarkdownRuleDefinition } from "@eslint/markdown";
 import type { Root } from "mdast";
+import type { DocsSnapshot } from "./docs-snapshot";
+import { loadDocsSnapshot } from "./docs-snapshot-loader";
 import { getFilename, isDocumentationTemplate } from "./helpers";
 
 type SupportDocumentKind = "reference" | "rule";
 
-function checkPlacement(filename: string, kind: SupportDocumentKind): string | undefined {
+function checkPlacement(
+  filename: string,
+  kind: SupportDocumentKind,
+  sources: ReadonlyMap<string, string> | undefined,
+): string | undefined {
   const parentFolder = path.basename(path.dirname(filename));
   const expectedParent = `${kind}s`;
 
@@ -25,40 +30,46 @@ function checkPlacement(filename: string, kind: SupportDocumentKind): string | u
   }
 
   const entryPoint = `${guideFolder}.md`;
-  if (!existsSync(path.join(guideFolderPath, entryPoint))) {
+  if (!sources?.has(path.join(guideFolderPath, entryPoint))) {
     return `${kind} owner folder "${guideFolder}/" has no "${entryPoint}" entry point`;
   }
 
   return undefined;
 }
 
-export const supportDocumentPlacementRule: MarkdownRuleDefinition = {
-  meta: {
-    type: "problem",
-    docs: {
-      description: "Rules and references must belong to a guide with a matching entry point.",
-      recommended: true,
-    },
-  },
-  create(context) {
-    return {
-      root(node: Root) {
-        const filename = getFilename(context);
-        if (!filename.endsWith(".md") || isDocumentationTemplate(filename)) return;
-
-        let kind: SupportDocumentKind | undefined;
-        if (filename.endsWith("-rule.md")) kind = "rule";
-        if (filename.endsWith("-reference.md")) kind = "reference";
-        if (!kind) return;
-
-        const message = checkPlacement(filename, kind);
-        if (message) {
-          context.report({
-            node,
-            message,
-          });
-        }
+export function createSupportDocumentPlacementRule(
+  snapshotFor: (file: string) => DocsSnapshot | undefined,
+): MarkdownRuleDefinition {
+  return {
+    meta: {
+      type: "problem",
+      docs: {
+        description: "Rules and references must belong to a guide with a matching entry point.",
+        recommended: true,
       },
-    };
-  },
-};
+    },
+    create(context) {
+      return {
+        root(node: Root) {
+          const filename = getFilename(context);
+          if (!filename.endsWith(".md") || isDocumentationTemplate(filename)) return;
+
+          let kind: SupportDocumentKind | undefined;
+          if (filename.endsWith("-rule.md")) kind = "rule";
+          if (filename.endsWith("-reference.md")) kind = "reference";
+          if (!kind) return;
+
+          const message = checkPlacement(filename, kind, snapshotFor(filename)?.sources);
+          if (message) {
+            context.report({
+              node,
+              message,
+            });
+          }
+        },
+      };
+    },
+  };
+}
+
+export const supportDocumentPlacementRule = createSupportDocumentPlacementRule(loadDocsSnapshot);

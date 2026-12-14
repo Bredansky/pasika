@@ -1,20 +1,19 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import ts from "typescript";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { fixtureProgram } from "../project/fixture-program";
 import { ownedClosedValueSlots } from "../project/owned-value-slots";
 import { preferEnumRule } from "./prefer-enum";
 
-const project = mkdtempSync(path.join(tmpdir(), "pasika-enum-call-graph-"));
+const project = path.resolve("/__pasika_fixture__");
+const files = new Map<string, string>();
 const sourceRoot = path.join(project, "src");
-mkdirSync(sourceRoot, { recursive: true });
 
 function addFile(name: string, content: string): string {
   const filename = path.join(sourceRoot, name);
-  writeFileSync(filename, content, "utf8");
+  files.set(filename, content);
   return filename;
 }
 
@@ -154,15 +153,11 @@ globalArrow("Bob");
 `,
 );
 
-const program = ts.createProgram([acceptedFile, rejectedFile, exportedFile, scriptFile], {
+const program = fixtureProgram(project, files, {
   target: ts.ScriptTarget.ESNext,
   module: ts.ModuleKind.ESNext,
   strict: true,
   noEmit: true,
-});
-
-afterAll(() => {
-  rmSync(project, { recursive: true, force: true });
 });
 
 void describe("A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.", () => {
@@ -189,24 +184,15 @@ void describe("A parameter, variable, or property with a proven closed set of tw
   });
 
   it("reports the observed-value diagnostics through ESLint with a type-aware parser", () => {
-    const tsconfig = path.join(project, "tsconfig.json");
-    writeFileSync(
-      tsconfig,
-      JSON.stringify({
-        compilerOptions: { strict: true, module: "ESNext", target: "ESNext", noEmit: true },
-        include: ["src/**/*.ts"],
-      }),
-      "utf8",
-    );
     const linter = new Linter({ configType: "flat", cwd: project });
     const findings = linter.verify(
-      readFileSync(acceptedFile, "utf8"),
+      files.get(acceptedFile) ?? "",
       [
         {
           files: ["**/*.ts"],
           languageOptions: {
             parser: tsParser,
-            parserOptions: { project: tsconfig, tsconfigRootDir: project },
+            parserOptions: { programs: [program], tsconfigRootDir: project },
           },
           plugins: { pasika: { rules: { "prefer-enum": preferEnumRule } } },
           rules: { "pasika/prefer-enum": "error" },

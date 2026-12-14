@@ -1,15 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { enumPlacementRule } from "./enum-placement";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { enumPlacement } from "./enum-placement";
+import { projectRule } from "./project-rule";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-enum-placement-")));
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const files: Record<string, string> = {};
 const file = (name: string, code: string): { filename: string; code: string } => {
   const filename = path.join(root, "src", name);
-  mkdirSync(path.dirname(filename), { recursive: true });
-  writeFileSync(filename, code);
+  files[name] = code;
   return { filename, code };
 };
 
@@ -31,8 +29,10 @@ file(
   'import { OrderStatus } from "./constants/order-status"; export const orderStatus = OrderStatus.Draft;',
 );
 
+const rule = projectRule(enumPlacement, () => projectFixture(path.join(root, "src"), files));
+
 void describe("Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.", () => {
-  ruleTester.run("enum-placement", enumPlacementRule, {
+  ruleTester.run("enum-placement", rule, {
     valid: [
       file(
         "features/billing/utils/status-label.ts",

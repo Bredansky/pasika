@@ -6,7 +6,7 @@
 import path from "node:path";
 import { generate, parse, walk } from "@eslint/css-tree";
 import type { CssDependencyGraph, CssSource, CssSymbol } from "./css-dependency-graph";
-import { escapeRegExp } from "./source-files";
+import { escapeRegExp } from "./regex";
 import { themeClassesForTokens } from "./tailwind-theme-classes";
 
 const GLOBAL = "globals.css";

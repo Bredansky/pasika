@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { registrySchema, type Registry, type Requirement } from "../types";
-import { parseDocs } from "./parse-docs";
+import { parseDocs, type ParsedDoc } from "./parse-docs";
 
 export function readRegistry(registryPath: string): Registry {
   const parsed: unknown = JSON.parse(readFileSync(registryPath, "utf8"));
@@ -17,10 +17,10 @@ export function readRegistry(registryPath: string): Registry {
  * yields it, then line order within each doc. Entries whose hash no longer
  * exists in the docs (removed, not yet accepted) sort after everything parsed.
  */
-function buildDocOrder(docsRoot: string): Map<string, number> {
+function buildDocOrder(docs: readonly ParsedDoc[]): Map<string, number> {
   const order = new Map<string, number>();
   let position = 0;
-  for (const doc of parseDocs(docsRoot)) {
+  for (const doc of docs) {
     for (const requirement of doc.requirements) {
       order.set(requirement.hash, position);
       position += 1;
@@ -44,8 +44,9 @@ function compareRequirements(left: Requirement, right: Requirement): number {
  * Writes the registry sorted in the same order the requirements appear in the
  * docs: document order, then line order within each document.
  */
-export function writeRegistry(registryPath: string, registry: Registry, docsRoot: string): void {
-  const order = buildDocOrder(docsRoot);
+/** Sort a registry in memory based on captured documentation, without writing files. */
+export function sortRegistry(registry: Registry, docs: readonly ParsedDoc[]): Registry {
+  const order = buildDocOrder(docs);
   const withPosition = registry.requirements.map((requirement) => ({
     requirement,
     position: order.get(requirement.hash) ?? Number.MAX_SAFE_INTEGER,
@@ -57,5 +58,10 @@ export function writeRegistry(registryPath: string, registry: Registry, docsRoot
     return compareRequirements(left.requirement, right.requirement);
   });
   const sorted: Registry = { requirements: withPosition.map((entry) => entry.requirement) };
+  return sorted;
+}
+
+export function writeRegistry(registryPath: string, registry: Registry, docsRoot: string): void {
+  const sorted = sortRegistry(registry, parseDocs(docsRoot));
   writeFileSync(registryPath, `${JSON.stringify(sorted, null, 2)}\n`);
 }

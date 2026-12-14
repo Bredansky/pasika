@@ -1,11 +1,10 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import { expect, test } from "vitest";
-import { describe, ruleTester, srcFile } from "../rule-tester";
-import { noStylingClassAliasRule } from "./no-styling-class-alias";
+import { describe, projectFixture, ruleTester, srcFile } from "../rule-tester";
+import { noStylingClassAlias, noStylingClassAliasRule } from "./no-styling-class-alias";
+import { projectRule } from "./project-rule";
 
 const DOC = "See docs/next-tailwind-guide/rules/tailwind-class-reuse-rule.md";
 const MESSAGE = `Do not use standalone class-name aliases to style elements; keep Tailwind classes at the JSX/createElement/cn/CVA use site or extract a component. ${DOC}`;
@@ -236,48 +235,39 @@ void describe("Static CVA class wrappers MUST NOT be exported from constants/ mo
 });
 
 test("Imported enums and class constants, including re-export barrels, are rejected only when used for styling", () => {
-  const originalCwd = process.cwd();
-  const root = mkdtempSync(path.join(tmpdir(), "pasika-class-alias-"));
-  try {
-    const sourceRoot = path.join(root, "src");
-    const constants = path.join(sourceRoot, "constants");
-    const feature = path.join(sourceRoot, "features");
-    mkdirSync(constants, { recursive: true });
-    mkdirSync(feature, { recursive: true });
-    writeFileSync(
-      path.join(constants, "styles.ts"),
-      'export enum StyleTokens { Button = "rounded px-3" }\nexport const sharedClassName = "px-4";\n',
-    );
-    writeFileSync(path.join(constants, "index.ts"), 'export { StyleTokens, sharedClassName } from "./styles";\n');
-    const filename = path.join(feature, "sample.tsx");
-    const source = `import { StyleTokens as Tokens, sharedClassName } from "../constants";
+  const root = path.resolve("/__pasika_fixture__");
+  const sourceRoot = path.join(root, "src");
+  const feature = path.join(sourceRoot, "features");
+  const filename = path.join(feature, "sample.tsx");
+  const source = `import { StyleTokens as Tokens, sharedClassName } from "../constants";
 const docs = { className: Tokens.Button };
 const view = <div className={cn(Tokens.Button, sharedClassName)} />;
 render(<code>{docs.className}</code>);`;
-    writeFileSync(filename, source);
-    process.chdir(root);
-    const linter = new Linter({ configType: "flat" });
-    const messages = linter.verify(
-      source,
-      [
-        {
-          files: ["**/*.tsx"],
-          languageOptions: {
-            parser: tsParser,
-            ecmaVersion: "latest",
-            sourceType: "module",
-            parserOptions: { ecmaFeatures: { jsx: true } },
-          },
-          plugins: { pasika: { rules: { "no-styling-class-alias": noStylingClassAliasRule } } },
-          rules: { "pasika/no-styling-class-alias": "error" },
+  const index = projectFixture(sourceRoot, {
+    "constants/styles.ts":
+      'export enum StyleTokens { Button = "rounded px-3" }\nexport const sharedClassName = "px-4";\n',
+    "constants/index.ts": 'export { StyleTokens, sharedClassName } from "./styles";\n',
+    "features/sample.tsx": source,
+  });
+  const rule = projectRule(noStylingClassAlias, () => index);
+  const linter = new Linter({ configType: "flat", cwd: root });
+  const messages = linter.verify(
+    source,
+    [
+      {
+        files: ["**/*.tsx"],
+        languageOptions: {
+          parser: tsParser,
+          ecmaVersion: "latest",
+          sourceType: "module",
+          parserOptions: { ecmaFeatures: { jsx: true } },
         },
-      ],
-      { filename },
-    );
-    expect(messages.map((message) => message.message)).toEqual([MESSAGE, MESSAGE]);
-    expect(readFileSync(filename, "utf8")).toBe(source);
-  } finally {
-    process.chdir(originalCwd);
-    rmSync(root, { recursive: true, force: true });
-  }
+        plugins: { pasika: { rules: { "no-styling-class-alias": rule } } },
+        rules: { "pasika/no-styling-class-alias": "error" },
+      },
+    ],
+    { filename },
+  );
+  expect(messages.map((message) => message.message)).toEqual([MESSAGE, MESSAGE]);
+  expect(index.sources.get(filename)).toBe(source);
 });

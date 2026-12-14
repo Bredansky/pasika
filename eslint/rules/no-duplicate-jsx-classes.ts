@@ -8,22 +8,23 @@
  * @see docs/next-tailwind-guide/rules/tailwind-class-reuse-rule.md
  */
 import path from "node:path";
-import type { Rule } from "eslint";
-import { getJsxClassReuses, getSharedClassReuses } from "../project/jsx-class-reuse";
-import { sourceRootOf } from "./project-root";
+import { analyzeJsxReuse } from "../project/jsx-class-reuse";
+import { projectRule, type ProjectRule } from "./project-rule";
 
-export const noDuplicateJsxClassesRule: Rule.RuleModule = {
+export const noDuplicateJsxClasses: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
     docs: { description: "Extract identical static JSX class sets into reusable components." },
   },
-  create(context) {
+  create(context, index) {
+    if (!index) return {};
     const file = path.resolve(context.filename);
     if (!/\.(?:jsx|tsx)$/.test(file) || /\.(?:test|spec)\.(?:jsx|tsx)$/.test(file)) return {};
-    const root = sourceRootOf(context);
-    const matches = getJsxClassReuses(root).get(file) ?? [];
-    const shared = getSharedClassReuses(root).get(file) ?? [];
+    const root = index.sourceRoot;
+    const analysis = analyzeJsxReuse(index);
+    const matches = analysis.matches.get(file) ?? [];
+    const shared = analysis.shared.get(file) ?? [];
     if (matches.length === 0 && shared.length === 0) return {};
 
     return {
@@ -56,3 +57,5 @@ export const noDuplicateJsxClassesRule: Rule.RuleModule = {
     };
   },
 };
+
+export const noDuplicateJsxClassesRule = projectRule(noDuplicateJsxClasses);

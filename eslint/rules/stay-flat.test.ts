@@ -1,14 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, ruleTester } from "../rule-tester";
-import { stayFlatRule } from "./stay-flat";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { projectRule } from "./project-rule";
+import { stayFlat } from "./stay-flat";
 
-/**
- * The rule reads the whole tree from disk, so the fixture is a real project.
- * Node runs each test file in its own process, which makes the `chdir` below
- * safe: the rule resolves its source root from the working directory.
- */
 const FIXTURE: Record<string, string> = {
   // A flat component that owns exclusive children: must be nested.
   "features/blog/BlogPage.tsx":
@@ -31,13 +25,9 @@ const FIXTURE: Record<string, string> = {
     'import { StatusBadge } from "./status-badge";\nexport function PaymentHistory() { return <StatusBadge />; }\n',
 };
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pasika-stay-flat-")));
-for (const [relativePath, contents] of Object.entries(FIXTURE)) {
-  const filePath = path.join(root, "src", relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, contents);
-}
-process.chdir(root);
+const root = path.resolve("/__pasika_fixture__");
+const index = projectFixture(path.join(root, "src"), FIXTURE);
+const rule = projectRule(stayFlat, () => index);
 
 const file = (relativePath: string): string => path.join(root, "src", relativePath);
 const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
@@ -45,7 +35,7 @@ const read = (relativePath: string): string => FIXTURE[relativePath] ?? "";
 const DOC = "See docs/next-codebase-guide/rules/folder-nesting-rule.md";
 
 void describe("A component MUST stay flat until it has one or more exclusive child components, then MUST be nested in a folder with the same name.", () => {
-  ruleTester.run("stay-flat", stayFlatRule, {
+  ruleTester.run("stay-flat", rule, {
     valid: [
       // Support files are not components, so the component stays flat.
       {
