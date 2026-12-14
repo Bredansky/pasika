@@ -345,6 +345,50 @@ describe("project source loader with an in-memory filesystem and clock", () => {
     expect(reads).toBe(3);
   });
 
+  it("retries incomplete repository directory scans even when discovered metadata stays unchanged", () => {
+    const tree = virtualFileSystem();
+    const projectRoot = path.join(root, "flaky-repository-directory");
+    const visible = path.join(projectRoot, "visible.ts");
+    const nested = path.join(projectRoot, "src");
+    const hidden = path.join(nested, "hidden.ts");
+    tree.write(visible, "export const visible = true;");
+    tree.write(hidden, "export const hidden = true;");
+
+    let accessible = true;
+    let nestedReads = 0;
+    const fs: ProjectFileSystem = {
+      ...tree.fs,
+      readDirectoryWithTypes: (directory) => {
+        if (directory === nested) {
+          nestedReads += 1;
+          if (!accessible) throw new Error("Temporary directory failure");
+        }
+        return tree.fs.readDirectoryWithTypes(directory);
+      },
+    };
+    let now = 0;
+    const loader = createProjectSourceLoader(fs, () => now);
+    const complete = loader.getRepositorySources(projectRoot);
+    expect(complete.sources.get(hidden)).toBe("export const hidden = true;");
+
+    accessible = false;
+    now += 2001;
+    const partial = loader.getRepositorySources(projectRoot);
+    expect([...partial.sources.keys()]).toEqual([visible]);
+    expect(nestedReads).toBe(2);
+
+    now += 2001;
+    const retry = loader.getRepositorySources(projectRoot);
+    expect(retry).not.toBe(partial);
+    expect(nestedReads).toBe(3);
+
+    accessible = true;
+    now += 2001;
+    const recovered = loader.getRepositorySources(projectRoot);
+    expect(recovered.sources.get(hidden)).toBe("export const hidden = true;");
+    expect(nestedReads).toBe(4);
+  });
+
   it("uses typed directory entries without redundant stat calls for known directories", () => {
     const tree = virtualFileSystem();
     const sourceRoot = path.join(root, "typed-src");
