@@ -1,4 +1,9 @@
 import path from "node:path";
+import tsParser from "@typescript-eslint/parser";
+import { Linter } from "eslint";
+import ts from "typescript";
+import { expect, it } from "vitest";
+import { fixtureProgram } from "../project/fixture-program";
 import { buildRepositorySources } from "../project/repository-sources";
 import { describe, fixtureRuleTester } from "../rule-tester";
 import { createConstantEnumReuseRule } from "./constant-enum-reuse";
@@ -30,6 +35,11 @@ const subset = file(
 const duplicateEnum = file(
   "features/beta/payment-copy.ts",
   'export enum PaymentStatus { Failed = "failed", Pending = "pending", Completed = "completed" }',
+);
+const colorEnum = file("features/alpha/color-enum.ts", 'enum ThemeColor { Ink = "#112233", Shade = "#0f0915" }');
+const normalizedColorEnum = file(
+  "features/beta/color-enum.ts",
+  'enum AlternateThemeColor { Shade = "hsl(270 40% 6%)", Ink = "rgb(17,34,51)" }',
 );
 const independentSameShape = file(
   "features/beta/independent-enum.ts",
@@ -174,74 +184,62 @@ const vendorValue = file("features/alpha/vendor-value.ts", 'const vendorValue = 
 const repository = buildRepositorySources(root, files);
 const constantEnumReuseRule = createConstantEnumReuseRule(() => repository);
 
-void describe("Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.", () => {
-  ruleTester.run("constant-enum-reuse: constants", constantEnumReuseRule, {
+void describe("Equal string values alone MUST NOT force independent constants or test fixtures to reuse one declaration.", () => {
+  ruleTester.run("constant-enum-reuse: independent strings", constantEnumReuseRule, {
     valid: [
       original,
+      duplicate,
       color,
+      duplicateColor,
       separateEnumDomains,
       globalEnum,
+      globalEnumMemberConst,
+      sameScope,
+      sameScopeColor,
+      sameScopeEnumMember,
+      enumMemberDifferentCase,
+      equalEnumValueUnrelatedConst,
+      separateStatements,
+      separateScopes,
+      separateCssRoles,
+      separateTableColumns,
+      importedCssDefinitions,
       importedCssConsumer,
+      sameCssRole,
+      sameTableColumn,
       fixtureInFirstTest,
+      fixtureInSecondTest,
+      unrelatedRuntimeFixture,
+      duplicateWithinTest,
       numerics,
       frameworkA,
       frameworkB,
       unrelated,
       rootConstant,
+      rootDuplicate,
       nestedOutsideSrc,
+      nestedOutsideSrcCopy,
       rootEnum,
+      rootEnumConst,
       rootDuplicateFirst,
+      rootDuplicateSecond,
       generatedValue,
       vendorValue,
+      repeatedMember,
+      repeatedMemberConst,
+      singleMemberConst,
+      testFixtureUsingEnumValue,
+      cursorGlyphEnum,
+      cursorTilde,
+      robotsWildcard,
     ],
-    invalid: [
-      { ...rootDuplicate, errors: [{ message: /Constant rootCopy duplicates rootToken in project-settings.ts/ }] },
-      {
-        ...nestedOutsideSrcCopy,
-        errors: [{ message: /Constant scriptCopy duplicates scriptToken in scripts\/reusable.ts/ }],
-      },
-      { ...rootDuplicateSecond, errors: [{ message: /Constant secondRoot duplicates firstRoot in a-root.ts/ }] },
-      { ...sameScope, errors: [{ message: /Constant secondToken duplicates firstToken/ }] },
-      { ...separateCssRoles, errors: [{ message: /Constant visibilityHidden duplicates overflowHidden/ }] },
-      { ...separateTableColumns, errors: [{ message: /Constant sleeveXl duplicates chestS/ }] },
-      { ...importedCssDefinitions, errors: [{ message: /Constant visibilityVisible duplicates overflowVisible/ }] },
-      { ...fixtureInSecondTest, errors: [{ message: /Constant secondFixture duplicates firstFixture/ }] },
-      { ...unrelatedRuntimeFixture, errors: [{ message: /Constant runtimeValue duplicates firstFixture/ }] },
-      { ...duplicateWithinTest, errors: [{ message: /Constant secondFixture duplicates firstFixture/ }] },
-      { ...duplicate, errors: [{ message: /Constant differentName duplicates original/ }] },
-      { ...duplicateColor, errors: [{ message: /Constant redundantColor duplicates baseColor/ }] },
-      { ...separateScopes, errors: [{ message: /Constant localTwo duplicates localOne/ }] },
-      {
-        ...separateStatements,
-        errors: [{ message: /Constant anotherPath duplicates siteHomePath/ }],
-      },
-      { ...sameCssRole, errors: [{ message: /Reuse overflowClipFirst/ }] },
-      { ...sameTableColumn, errors: [{ message: /Reuse firstColumnValue/ }] },
-      { ...sameScopeColor, errors: [{ message: /Constant matchingInk duplicates ink/ }] },
-    ],
-  });
-});
-
-void describe("A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.", () => {
-  ruleTester.run("constant-enum-reuse: enum member reuse", constantEnumReuseRule, {
-    valid: [separateEnumDomains, cursorGlyphEnum, robotsWildcard, cursorTilde],
-    invalid: [
-      { ...globalEnumMemberConst, errors: [{ message: /Constant landing duplicates enum member value/ }] },
-      { ...rootEnumConst, errors: [{ message: /Constant unrelatedName duplicates enum member value/ }] },
-      { ...sameScopeEnumMember, errors: [{ message: /Constant home duplicates enum member value/ }] },
-      { ...enumMemberDifferentCase, errors: [{ message: /Constant home duplicates enum member value/ }] },
-      { ...equalEnumValueUnrelatedConst, errors: [{ message: /Constant separator duplicates enum member value/ }] },
-      { ...repeatedMember, errors: [{ message: /Constant rawPending duplicates enum member value/ }] },
-      { ...repeatedMemberConst, errors: [{ message: /Constant rawPendingAgain duplicates enum member value/ }] },
-      { ...singleMemberConst, errors: [{ message: /Constant totallyDifferentName duplicates enum member value/ }] },
-      { ...testFixtureUsingEnumValue, errors: [{ message: /Constant testOnlyValue duplicates enum member value/ }] },
-    ],
+    invalid: [],
   });
 });
 
 void describe("Two complete TypeScript enums with identical value sets MUST reuse one canonical enum throughout the project.", () => {
   ruleTester.run("constant-enum-reuse: identical enums", constantEnumReuseRule, {
-    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum, singleMemberEnum],
+    valid: [valueEnum, subset, partial, numericEnum, anotherTestEnum, singleMemberEnum, colorEnum],
     invalid: [
       {
         ...duplicateEnum,
@@ -269,6 +267,10 @@ void describe("Two complete TypeScript enums with identical value sets MUST reus
         errors: [{ message: /Enum RenamedStatus has the same complete value set as SingleStatus/ }],
       },
       { ...rootEnumCopy, errors: [{ message: /Enum RenamedRootMode has the same complete value set as RootMode/ }] },
+      {
+        ...normalizedColorEnum,
+        errors: [{ message: /Enum AlternateThemeColor has the same complete value set as ThemeColor/ }],
+      },
     ],
   });
 });
@@ -282,7 +284,86 @@ void describe("enum member aliases", () => {
 
 void describe("Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent framework metadata exports, so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.", () => {
   ruleTester.run("constant-enum-reuse: next image metadata", constantEnumReuseRule, {
-    valid: [frameworkA, frameworkB, frameworkC, frameworkD, metadataDuplicateA],
-    invalid: [{ ...metadataDuplicateB, errors: [{ message: /Constant contentType duplicates contentType/ }] }],
+    valid: [frameworkA, frameworkB, frameworkC, frameworkD, metadataDuplicateA, metadataDuplicateB],
+    invalid: [],
+  });
+});
+
+function lintTypedStrings(sourceFiles: Record<string, string>, entry: string): string[] {
+  const project = path.resolve("/__pasika_string_domains__");
+  const sources = new Map(
+    Object.entries(sourceFiles).map(([relative, code]) => [path.join(project, "src", relative), code]),
+  );
+  const program = fixtureProgram(project, sources, {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    types: [],
+  });
+  const typedRepository = buildRepositorySources(project, sources);
+  const filename = path.join(project, "src", entry);
+  const typedRule = createConstantEnumReuseRule(() => typedRepository);
+  return new Linter({ cwd: project })
+    .verify(
+      sources.get(filename) ?? "",
+      [
+        {
+          files: ["**/*.ts"],
+          languageOptions: { parser: tsParser, parserOptions: { programs: [program] } },
+          plugins: { pasika: { rules: { "constant-enum-reuse": typedRule } } },
+          rules: { "pasika/constant-enum-reuse": "error" },
+        },
+      ],
+      { filename },
+    )
+    .map((item) => item.message);
+}
+
+void describe("Equal string constants MUST reuse one canonical definition only when a shared typed semantic domain proves their identity; matching text alone MUST NOT force extraction or cross-module imports.", () => {
+  it("reports duplicates under one shared domain but leaves a second typed domain alone", () => {
+    const sourceFiles = {
+      "contracts.ts":
+        'export type PadCharacter = "0" | " "; export type TokenValue = "0" | "x"; export function pad(_value: PadCharacter) {} export function token(_value: TokenValue) {}',
+      "constants/pad.ts": 'export const timerPad = "0";',
+      "consumer.ts":
+        'import { timerPad } from "./constants/pad"; import { pad, token } from "./contracts"; const duplicatePad = "0"; const otherToken = "0"; pad(timerPad); pad(duplicatePad); token(otherToken);',
+    };
+    expect(lintTypedStrings(sourceFiles, "consumer.ts")).toEqual([
+      expect.stringContaining('Reuse timerPad from src/constants/pad.ts instead of redefining "0"'),
+    ]);
+    expect(lintTypedStrings(sourceFiles, "constants/pad.ts")).toEqual([]);
+  });
+
+  it("preserves equal timer padding and video defaults across independent contracts", () => {
+    const sourceFiles = {
+      "timer.ts":
+        'type PadCharacter = "0" | " "; declare function pad(value: PadCharacter): void; const timerPad = "0"; pad(timerPad);',
+      "video.ts":
+        'type VideoFallback = "0" | "unknown"; declare function fallback(value: VideoFallback): void; const videoFallback = "0"; fallback(videoFallback);',
+    };
+    expect(lintTypedStrings(sourceFiles, "timer.ts")).toEqual([]);
+    expect(lintTypedStrings(sourceFiles, "video.ts")).toEqual([]);
+  });
+
+  it("does not require equal untyped strings to share a global constant", () => {
+    const sourceFiles = {
+      "timer.ts": 'const timerPad = "0"; export function timer() { return timerPad; }',
+      "video.ts": 'const videoFallback = "0"; export function video() { return videoFallback; }',
+    };
+    expect(lintTypedStrings(sourceFiles, "timer.ts")).toEqual([]);
+    expect(lintTypedStrings(sourceFiles, "video.ts")).toEqual([]);
+  });
+});
+
+void describe("A string `const` MUST NOT be forced to reuse a matching TypeScript enum member solely because its literal value is equal; a proven shared semantic contract is required.", () => {
+  it("does not mistake equal literals for enum domain membership", () => {
+    const sourceFiles = {
+      "contract.ts":
+        'export enum SyncState { Idle = "idle", Active = "active" } export function setState(_status: SyncState) {}',
+      "consumer.ts":
+        'import { SyncState, setState } from "./contract"; const rawIdle = "idle"; setState(SyncState.Idle); setState(rawIdle);',
+    };
+    expect(lintTypedStrings(sourceFiles, "consumer.ts")).toEqual([]);
   });
 });

@@ -6,13 +6,13 @@ Unnamed runtime values hide their intent and make changes harder to audit.
 - When specified, static Next.js [`config.matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher) values and string or numeric options passed directly to [`next/font/google`](https://nextjs.org/docs/app/api-reference/components/font#google-fonts) or [`next/font/local`](https://nextjs.org/docs/app/api-reference/components/font#local-fonts) loaders MUST be written as inline literals for build-time analysis; these are compiler requirements, not exceptions based on file type.
 - A parameter, variable, or property with a proven closed set of two or more values MUST use a TypeScript `enum`; enum members MUST NOT be reused across incompatible semantic domains.
 - Two complete TypeScript enums with identical value sets MUST reuse one canonical enum throughout the project.
-- Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.
-- A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.
+- Equal string constants MUST reuse one canonical definition only when a shared typed semantic domain proves their identity; matching text alone MUST NOT force extraction or cross-module imports.
+- A string `const` MUST NOT be forced to reuse a matching TypeScript enum member solely because its literal value is equal; a proven shared semantic contract is required.
 - Identical numeric values MUST reuse one canonical definition when a shared typed contract proves their identity.
 - Repeated construction of the same supported CSS transform function in intrinsic JSX style objects MUST reuse a shared utility instead of individual syntax fragments.
 - A constant's name MUST be `camelCase`, except when a framework requires an exact export name.
 - Next.js image metadata files (`icon`, `apple-icon`, `opengraph-image`, and `twitter-image` under `app/`) MAY each declare their own named `contentType` constant. These are independent [framework metadata exports](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/app-icons#contenttype), so identical MIME values in separate image routes MUST NOT trigger cross-file constant reuse.
-- Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.
+- Constants and enums MUST remain local unless they have independent consumers of the same semantic value or a shared typed contract establishes their common ownership.
 - Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.
 - A support constant used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's `constants/`; one used by multiple features belongs in `src/constants/`.
 - A `constants/` file MUST split exported constants whose direct consumers have different CCFs.
@@ -104,7 +104,7 @@ enum SyncState {
 const initialState = "idle";
 ```
 
-Why: `initialState` duplicates `SyncState.Idle` by value, regardless of its name. A single-member enum is valid and must be reused.
+Why: the initialization belongs to the `SyncState` domain; the enum member already expresses that state. Equal strings outside that domain do not prove reuse.
 
 ## Correct — Reuse a Single-Member Enum Directly
 
@@ -294,6 +294,31 @@ setMaximumAttachments(maxAttachmentCount);
 ```
 
 Why: retry limits and attachment limits represent independent requirements.
+
+## Incorrect — Coupling Independent String Values
+
+```ts
+// countdown.ts
+export const timerPadCharacter = "0";
+
+// video-duration.ts
+import { timerPadCharacter } from "./countdown";
+const missingDurationPart = timerPadCharacter;
+```
+
+Why: a timer's display padding and a missing duration's fallback share a character, not a semantic contract. Changing either one should not affect the other.
+
+## Correct — Keep Equal but Independent Strings Local
+
+```ts
+// countdown.ts
+const timerPadCharacter = "0";
+
+// video-duration.ts
+const missingDurationPart = "0";
+```
+
+Why: each value has a local owner. Reuse across files becomes mandatory only when a shared typed contract establishes identical semantics.
 
 ## Incorrect — `as const` Object for a Fixed Set of Values
 

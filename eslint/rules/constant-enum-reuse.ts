@@ -1,10 +1,9 @@
 /**
  * ESLint rule: pasika/constant-enum-reuse
  *
- * String constants reuse canonical declarations across project-owned files
- * and scopes, with a conservative exception for single-character punctuation
- * across files where equal values alone cannot establish domain identity.
- * Enum member values supersede string const declarations regardless of names.
+ * Compare complete enum value sets, but require proven typed semantic domains
+ * before asking string constants to share a value. Equal strings alone do not
+ * establish that independent declarations have the same owner.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -15,19 +14,9 @@ import { getRepositorySources } from "../project/load-project";
 import type { RepositorySources } from "../project/repository-sources";
 import { sourceRootOf } from "./project-root";
 import { reportRepeatedCssTransforms } from "./repeated-css-transforms";
+import { reportRepeatedDomainValues } from "./repeated-domain-values";
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
-
-interface Definition {
-  file: string;
-  line: number;
-  column: number;
-  name: string;
-  value: string;
-  kind: "const" | "member";
-  enumName?: string;
-  frameworkOwned: boolean;
-}
 
 interface EnumDefinition {
   file: string;
@@ -122,20 +111,12 @@ function enumInitializer(node: ts.Expression | undefined): string | undefined {
   return undefined;
 }
 
-function sourceLocation(source: ts.SourceFile, node: ts.Node): Pick<Definition, "line" | "column"> {
+function sourceLocation(source: ts.SourceFile, node: ts.Node): Pick<EnumDefinition, "line" | "column"> {
   const loc = source.getLineAndCharacterOfPosition(node.getStart(source));
   return { line: loc.line + 1, column: loc.character };
 }
 
-/** Compiler-owned metadata exports must be redeclared by Next.js in each route. */
-function isFrameworkOwnedMetadata(file: string, name: string): boolean {
-  return (
-    name === "contentType" &&
-    /[\\/]app[\\/](?:.*[\\/])?(?:icon|apple-icon|opengraph-image|twitter-image)\.[jt]sx?$/u.test(file)
-  );
-}
-
-function scan(file: string, text: string): { definitions: Definition[]; enums: EnumDefinition[] } {
+function scan(file: string, text: string): EnumDefinition[] {
   const source = ts.createSourceFile(
     file,
     text,
@@ -143,7 +124,6 @@ function scan(file: string, text: string): { definitions: Definition[]; enums: E
     true,
     /\.[jt]sx$/iu.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
-  const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
   function visit(node: ts.Node): void {
     if (ts.isEnumDeclaration(node)) {
@@ -163,55 +143,18 @@ function scan(file: string, text: string): { definitions: Definition[]; enums: E
           complete = false;
           continue;
         }
-        const { line, column } = sourceLocation(source, member.name);
-        definitions.push({
-          file,
-          line,
-          column,
-          name,
-          value,
-          kind: "member",
-          enumName: node.name.text,
-          frameworkOwned: false,
-        });
         members.push({ name, value });
       }
       if (complete) {
         const { line, column } = sourceLocation(source, node.name);
         enums.push({ file, line, column, name: node.name.text, members });
       }
-      // Never traverse enum initializers as constant definitions.
       return;
-    }
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      ts.isVariableDeclarationList(node.parent) &&
-      node.parent.flags === ts.NodeFlags.Const
-    ) {
-      const raw = stringInitializer(node.initializer);
-      if (raw !== undefined) {
-        const { line, column } = sourceLocation(source, node.name);
-        definitions.push({
-          file,
-          line,
-          column,
-          name: node.name.text,
-          value: normalizedString(raw),
-          kind: "const",
-          frameworkOwned: isFrameworkOwnedMetadata(file, node.name.text),
-        });
-      }
     }
     ts.forEachChild(node, visit);
   }
   visit(source);
-  return { definitions, enums };
-}
-
-/** Single-character punctuation is often shared by unrelated protocols and UI domains. */
-function isAmbiguousSymbol(value: string): boolean {
-  return /^string:[^\p{L}\p{N}\s]$/u.test(value);
+  return enums;
 }
 
 function add(findings: Map<string, Finding[]>, item: Finding & { file: string }): void {
@@ -222,13 +165,10 @@ function add(findings: Map<string, Finding[]>, item: Finding & { file: string })
 
 function build(sources: ReadonlyMap<string, string>, root: string): Map<string, Finding[]> {
   const findings = new Map<string, Finding[]>();
-  const definitions: Definition[] = [];
   const enums: EnumDefinition[] = [];
   for (const [file, text] of sources) {
     try {
-      const result = scan(file, text);
-      definitions.push(...result.definitions);
-      enums.push(...result.enums);
+      enums.push(...scan(file, text));
     } catch {
       // Broken or removed source files are handled by ESLint/parser itself.
     }
@@ -258,54 +198,6 @@ function build(sources: ReadonlyMap<string, string>, root: string): Map<string, 
     }
   }
 
-  // Compare identical string values project-wide, including test fixtures.
-  const stringConstants = new Map<string, Definition[]>();
-  for (const item of definitions) {
-    if (item.kind !== "const") continue;
-    const key = item.value;
-    const peers = stringConstants.get(key) ?? [];
-    peers.push(item);
-    stringConstants.set(key, peers);
-  }
-  const enumMembers = definitions.filter((item) => item.kind === "member");
-  for (const raw of stringConstants.values()) {
-    const peers = raw.filter((item) => !item.frameworkOwned);
-    if (peers.length === 0) continue;
-    const unanchored: Definition[] = [];
-    for (const item of peers) {
-      const members = enumMembers.filter(
-        (member) => member.value === item.value && (!isAmbiguousSymbol(item.value) || item.file === member.file),
-      );
-      if (members.length === 0) {
-        unanchored.push(item);
-        continue;
-      }
-      // A single string value can belong to multiple enums. Prefer a local
-      // example for the diagnostic, without treating any enum as authoritative.
-      const choices = members.filter((member) => member.file === item.file);
-      const candidates = choices.length > 0 ? choices : members;
-      candidates.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
-      const member = candidates[0];
-      if (!member) continue;
-      const reference = `${String(member.enumName)}.${member.name}`;
-      const relative = path.relative(root, member.file).replaceAll(path.sep, "/");
-      add(findings, {
-        ...item,
-        message: `Constant ${item.name} duplicates enum member value (e.g. ${reference} in ${relative}). Reuse an enum member instead. ${DOC}`,
-      });
-    }
-    if (unanchored.length < 2) continue;
-    unanchored.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
-    for (const duplicate of unanchored.slice(1)) {
-      const reuse = unanchored[0];
-      if (!reuse) continue;
-      const relative = path.relative(root, reuse.file).replaceAll(path.sep, "/");
-      add(findings, {
-        ...duplicate,
-        message: `Constant ${duplicate.name} duplicates ${reuse.name} in ${relative} (same string value across project-owned sources). Reuse ${reuse.name}. ${DOC}`,
-      });
-    }
-  }
   return findings;
 }
 
@@ -315,8 +207,7 @@ export function createConstantEnumReuseRule(repositoryFor: (root: string) => Rep
       schema: [],
       type: "problem",
       docs: {
-        description:
-          "Reuse identical string constants and reject any string const that duplicates an enum member value.",
+        description: "Compare complete enum value sets and reuse strings only within proven typed semantic domains.",
       },
     },
     create(context) {
@@ -327,7 +218,10 @@ export function createConstantEnumReuseRule(repositoryFor: (root: string) => Rep
       const current = findingsFor(repositoryFor(root)).get(file) ?? [];
       return {
         Program(node) {
-          if (file.startsWith(sourceRoot + path.sep)) reportRepeatedCssTransforms(context, sourceRoot);
+          if (file.startsWith(sourceRoot + path.sep)) {
+            reportRepeatedCssTransforms(context, sourceRoot);
+            reportRepeatedDomainValues(context, sourceRoot, "string");
+          }
           for (const finding of current) {
             context.report({
               node,

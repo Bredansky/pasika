@@ -49,8 +49,15 @@ const FIXTURE: Record<string, string> = {
 
   // A root constants barrel re-exports a feature-local constant. The consumer
   // imports through the barrel, so the placement graph must follow the export.
-  "constants/index.ts": 'export * from "./feature-only";\n',
+  "constants/index.ts":
+    'export * from "./feature-only";\nexport * from "./timer-value-pad-symbol";\nexport * from "./unrelated";\n',
   "constants/feature-only.ts": "export const featureOnlyConstant = 1;\n",
+  "constants/timer-value-pad-symbol.ts": 'export const timerValuePadSymbol = "0";',
+  "constants/unrelated.ts": 'export const unrelated = "different-semantic-value";',
+  "features/stream/stream-countdown/timer.tsx":
+    'import { timerValuePadSymbol } from "@/constants"; export function Timer() { return <span>{timerValuePadSymbol}</span>; }',
+  "features/other/unrelated.tsx":
+    'import { unrelated } from "@/constants"; export function Unrelated() { return <span>{unrelated}</span>; }',
   "features/billing/root-consumer.tsx":
     'import { featureOnlyConstant } from "@/constants";\nexport function RootConsumer() { return <span>{featureOnlyConstant}</span>; }\n',
 
@@ -330,6 +337,23 @@ void describe("Outside configuration modules, shared constants and enums MUST li
           {
             message:
               "featureOnlyConstant has only one source consumer (src/features/billing/root-consumer.tsx); declare it in that file instead of extracting a constants/ folder. See docs/next-codebase-guide/rules/constants-rule.md",
+          },
+        ],
+      },
+    ],
+  });
+});
+
+void describe("Constants and enums MUST remain local unless they have independent consumers of the same semantic value or a shared typed contract establishes their common ownership.", () => {
+  ruleTester.run("support-file-placement: one owner through a root constants barrel", supportFilePlacementRule, {
+    valid: [],
+    invalid: [
+      {
+        ...ok("constants/timer-value-pad-symbol.ts"),
+        errors: [
+          {
+            message:
+              "timerValuePadSymbol has only one source consumer (src/features/stream/stream-countdown/timer.tsx); declare it in that file instead of extracting a constants/ folder. See docs/next-codebase-guide/rules/constants-rule.md",
           },
         ],
       },

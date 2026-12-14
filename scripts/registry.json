@@ -566,14 +566,14 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Identical string values declared as `const` MUST reuse one canonical `const` definition throughout the project.",
-      "hash": "0d5230391b",
+      "text": "Equal string constants MUST reuse one canonical definition only when a shared typed semantic domain proves their identity; matching text alone MUST NOT force extraction or cross-module imports.",
+      "hash": "b65c7782e0",
       "ref": "pasika/constant-enum-reuse"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "A string `const` MUST NOT duplicate the value of any TypeScript enum member anywhere in the project; reuse an enum member instead.",
-      "hash": "98ca04ffb9",
+      "text": "A string `const` MUST NOT be forced to reuse a matching TypeScript enum member solely because its literal value is equal; a proven shared semantic contract is required.",
+      "hash": "5cc709d5f1",
       "ref": "pasika/constant-enum-reuse"
     },
     {
@@ -602,9 +602,9 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
-      "text": "Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.",
-      "hash": "1ba4efe48b",
-      "ref": "pasika/value-extraction, pasika/enum-placement, pasika/no-mixed-concerns, pasika/constant-enum-reuse"
+      "text": "Constants and enums MUST remain local unless they have independent consumers of the same semantic value or a shared typed contract establishes their common ownership.",
+      "hash": "78d5ea19e0",
+      "ref": "pasika/value-extraction, pasika/enum-placement, pasika/no-mixed-concerns, pasika/constant-enum-reuse, pasika/support-file-placement"
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
