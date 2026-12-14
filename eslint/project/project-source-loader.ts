@@ -167,6 +167,7 @@ export function createProjectSourceLoader(
     const cached = repositoryCache.get(root);
     if (cached && now - cached.checkedAt < REVALIDATE_AFTER_MS) return cached.snapshot;
     const files: string[] = [];
+    let scanComplete = true;
     function visit(directory: string): void {
       try {
         for (const entry of fs.readDirectoryWithTypes(directory)) {
@@ -175,6 +176,7 @@ export function createProjectSourceLoader(
           else if (entry.isFile() && isRepositorySourceFile(root, file)) files.push(file);
         }
       } catch {
+        scanComplete = false;
         // An inaccessible directory cannot contribute source text.
       }
     }
@@ -192,7 +194,7 @@ export function createProjectSourceLoader(
         }
       }),
     );
-    let complete = signatures.size === files.length;
+    let complete = scanComplete && signatures.size === files.length;
     if (cached?.fingerprint === fingerprint && cached.complete && complete) {
       cached.checkedAt = now;
       return cached.snapshot;
