@@ -85,6 +85,7 @@ import { supportFilePlacementRule } from "./rules/support-file-placement";
 import { supportFolderShapeRule } from "./rules/support-folder-shape";
 import { tailwindRules } from "./rules/tailwind/index";
 import { typeExtractionRule } from "./rules/type-extraction";
+import { typeSchemaConstantsRule } from "./rules/type-schema-constants";
 import { uiStateRule } from "./rules/ui-state";
 import { unknownUtilityRule } from "./rules/unknown-utility";
 import { utilFileNameRule } from "./rules/util-file-name";
@@ -136,6 +137,7 @@ const pasikaNextjsAppRules = {
   "type-extraction": typeExtractionRule,
   "zod-schema-validation": zodSchemaValidationRule,
   "schema-casing": schemaCasingRule,
+  "type-schema-constants": typeSchemaConstantsRule,
   "source-under-src": sourceUnderSrcRule,
   "zirka-baseline": zirkaBaselineRule,
   // Next.js/React application rules.

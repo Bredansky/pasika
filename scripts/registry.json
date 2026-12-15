@@ -1190,6 +1190,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
+      "text": "Module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.",
+      "hash": "fd32292297",
+      "ref": "pasika/type-schema-constants"
+    },
+    {
+      "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
       "text": "A type or schema used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's matching `types/` or `schemas/` folder; one used by multiple features belongs at root.",
       "hash": "31e8950455",
       "ref": "pasika/support-file-placement"
