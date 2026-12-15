@@ -1,8 +1,8 @@
 /**
  * ESLint rule: pasika/type-schema-constants
  *
- * Module-level constants in schemas/ must be Zod schemas; runtime constants
- * are prohibited in types/ because those files own type declarations.
+ * Module-level constants in schemas/ must be Zod schemas; types/ files
+ * may contain only TypeScript type declarations and type-only imports/exports.
  *
  * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
  */
@@ -176,11 +176,46 @@ function isConstStatement(statement: ts.Statement, source: ts.SourceFile): state
   return ts.isVariableStatement(statement) && /^const\s/u.test(statement.declarationList.getText(source));
 }
 
+/** Imports and re-exports of types do not declare runtime values. */
+function isTypeOnlyStatement(statement: ts.Statement): boolean {
+  if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) return true;
+  if (ts.isModuleDeclaration(statement)) {
+    return (
+      Boolean(statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) &&
+      statement.body !== undefined &&
+      ts.isModuleBlock(statement.body) &&
+      statement.body.statements.every(isTypeOnlyStatement)
+    );
+  }
+  if (ts.isImportDeclaration(statement)) {
+    const clause = statement.importClause;
+    if (!clause) return false;
+    if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return true;
+    const named = clause.namedBindings;
+    return (
+      !clause.name &&
+      named !== undefined &&
+      ts.isNamedImports(named) &&
+      named.elements.length > 0 &&
+      named.elements.every((element) => element.isTypeOnly)
+    );
+  }
+  if (ts.isExportDeclaration(statement)) {
+    if (statement.isTypeOnly) return true;
+    return (
+      statement.exportClause !== undefined &&
+      ts.isNamedExports(statement.exportClause) &&
+      statement.exportClause.elements.every((element) => element.isTypeOnly)
+    );
+  }
+  return ts.isEmptyStatement(statement);
+}
+
 export const typeSchemaConstantsRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Allow only Zod constants in schemas/ and no runtime constants in types/." },
+    docs: { description: "Require Zod-valued constants in schemas/ and TypeScript type declarations in types/." },
   },
   create(context) {
     const filename = path.resolve(context.filename);
@@ -202,6 +237,19 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
           true,
           filename.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
         );
+        if (supportFolder === "types") {
+          for (const statement of source.statements) {
+            if (isTypeOnlyStatement(statement)) continue;
+            const start = source.getLineAndCharacterOfPosition(statement.getStart(source));
+            context.report({
+              loc: { line: start.line + 1, column: start.character },
+              message:
+                "types/ files must contain only TypeScript type declarations and type-only imports or exports. " +
+                "See docs/next-codebase-guide/rules/types-and-schemas-rule.md",
+            });
+          }
+          return;
+        }
         const namespaces = new Set<string>();
         const factories = new Set<string>();
         const importedSchemas = new Set<string>();
@@ -236,11 +284,8 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
 
         for (const statement of source.statements) {
           if (!isConstStatement(statement, source)) continue;
-          // Ambient declarations do not produce runtime values.
-          if (statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) continue;
           for (const declaration of statement.declarationList.declarations) {
             if (
-              supportFolder === "schemas" &&
               declaration.initializer &&
               zodSchemaExpression(declaration.initializer, namespaces, factories, importedSchemas, declarations)
             ) {
@@ -249,12 +294,9 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
             const start = source.getLineAndCharacterOfPosition(declaration.getStart(source));
             const name = declaration.name.getText(source);
             const message =
-              supportFolder === "types"
-                ? `${name} is a runtime constant. types/ files must not declare runtime constants. ` +
-                  "See docs/next-codebase-guide/rules/types-and-schemas-rule.md"
-                : `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; ` +
-                  "move supporting values into their owning config or constants module. " +
-                  "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
+              `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; ` +
+              "move supporting values into their owning config or constants module. " +
+              "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
             context.report({
               loc: { line: start.line + 1, column: start.character },
               message,

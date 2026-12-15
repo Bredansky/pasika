@@ -8,10 +8,11 @@ const file = (name: string): string => path.join(root, "src", name);
 const zodImport = 'import { z } from "zod";\n';
 const violation = (name: string): string =>
   `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; move supporting values into their owning config or constants module. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`;
-const typeViolation = (name: string): string =>
-  `${name} is a runtime constant. types/ files must not declare runtime constants. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`;
+const typeViolation =
+  "types/ files must contain only TypeScript type declarations and type-only imports or exports. " +
+  "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
 
-void describe("Module-level constants in `schemas/` MUST be Zod schemas, and module-level constants in `types/` MUST be ambient declarations.", () => {
+void describe("Module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.", () => {
   tester.run("type-schema-constants", typeSchemaConstantsRule, {
     valid: [
       {
@@ -52,9 +53,12 @@ void describe("Module-level constants in `schemas/` MUST be Zod schemas, and mod
         code: "import type { User } from './user'; export type Profile = { user: User };",
         filename: file("features/profile/types/index.ts"),
       },
+      { code: 'export type * from "./user";', filename: file("types/index.ts") },
+      { code: 'export { type User } from "./user";', filename: file("types/index.ts") },
+      { code: 'import { type User } from "./user"; export type Profile = User;', filename: file("types/index.ts") },
       {
-        code: "declare const typeBrand: unique symbol; export type Brand = typeof typeBrand;",
-        filename: file("types/index.ts"),
+        code: 'export {}; declare module "next-auth" { interface Session { user?: { id: string } } }',
+        filename: file("types/next-auth.ts"),
       },
       { code: "const defaultCount = 1;", filename: file("types/account.test.ts") },
       { code: "const defaultCount = 1;", filename: file("features/profile/types/index.spec.ts") },
@@ -101,22 +105,57 @@ export const streamPlatformSchema = z.enum(streamPlatforms);`,
       {
         code: "export const defaultCount = 1; export type Account = { count: number };",
         filename: file("types/index.ts"),
-        errors: [{ message: typeViolation("defaultCount") }],
+        errors: [{ message: typeViolation }],
       },
       {
         code: "const allowedPlatforms = ['youtube', 'twitch']; export type Platform = string;",
         filename: file("features/stream/types/index.ts"),
-        errors: [{ message: typeViolation("allowedPlatforms") }],
+        errors: [{ message: typeViolation }],
       },
       {
         code: "import { z } from 'zod'; const profileSchema = z.string(); export type Profile = string;",
         filename: file("config/profile/types/index.ts"),
-        errors: [{ message: typeViolation("profileSchema") }],
+        errors: [{ message: typeViolation }, { message: typeViolation }],
       },
       {
         code: "const first = 'a', second = 'b';",
         filename: file("types/index.ts"),
-        errors: [{ message: typeViolation("first") }, { message: typeViolation("second") }],
+        errors: [{ message: typeViolation }],
+      },
+      {
+        code: "declare const typeBrand: unique symbol; export type Brand = typeof typeBrand;",
+        filename: file("types/index.ts"),
+        errors: [{ message: typeViolation }],
+      },
+      {
+        code: "export function formatName(value: string) { return value; }",
+        filename: file("features/profile/types/index.ts"),
+        errors: [{ message: typeViolation }],
+      },
+      {
+        code: "export enum Status { Active = 'active' }",
+        filename: file("types/index.ts"),
+        errors: [{ message: typeViolation }],
+      },
+      {
+        code: "export class User {}",
+        filename: file("types/index.ts"),
+        errors: [{ message: typeViolation }],
+      },
+      {
+        code: "import { value } from './values'; export type Profile = typeof value;",
+        filename: file("types/index.ts"),
+        errors: [{ message: typeViolation }],
+      },
+      {
+        code: "export { value } from './values';",
+        filename: file("types/index.ts"),
+        errors: [{ message: typeViolation }],
+      },
+      {
+        code: 'import "next-auth"; declare module "next-auth" { interface Session { id: string } }',
+        filename: file("types/next-auth.ts"),
+        errors: [{ message: typeViolation }],
       },
     ],
   });
