@@ -9,166 +9,32 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import ts from "typescript";
+import { typedParserServices } from "./contract-ownership";
 import { sourceRootOf } from "./project-root";
 
-const ZOD_FACTORIES = new Set([
-  "any",
-  "array",
-  "bigint",
-  "boolean",
-  "codec",
-  "custom",
-  "date",
-  "datetime",
-  "discriminatedUnion",
-  "duration",
-  "email",
-  "enum",
-  "file",
-  "function",
-  "instanceof",
-  "intersection",
-  "lazy",
-  "literal",
-  "looseObject",
-  "map",
-  "nan",
-  "never",
-  "null",
-  "number",
-  "object",
-  "optional",
-  "partialRecord",
-  "promise",
-  "record",
-  "set",
-  "strictObject",
-  "string",
-  "symbol",
-  "templateLiteral",
-  "time",
-  "tuple",
-  "undefined",
-  "union",
-  "unknown",
-  "url",
-  "uuid",
-  "void",
-]);
+/** Use the schema's real Zod base type, not a hardcoded method or factory vocabulary. */
+function isZodSchemaType(type: ts.Type, checker: ts.TypeChecker, visited = new Set<ts.Type>()): boolean {
+  if (visited.has(type) || type.flags === ts.TypeFlags.Any || type.flags === ts.TypeFlags.Unknown) return false;
+  if (type.getConstructSignatures().length > 0) return false;
+  visited.add(type);
 
-const ZOD_SCHEMA_METHODS = new Set([
-  "and",
-  "array",
-  "brand",
-  "catch",
-  "check",
-  "cuid",
-  "default",
-  "describe",
-  "datetime",
-  "email",
-  "extend",
-  "finite",
-  "gte",
-  "gt",
-  "guid",
-  "int",
-  "ipv4",
-  "ipv6",
-  "length",
-  "lte",
-  "lt",
-  "lowercase",
-  "max",
-  "merge",
-  "meta",
-  "min",
-  "nonnegative",
-  "nonpositive",
-  "nonoptional",
-  "nullable",
-  "nullish",
-  "omit",
-  "optional",
-  "or",
-  "partial",
-  "passthrough",
-  "pick",
-  "pipe",
-  "positive",
-  "prefault",
-  "readonly",
-  "refine",
-  "regex",
-  "required",
-  "safe",
-  "safeExtend",
-  "strict",
-  "toLowerCase",
-  "toUpperCase",
-  "superRefine",
-  "transform",
-  "trim",
-  "ulid",
-  "uppercase",
-  "url",
-  "uuid",
-]);
+  if (type.isUnion()) return type.types.every((part) => isZodSchemaType(part, checker, visited));
+  if (type.isIntersection()) return type.types.some((part) => isZodSchemaType(part, checker, visited));
 
-/** Remove wrappers without changing whether the underlying value is a schema. */
-function unwrap(expression: ts.Expression): ts.Expression {
+  const symbol = type.getSymbol();
   if (
-    ts.isParenthesizedExpression(expression) ||
-    ts.isAsExpression(expression) ||
-    ts.isSatisfiesExpression(expression) ||
-    ts.isTypeAssertionExpression(expression) ||
-    ts.isNonNullExpression(expression)
-  ) {
-    return unwrap(expression.expression);
-  }
-  return expression;
-}
-
-function zodSchemaExpression(
-  expression: ts.Expression,
-  namespaces: ReadonlySet<string>,
-  factories: ReadonlySet<string>,
-  importedSchemas: ReadonlySet<string>,
-  declarations: ReadonlyMap<string, ts.Expression | undefined>,
-  visiting = new Set<string>(),
-): boolean {
-  const value = unwrap(expression);
-  if (ts.isIdentifier(value)) {
-    if (importedSchemas.has(value.text)) return true;
-    const declaration = declarations.get(value.text);
-    if (!declaration || visiting.has(value.text)) return false;
-    visiting.add(value.text);
-    const result = zodSchemaExpression(declaration, namespaces, factories, importedSchemas, declarations, visiting);
-    visiting.delete(value.text);
-    return result;
-  }
-  if (!ts.isCallExpression(value)) return false;
-  const callee = unwrap(value.expression);
-  if (ts.isIdentifier(callee)) return factories.has(callee.text);
-  if (!ts.isPropertyAccessExpression(callee)) return false;
-
-  const receiver = unwrap(callee.expression);
-  if (ts.isIdentifier(receiver) && namespaces.has(receiver.text) && ZOD_FACTORIES.has(callee.name.text)) {
-    return true;
-  }
-  if (
-    ts.isPropertyAccessExpression(receiver) &&
-    ts.isIdentifier(receiver.expression) &&
-    namespaces.has(receiver.expression.text) &&
-    (receiver.name.text === "coerce" || receiver.name.text === "iso") &&
-    ZOD_FACTORIES.has(callee.name.text)
+    (symbol?.name === "ZodType" || symbol?.name === "$ZodType") &&
+    symbol.declarations?.some((declaration) =>
+      /(?:^|\/)node_modules\/zod\//u.test(declaration.getSourceFile().fileName.replaceAll("\\", "/")),
+    )
   ) {
     return true;
   }
-  return (
-    ZOD_SCHEMA_METHODS.has(callee.name.text) &&
-    zodSchemaExpression(receiver, namespaces, factories, importedSchemas, declarations, visiting)
-  );
+
+  // Follow both Zod's inheritance hierarchy and user-defined Zod subclasses.
+  const declared = symbol ? checker.getDeclaredTypeOfSymbol(symbol) : type;
+  if (!declared.isClassOrInterface()) return false;
+  return declared.getBaseTypes()?.some((base) => isZodSchemaType(base, checker, visited)) ?? false;
 }
 
 /** Module-scope const lists, not `let` or `var` bindings. */
@@ -230,13 +96,16 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
 
     return {
       Program() {
-        const source = ts.createSourceFile(
-          filename,
-          context.sourceCode.text,
-          ts.ScriptTarget.Latest,
-          true,
-          filename.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-        );
+        const services = typedParserServices(context.sourceCode.parserServices);
+        const source =
+          services?.program.getSourceFile(filename) ??
+          ts.createSourceFile(
+            filename,
+            context.sourceCode.text,
+            ts.ScriptTarget.Latest,
+            true,
+            filename.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+          );
         if (supportFolder === "types") {
           for (const statement of source.statements) {
             if (isTypeOnlyStatement(statement)) continue;
@@ -250,44 +119,14 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
           }
           return;
         }
-        const namespaces = new Set<string>();
-        const factories = new Set<string>();
-        const importedSchemas = new Set<string>();
-        const declarations = new Map<string, ts.Expression | undefined>();
-
-        for (const statement of source.statements) {
-          if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
-            const bindings = statement.importClause?.namedBindings;
-            if (statement.moduleSpecifier.text === "zod") {
-              if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
-              if (bindings && ts.isNamedImports(bindings)) {
-                for (const element of bindings.elements) {
-                  const original = element.propertyName?.text ?? element.name.text;
-                  if (original === "z") namespaces.add(element.name.text);
-                  if (ZOD_FACTORIES.has(original)) factories.add(element.name.text);
-                }
-              }
-            } else if (
-              bindings &&
-              ts.isNamedImports(bindings) &&
-              /(?:^|\/)schemas?(?:\/|$)/u.test(statement.moduleSpecifier.text)
-            ) {
-              for (const element of bindings.elements) importedSchemas.add(element.name.text);
-            }
-          }
-          if (isConstStatement(statement, source)) {
-            for (const declaration of statement.declarationList.declarations) {
-              if (ts.isIdentifier(declaration.name)) declarations.set(declaration.name.text, declaration.initializer);
-            }
-          }
-        }
-
+        const checker = services?.program.getTypeChecker();
         for (const statement of source.statements) {
           if (!isConstStatement(statement, source)) continue;
           for (const declaration of statement.declarationList.declarations) {
             if (
+              checker &&
               declaration.initializer &&
-              zodSchemaExpression(declaration.initializer, namespaces, factories, importedSchemas, declarations)
+              isZodSchemaType(checker.getTypeAtLocation(declaration), checker)
             ) {
               continue;
             }
