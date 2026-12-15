@@ -1190,8 +1190,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
-      "text": "Module-level constants in `schemas/` MUST be Zod schemas, and `types/` MUST NOT contain runtime constants.",
-      "hash": "12369807b7",
+      "text": "Module-level constants in `schemas/` MUST be Zod schemas, and module-level constants in `types/` MUST be ambient declarations.",
+      "hash": "be6a31e378",
       "ref": "pasika/type-schema-constants"
     },
     {

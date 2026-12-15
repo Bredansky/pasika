@@ -11,7 +11,7 @@ const violation = (name: string): string =>
 const typeViolation = (name: string): string =>
   `${name} is a runtime constant. types/ files must not declare runtime constants. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`;
 
-void describe("Module-level constants in `schemas/` MUST be Zod schemas, and `types/` MUST NOT contain runtime constants.", () => {
+void describe("Module-level constants in `schemas/` MUST be Zod schemas, and module-level constants in `types/` MUST be ambient declarations.", () => {
   tester.run("type-schema-constants", typeSchemaConstantsRule, {
     valid: [
       {
