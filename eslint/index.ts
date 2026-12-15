@@ -76,6 +76,7 @@ import { requireBarrelStarExportsRule } from "./rules/require-barrel-star-export
 import { rootSupportPlacementRule } from "./rules/root-support-placement";
 import { routeHandlerShapeRule } from "./rules/route-handler-shape";
 import { schemaCasingRule } from "./rules/schema-casing";
+import { schemaOnlyConstantsRule } from "./rules/schema-only-constants";
 import { serverClientBoundaryRule } from "./rules/server-client-boundary";
 import { soleStateOwnerRule } from "./rules/sole-state-owner";
 import { sourceUnderSrcRule } from "./rules/source-under-src";
@@ -136,6 +137,7 @@ const pasikaNextjsAppRules = {
   "type-extraction": typeExtractionRule,
   "zod-schema-validation": zodSchemaValidationRule,
   "schema-casing": schemaCasingRule,
+  "schema-only-constants": schemaOnlyConstantsRule,
   "source-under-src": sourceUnderSrcRule,
   "zirka-baseline": zirkaBaselineRule,
   // Next.js/React application rules.

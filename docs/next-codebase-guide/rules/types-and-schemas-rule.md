@@ -15,6 +15,7 @@ Types and schemas are easy to bury in component files or scatter across the proj
 - A type or schema used only to implement one configuration file MUST live in that file's `types/` or `schemas/` folder.
 - A type MAY stay in `src/config/<config-name>/` when its meaning is derived from the configuration that it parameterizes, even when consumers exist outside the configuration file.
 - A schema's name MUST be `camelCase`.
+- A module-level constant in a `schemas/` file MUST be a Zod schema value; supporting data, configuration values, and intermediate arrays MUST live outside `schemas/`.
 - A type or schema used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's matching `types/` or `schemas/` folder; one used by multiple features belongs at root.
 
 ## Incorrect — Feature and Composition Type Kept in a Feature

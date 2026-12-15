@@ -1190,6 +1190,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
+      "text": "A module-level constant in a `schemas/` file MUST be a Zod schema value; supporting data, configuration values, and intermediate arrays MUST live outside `schemas/`.",
+      "hash": "26849fbdd1",
+      "ref": "pasika/schema-only-constants"
+    },
+    {
+      "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
       "text": "A type or schema used by one feature, including through its `src/app/` entrypoints, MUST live in that feature's matching `types/` or `schemas/` folder; one used by multiple features belongs at root.",
       "hash": "31e8950455",
       "ref": "pasika/support-file-placement"
