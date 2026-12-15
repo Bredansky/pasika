@@ -11,6 +11,10 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
+import { getProjectIndex } from "../project/load-project";
+import { reusedVisibleLocale } from "./locales-visible-constant";
+import { sourceRootOf } from "./project-root";
+import { projectRule, type ProjectRule } from "./project-rule";
 
 function isLocalesFile(filename: string): boolean {
   const segments = path.resolve(filename).split(path.sep);
@@ -118,7 +122,7 @@ function objectContainsUserFacingProperties(node: ESTree.ObjectExpression): bool
   });
 }
 
-export const localesLocationRule: Rule.RuleModule = {
+export const localesLocation: ProjectRule = {
   meta: {
     schema: [],
     type: "problem",
@@ -126,7 +130,7 @@ export const localesLocationRule: Rule.RuleModule = {
       description: "Require all locales to live in the named locales object.",
     },
   },
-  create(context) {
+  create(context, index) {
     if (isLocalesFile(context.filename) || isTestFile(context.filename)) return {};
 
     const filename = context.filename;
@@ -195,6 +199,22 @@ export const localesLocationRule: Rule.RuleModule = {
           return;
         }
 
+        if (
+          node.id.type === "Identifier" &&
+          node.parent.type === "VariableDeclaration" &&
+          node.parent.kind === "const" &&
+          node.init?.type === "Literal" &&
+          typeof node.init.value === "string"
+        ) {
+          const locale = reusedVisibleLocale(index, path.resolve(filename), node.id.name, node.init.value);
+          if (locale) {
+            context.report({
+              node,
+              message: `User-facing constant ${node.id.name} duplicates ${locale}; use the existing locale instead.`,
+            });
+          }
+        }
+
         if (skipObjectLiteralCheck) return;
         if (
           node.id.type === "Identifier" &&
@@ -237,3 +257,5 @@ export const localesLocationRule: Rule.RuleModule = {
     };
   },
 };
+
+export const localesLocationRule = projectRule(localesLocation, (context) => getProjectIndex(sourceRootOf(context)));

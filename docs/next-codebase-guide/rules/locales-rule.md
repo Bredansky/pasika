@@ -57,4 +57,4 @@ locales.nextStream;
 locales.stream.watchLiveStream;
 ```
 
-Why: strings used only by one feature stay in its dictionary; all other strings go in `global.ts`. Only text shown to users, including accessibility labels and UI errors, needs localization.
+Why: strings used only by one feature stay in its dictionary, while shared text belongs in `global.ts`; user-facing content includes labels, UI errors, and constants forwarded into JSX text or a display prop such as `platformLabel={{ name: youtubePlatformName }}`. Identical locale values should be reused, while API tokens, IDs, and other data-only strings are not considered display text.
