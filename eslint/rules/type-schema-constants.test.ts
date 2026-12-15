@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, fixtureRuleTester } from "../rule-tester";
-import { schemaOnlyConstantsRule } from "./schema-only-constants";
+import { typeSchemaConstantsRule } from "./type-schema-constants";
 
 const root = path.resolve("/__pasika_schema_only_fixture__");
 const tester = fixtureRuleTester(root);
@@ -8,9 +8,11 @@ const file = (name: string): string => path.join(root, "src", name);
 const zodImport = 'import { z } from "zod";\n';
 const violation = (name: string): string =>
   `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; move supporting values into their owning config or constants module. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`;
+const typeViolation = (name: string): string =>
+  `${name} is a runtime constant. types/ files must not declare runtime constants. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`;
 
-void describe("A module-level constant in a `schemas/` file MUST be a Zod schema value; supporting data, configuration values, and intermediate arrays MUST live outside `schemas/`.", () => {
-  tester.run("schema-only-constants", schemaOnlyConstantsRule, {
+void describe("Module-level constants in `schemas/` MUST be Zod schemas, and `types/` MUST NOT contain runtime constants.", () => {
+  tester.run("type-schema-constants", typeSchemaConstantsRule, {
     valid: [
       {
         code: `${zodImport}export const userSchema = z.object({ id: z.string() });`,
@@ -42,6 +44,20 @@ void describe("A module-level constant in a `schemas/` file MUST be a Zod schema
       { code: "const minimumLength = 1;", filename: file("schemas/platforms.test.ts") },
       { code: "const minimumLength = 1;", filename: file("features/feed/schemas/index.spec.ts") },
       { code: `${zodImport}export type User = z.infer<typeof userSchema>;`, filename: file("schemas/index.ts") },
+      {
+        code: "export interface User { name: string }\nexport type UserId = string;",
+        filename: file("types/index.ts"),
+      },
+      {
+        code: "import type { User } from './user'; export type Profile = { user: User };",
+        filename: file("features/profile/types/index.ts"),
+      },
+      {
+        code: "declare const typeBrand: unique symbol; export type Brand = typeof typeBrand;",
+        filename: file("types/index.ts"),
+      },
+      { code: "const defaultCount = 1;", filename: file("types/account.test.ts") },
+      { code: "const defaultCount = 1;", filename: file("features/profile/types/index.spec.ts") },
     ],
     invalid: [
       {
@@ -81,6 +97,26 @@ export const streamPlatformSchema = z.enum(streamPlatforms);`,
         code: `${zodImport}const fakeSchema = z.object({}).shape;`,
         filename: file("schemas/index.ts"),
         errors: [{ message: violation("fakeSchema") }],
+      },
+      {
+        code: "export const defaultCount = 1; export type Account = { count: number };",
+        filename: file("types/index.ts"),
+        errors: [{ message: typeViolation("defaultCount") }],
+      },
+      {
+        code: "const allowedPlatforms = ['youtube', 'twitch']; export type Platform = string;",
+        filename: file("features/stream/types/index.ts"),
+        errors: [{ message: typeViolation("allowedPlatforms") }],
+      },
+      {
+        code: "import { z } from 'zod'; const profileSchema = z.string(); export type Profile = string;",
+        filename: file("config/profile/types/index.ts"),
+        errors: [{ message: typeViolation("profileSchema") }],
+      },
+      {
+        code: "const first = 'a', second = 'b';",
+        filename: file("types/index.ts"),
+        errors: [{ message: typeViolation("first") }, { message: typeViolation("second") }],
       },
     ],
   });

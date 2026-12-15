@@ -1,8 +1,8 @@
 /**
- * ESLint rule: pasika/schema-only-constants
+ * ESLint rule: pasika/type-schema-constants
  *
- * Module-level constants in schemas/ must themselves be Zod schemas. Data,
- * configuration, and intermediate arrays belong to their owning modules.
+ * Module-level constants in schemas/ must be Zod schemas; runtime constants
+ * are prohibited in types/ because those files own type declarations.
  *
  * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
  */
@@ -176,18 +176,22 @@ function isConstStatement(statement: ts.Statement, source: ts.SourceFile): state
   return ts.isVariableStatement(statement) && /^const\s/u.test(statement.declarationList.getText(source));
 }
 
-export const schemaOnlyConstantsRule: Rule.RuleModule = {
+export const typeSchemaConstantsRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Allow only Zod-valued module-level constants inside schemas/ folders." },
+    docs: { description: "Allow only Zod constants in schemas/ and no runtime constants in types/." },
   },
   create(context) {
     const filename = path.resolve(context.filename);
     const relative = path.relative(sourceRootOf(context), filename);
     if (relative.startsWith("..") || path.isAbsolute(relative)) return {};
     const segments = relative.split(path.sep);
-    if (!segments.slice(0, -1).includes("schemas") || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(filename)) return {};
+    const supportFolder = segments
+      .slice(0, -1)
+      .reverse()
+      .find((segment) => segment === "schemas" || segment === "types");
+    if (!supportFolder || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(filename)) return {};
 
     return {
       Program() {
@@ -232,8 +236,11 @@ export const schemaOnlyConstantsRule: Rule.RuleModule = {
 
         for (const statement of source.statements) {
           if (!isConstStatement(statement, source)) continue;
+          // Ambient declarations do not produce runtime values.
+          if (statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) continue;
           for (const declaration of statement.declarationList.declarations) {
             if (
+              supportFolder === "schemas" &&
               declaration.initializer &&
               zodSchemaExpression(declaration.initializer, namespaces, factories, importedSchemas, declarations)
             ) {
@@ -241,12 +248,16 @@ export const schemaOnlyConstantsRule: Rule.RuleModule = {
             }
             const start = source.getLineAndCharacterOfPosition(declaration.getStart(source));
             const name = declaration.name.getText(source);
+            const message =
+              supportFolder === "types"
+                ? `${name} is a runtime constant. types/ files must not declare runtime constants. ` +
+                  "See docs/next-codebase-guide/rules/types-and-schemas-rule.md"
+                : `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; ` +
+                  "move supporting values into their owning config or constants module. " +
+                  "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
             context.report({
               loc: { line: start.line + 1, column: start.character },
-              message:
-                `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; ` +
-                "move supporting values into their owning config or constants module. " +
-                "See docs/next-codebase-guide/rules/types-and-schemas-rule.md",
+              message,
             });
           }
         }
