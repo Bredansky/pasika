@@ -1,5 +1,7 @@
-import { describe, ruleTester } from "../rule-tester";
-import { localesLocationRule } from "./locales-location";
+import path from "node:path";
+import { describe, projectFixture, ruleTester } from "../rule-tester";
+import { localesLocation, localesLocationRule } from "./locales-location";
+import { projectRule } from "./project-rule";
 
 void describe("Code MUST import through `src/locales/index.ts` and use `locales.<key>` or `locales.<feature>.<key>` directly. User-facing text MUST NOT appear inline in JSX, props, toasts, or component dictionaries.", () => {
   ruleTester.run("locales-location", localesLocationRule, {
@@ -215,5 +217,83 @@ void describe("Code MUST import through `src/locales/index.ts` and use `locales.
         ],
       },
     ],
+  });
+});
+
+void describe("An existing locale key should replace a matching constant only when a production JSX consumer proves that it is displayed.", () => {
+  const root = path.resolve("/__pasika_visible_locale_fixture__");
+  const src = path.join(root, "src");
+  const declaration = "constants/youtube-platform-name.ts";
+  const constant = 'export const youtubePlatformName = "YouTube";';
+  const baseline = {
+    "locales/global.ts": 'export const global = { showcaseYouTubeLabel: "YouTube" };',
+    "locales/index.ts": 'import { global } from "./global"; export const locales = { ...global };',
+    "constants/index.ts": 'export * from "./youtube-platform-name";',
+    [declaration]: constant,
+  };
+
+  function verify(
+    code: string,
+    options: { displayFile?: string; extraFiles?: Record<string, string>; diagnostic?: boolean } = {},
+  ): void {
+    const displayFile = options.displayFile ?? "features/home/video-hero.tsx";
+    const files = { ...baseline, [displayFile]: code, ...options.extraFiles };
+    const index = projectFixture(src, files);
+    const rule = projectRule(localesLocation, () => index);
+    ruleTester.run("locales-location: visible string constant", rule, {
+      valid: options.diagnostic ? [] : [{ code: constant, filename: path.join(src, declaration) }],
+      invalid: options.diagnostic
+        ? [
+            {
+              code: constant,
+              filename: path.join(src, declaration),
+              errors: [
+                {
+                  message:
+                    "User-facing constant youtubePlatformName duplicates locales.showcaseYouTubeLabel; use the existing locale instead.",
+                },
+              ],
+            },
+          ]
+        : [],
+    });
+  }
+
+  // Karaylo production path: a barrel-exported symbol is put into a UI badge label object.
+  verify(
+    'import { youtubePlatformName } from "@/constants"; export function VideoHero() { return <VideoHeroOverlay platformLabel={{ icon: Play, name: youtubePlatformName }} />; }',
+    {
+      diagnostic: true,
+    },
+  );
+
+  // Imported aliases and direct JSX children are equally visible.
+  verify(
+    'import { youtubePlatformName as label } from "@/constants"; export function VideoHero() { return <span>{label}</span>; }',
+    {
+      diagnostic: true,
+    },
+  );
+
+  // Direct display attributes are display sinks; technical attributes are not.
+  verify(
+    'import { youtubePlatformName } from "@/constants"; export function VideoHero() { return <img alt={youtubePlatformName} />; }',
+    {
+      diagnostic: true,
+    },
+  );
+  verify(
+    'import { youtubePlatformName } from "@/constants"; export function VideoHero() { return <div data-testid={youtubePlatformName} />; }',
+  );
+
+  // A matching API token does not become a translation just because its value matches a locale.
+  verify('import { youtubePlatformName } from "@/constants"; export const query = { platform: youtubePlatformName };');
+  verify(
+    'import { youtubePlatformName } from "@/constants"; export function VideoHero() { return <Widget apiOptions={{ name: youtubePlatformName }} />; }',
+  );
+
+  // A test fixture is not production evidence of displayed text.
+  verify('import { youtubePlatformName } from "@/constants"; expect(render(youtubePlatformName)).toBeTruthy();', {
+    displayFile: "features/home/video-hero.test.tsx",
   });
 });
