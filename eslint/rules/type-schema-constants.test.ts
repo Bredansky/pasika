@@ -15,7 +15,7 @@ const file = (name: string): string =>
   );
 const zodImport = 'import { z } from "zod";\n';
 const violation = (name: string): string =>
-  `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; move supporting values into their owning config or constants module. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`;
+  `${name} is exported but is not a Zod schema. Exported constants in schemas/ must be Zod-valued; keep supporting values private to this file or move shared values into their owning config or constants module. See docs/next-codebase-guide/rules/types-and-schemas-rule.md`;
 const typeViolation =
   "types/ files must contain only TypeScript type declarations and type-only imports or exports. " +
   "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
@@ -23,7 +23,7 @@ const typeViolation =
 const cases = {
   valid: [
     {
-      code: `${zodImport}export const userSchema = z.object({ id: z.string() });`,
+      code: `${zodImport}const minimumRequiredTextLength = 1; export const userSchema = z.object({ id: z.string().min(minimumRequiredTextLength) });`,
       filename: file("schemas/index.ts"),
     },
     {
@@ -90,58 +90,58 @@ const cases = {
     {
       code: `${zodImport}
 import { accounts } from "../config/socials";
-const streamPlatforms = [...new Set(Object.values(accounts).filter((account) => account.streamingEnabled).map((account) => account.platform))];
+export const streamPlatforms = [...new Set(Object.values(accounts).filter((account) => account.streamingEnabled).map((account) => account.platform))];
 export const streamPlatformSchema = z.enum(streamPlatforms);`,
       filename: file("schemas/platforms.ts"),
       errors: [{ message: violation("streamPlatforms") }],
     },
     {
-      code: `${zodImport}const minimumRequiredTextLength = 1;\nexport const textSchema = z.string().min(minimumRequiredTextLength);`,
+      code: `${zodImport}export const minimumRequiredTextLength = 1;\nexport const textSchema = z.string().min(minimumRequiredTextLength);`,
       filename: file("config/home-feed/schemas/index.ts"),
       errors: [{ message: violation("minimumRequiredTextLength") }],
     },
     {
-      code: `${zodImport}const defaultSlideCount = 1;\nexport const slidesSchema = z.number().default(defaultSlideCount);`,
+      code: `${zodImport}const defaultSlideCount = 1;\nexport { defaultSlideCount }; export const slidesSchema = z.number().default(defaultSlideCount);`,
       filename: file("features/templates/schemas/index.ts"),
       errors: [{ message: violation("defaultSlideCount") }],
     },
     {
-      code: `${zodImport}const parsedValue = z.string().parse(input);`,
+      code: `${zodImport}export const parsedValue = z.string().parse(input);`,
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("parsedValue") }],
     },
     {
-      code: `${zodImport}const schemaOptions = z.enum(["a", "b"]).options;`,
+      code: `${zodImport}export const schemaOptions = z.enum(["a", "b"]).options;`,
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("schemaOptions") }],
     },
     {
-      code: `${zodImport}const fakeSchema = makeSchema();`,
+      code: `${zodImport}export const fakeSchema = makeSchema();`,
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("fakeSchema") }],
     },
     {
-      code: `${zodImport}const fakeSchema = z.object({}).shape;`,
+      code: `${zodImport}export const fakeSchema = z.object({}).shape;`,
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("fakeSchema") }],
     },
     {
-      code: `${zodImport}const zodLibraryValue = z.error();`,
+      code: `${zodImport}export const zodLibraryValue = z.error();`,
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("zodLibraryValue") }],
     },
     {
-      code: `${zodImport}const zodConstructor = z.ZodType;`,
+      code: `${zodImport}export const zodConstructor = z.ZodType;`,
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("zodConstructor") }],
     },
     {
-      code: 'import { z } from "../shared/fake-zod"; const misleadingSchema = z.string();',
+      code: 'import { z } from "../shared/fake-zod"; export const misleadingSchema = z.string();',
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("misleadingSchema") }],
     },
     {
-      code: 'import { mixedUnion } from "../shared/complex-schemas"; const notAlwaysSchema = mixedUnion;',
+      code: 'import { mixedUnion } from "../shared/complex-schemas"; export const notAlwaysSchema = mixedUnion;',
       filename: file("schemas/index.ts"),
       errors: [{ message: violation("notAlwaysSchema") }],
     },
@@ -259,6 +259,6 @@ const tester = new CwdAwareRuleTester(
   root,
 );
 
-void describe("Module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.", () => {
+void describe("Private module-level constants used only by schemas in one file MUST stay in that file; exported module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.", () => {
   tester.run("type-schema-constants", typeSchemaConstantsRule, cases);
 });
