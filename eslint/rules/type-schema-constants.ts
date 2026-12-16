@@ -1,7 +1,7 @@
 /**
  * ESLint rule: pasika/type-schema-constants
  *
- * Module-level constants in schemas/ must be Zod schemas; types/ files
+ * Exported module-level constants in schemas/ must be Zod schemas; types/ files
  * may contain only TypeScript type declarations and type-only imports/exports.
  *
  * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
@@ -40,6 +40,41 @@ function isZodSchemaType(type: ts.Type, checker: ts.TypeChecker, visited = new S
 /** Module-scope const lists, not `let` or `var` bindings. */
 function isConstStatement(statement: ts.Statement, source: ts.SourceFile): statement is ts.VariableStatement {
   return ts.isVariableStatement(statement) && /^const\s/u.test(statement.declarationList.getText(source));
+}
+
+function isExportedConst(
+  source: ts.SourceFile,
+  statement: ts.VariableStatement,
+  declaration: ts.VariableDeclaration,
+): boolean {
+  if (
+    ts
+      .getModifiers(statement)
+      ?.some(
+        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword || modifier.kind === ts.SyntaxKind.DefaultKeyword,
+      )
+  ) {
+    return true;
+  }
+  if (!ts.isIdentifier(declaration.name)) return false;
+  const localName = declaration.name.text;
+  return source.statements.some((candidate) => {
+    if (
+      ts.isExportDeclaration(candidate) &&
+      !candidate.moduleSpecifier &&
+      candidate.exportClause &&
+      ts.isNamedExports(candidate.exportClause)
+    ) {
+      return candidate.exportClause.elements.some(
+        (element) => !element.isTypeOnly && (element.propertyName ?? element.name).text === localName,
+      );
+    }
+    return (
+      ts.isExportAssignment(candidate) &&
+      ts.isIdentifier(candidate.expression) &&
+      candidate.expression.text === localName
+    );
+  });
 }
 
 /** Imports and re-exports of types do not declare runtime values. */
@@ -81,7 +116,9 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Require Zod-valued constants in schemas/ and TypeScript type declarations in types/." },
+    docs: {
+      description: "Require exported Zod-valued constants in schemas/ and TypeScript type declarations in types/.",
+    },
   },
   create(context) {
     const filename = path.resolve(context.filename);
@@ -130,11 +167,12 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
             ) {
               continue;
             }
+            if (!isExportedConst(source, statement, declaration)) continue;
             const start = source.getLineAndCharacterOfPosition(declaration.getStart(source));
             const name = declaration.name.getText(source);
             const message =
-              `${name} is not a Zod schema. schemas/ files must contain only Zod-valued module-level constants; ` +
-              "move supporting values into their owning config or constants module. " +
+              `${name} is exported but is not a Zod schema. Exported constants in schemas/ must be Zod-valued; ` +
+              "keep supporting values private to this file or move shared values into their owning config or constants module. " +
               "See docs/next-codebase-guide/rules/types-and-schemas-rule.md";
             context.report({
               loc: { line: start.line + 1, column: start.character },
