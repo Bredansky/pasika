@@ -1190,8 +1190,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
-      "text": "Private module-level constants used only by schemas in one file MUST stay in that file; exported module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.",
-      "hash": "e40e56c150",
+      "text": "Exported module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.",
+      "hash": "1b923efa94",
       "ref": "pasika/type-schema-constants"
     },
     {
