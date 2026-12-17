@@ -1190,6 +1190,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
+      "text": "Private module-level constants used only by schemas in one file MUST stay in that file.",
+      "hash": "c33e16727b",
+      "ref": "pasika/schema-local-constants"
+    },
+    {
+      "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
       "text": "Files in `types/` MUST contain only TypeScript type declarations and type-only imports or exports.",
       "hash": "961b419b10",
       "ref": "pasika/type-schema-constants"
