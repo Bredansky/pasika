@@ -41,6 +41,12 @@ const EXPORT_KIND_BY_SUPPORT_FOLDER = new Map<string, ExportKind>([
   ["utils", "function"],
 ]);
 
+/** Folders kept for a non-constant kind that may still export a shared constant. */
+const FOLDER_KINDS_ALLOWING_EXPORTED_CONSTANT = new Map<string, ExportKind>([
+  ["utils", "function"],
+  ["hooks", "hook"],
+]);
+
 const REASON_TEXT: Record<string, string> = {
   "config-module": "every file that imports it belongs to that configuration module",
   ccf: "that is the closest folder its consumers share",
@@ -192,6 +198,30 @@ export const supportFilePlacement: ProjectRule = {
             "declare it in that file instead of extracting a constants/ folder. " +
             "See docs/next-codebase-guide/rules/constants-rule.md",
         });
+      }
+    }
+
+    // A shared constant exported beside a utility or hook is still a shared
+    // constant: its folder is kept for the function or hook, not for the value.
+    const coexportedKind = FOLDER_KINDS_ALLOWING_EXPORTED_CONSTANT.get(supportFolder);
+    if (coexportedKind !== undefined && !isConfigModule(segmentsOf(supportFile, sourceRoot))) {
+      const supportModule = index.modules.get(supportFile);
+      const moduleExports = supportModule?.exports ?? [];
+      if (moduleExports.some((entry) => entry.kind === coexportedKind)) {
+        for (const entry of moduleExports.filter((exported) => exported.kind === "constant")) {
+          const consumers = [...(index.symbolConsumers.get(symbolKey(supportFile, entry.name)) ?? [])];
+          const constantPlacement = resolveSupportPlacement(supportFile, "constants", index, consumers);
+          if (!constantPlacement) continue;
+          localFindings.push({
+            name: entry.name,
+            line: entry.line,
+            message:
+              `Move constant ${entry.name} to ${formatFolder(constantPlacement.expectedFolder)} — ` +
+              "shared constants belong in constants/ at their direct consumers' CCF. " +
+              `Imported by ${describeConsumers(constantPlacement.countedConsumers, sourceRoot)}. ` +
+              "See docs/next-codebase-guide/rules/constants-rule.md",
+          });
+        }
       }
     }
 
