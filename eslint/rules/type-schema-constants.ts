@@ -2,7 +2,7 @@
  * ESLint rule: pasika/type-schema-constants
  *
  * Exported module-level constants in schemas/ must be Zod schemas; types/ files
- * may contain only TypeScript type declarations and type-only imports/exports.
+ * must contain only TypeScript type declarations and type-only imports/exports.
  *
  * @see docs/next-codebase-guide/rules/types-and-schemas-rule.md
  */
@@ -117,7 +117,8 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
     schema: [],
     type: "problem",
     docs: {
-      description: "Require exported Zod-valued constants in schemas/ and TypeScript type declarations in types/.",
+      description:
+        "Require exported Zod schemas in schemas/ and only type declarations and type-only imports or exports in types/.",
     },
   },
   create(context) {
