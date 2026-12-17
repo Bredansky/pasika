@@ -27,6 +27,14 @@ const cases = {
       filename: file("schemas/index.ts"),
     },
     {
+      code: `${zodImport}const { minimumRequiredTextLength } = { minimumRequiredTextLength: 1 }; export const userSchema = z.object({ id: z.string().min(minimumRequiredTextLength) });`,
+      filename: file("schemas/index.ts"),
+    },
+    {
+      code: `${zodImport}export const userSchema = z.object({}); export type { userSchema };`,
+      filename: file("schemas/index.ts"),
+    },
+    {
       code: `${zodImport}const nameSchema = z.string(); export const userSchema = nameSchema.optional();`,
       filename: file("schemas/index.ts"),
     },
@@ -104,6 +112,36 @@ export const streamPlatformSchema = z.enum(streamPlatforms);`,
       code: `${zodImport}const defaultSlideCount = 1;\nexport { defaultSlideCount }; export const slidesSchema = z.number().default(defaultSlideCount);`,
       filename: file("features/templates/schemas/index.ts"),
       errors: [{ message: violation("defaultSlideCount") }],
+    },
+    {
+      code: `${zodImport}const defaultSlideCount = 1;\nexport default defaultSlideCount;\nexport const slidesSchema = z.number().default(defaultSlideCount);`,
+      filename: file("features/templates/schemas/index.ts"),
+      errors: [{ message: violation("defaultSlideCount") }],
+    },
+    {
+      code: `${zodImport}const defaultSlideCount = 1;\nexport { defaultSlideCount as initialSlideCount };\nexport const slidesSchema = z.number().default(defaultSlideCount);`,
+      filename: file("features/templates/schemas/index.ts"),
+      errors: [{ message: violation("defaultSlideCount") }],
+    },
+    {
+      code: `${zodImport}const minimumRequiredTextLength = 1;\nexport type { minimumRequiredTextLength };\nexport const textSchema = z.string().min(minimumRequiredTextLength);`,
+      filename: file("config/home-feed/schemas/index.ts"),
+      errors: [{ message: violation("minimumRequiredTextLength") }],
+    },
+    {
+      code: `${zodImport}const minimumRequiredTextLength = 1;\nexport { type minimumRequiredTextLength };\nexport const textSchema = z.string().min(minimumRequiredTextLength);`,
+      filename: file("config/home-feed/schemas/index.ts"),
+      errors: [{ message: violation("minimumRequiredTextLength") }],
+    },
+    {
+      code: `${zodImport}const { minimumRequiredTextLength } = { minimumRequiredTextLength: 1 };\nexport { minimumRequiredTextLength };\nexport const textSchema = z.string().min(minimumRequiredTextLength);`,
+      filename: file("config/home-feed/schemas/index.ts"),
+      errors: [{ message: violation("minimumRequiredTextLength") }],
+    },
+    {
+      code: `${zodImport}export const { minimumRequiredTextLength } = { minimumRequiredTextLength: 1 };`,
+      filename: file("config/home-feed/schemas/index.ts"),
+      errors: [{ message: violation("minimumRequiredTextLength") }],
     },
     {
       code: `${zodImport}export const parsedValue = z.string().parse(input);`,
