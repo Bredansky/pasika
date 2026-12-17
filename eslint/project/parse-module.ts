@@ -78,12 +78,16 @@ function classifyFunction(name: string, isTsx: boolean, hasJsx: boolean): Export
 }
 
 function classifyValue(name: string, initializer: ts.Node | undefined, isTsx: boolean): ExportKind {
+  return isSchemaName(name) ? "schema" : classifyValueSyntax(name, initializer, isTsx);
+}
+
+/** Value kind without trusting a `*Schema` suffix: type information decides that. */
+export function classifyValueSyntax(name: string, initializer: ts.Node | undefined, isTsx: boolean): ExportKind {
   const isFunctionLike =
     initializer !== undefined &&
     (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer) || ts.isFunctionDeclaration(initializer));
 
   if (isHookName(name)) return "hook";
-  if (isSchemaName(name)) return "schema";
   if (isTsx && isPascalCase(name) && (initializer === undefined || returnsJsx(initializer) || isFunctionLike)) {
     return "component";
   }
