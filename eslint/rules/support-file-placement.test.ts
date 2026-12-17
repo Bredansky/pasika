@@ -17,7 +17,7 @@ const FIXTURE: Record<string, string> = {
   "features/credentials/constants/index.ts":
     "export const credentialCryptoIvLength = 16;\nexport const initialCredentialsRequestId = 0;\n",
   "features/credentials/hooks/use-credentials.ts":
-    'import { initialCredentialsRequestId } from "../constants"; export function useCredentials() { return initialCredentialsRequestId; }',
+    'import { initialCredentialsRequestId } from "../constants"; import { tokenRefreshIntervalMs, useTokenRefresh } from "./use-token-refresh"; export function useCredentials() { return initialCredentialsRequestId + tokenRefreshIntervalMs + useTokenRefresh(); }',
   "features/credentials/utils/encrypt.ts":
     'import { credentialCryptoIvLength } from "../constants"; export function encrypt() { return credentialCryptoIvLength; }',
   "features/credentials/utils/decrypt.ts":
@@ -32,6 +32,12 @@ const FIXTURE: Record<string, string> = {
     "export const initialValue = 0; export const initialState = { value: initialValue };",
   "features/credentials/utils/state.ts":
     'import { initialValue, initialState } from "../constants/local-dependency"; export function state() { return { initialValue, initialState }; }',
+  "features/credentials/utils/shared-retry-limit.ts":
+    "export const credentialRetryLimit = 3;\nexport function credentialRetry() { return credentialRetryLimit; }\n",
+  "features/credentials/hooks/use-credential-retry.ts":
+    'import { credentialRetryLimit, credentialRetry } from "../utils/shared-retry-limit"; export function useCredentialRetry() { return credentialRetry() + credentialRetryLimit; }',
+  "features/credentials/hooks/use-token-refresh.ts":
+    "export const tokenRefreshIntervalMs = 1000;\nexport function useTokenRefresh() { return tokenRefreshIntervalMs; }\n",
   "features/credentials/constants/type-only.ts": "export const typeOnlyValue = { value: 0 };",
   "features/credentials/types/derived.ts":
     'import type { typeOnlyValue } from "../constants/type-only"; export type Derived = typeof typeOnlyValue;',
@@ -104,6 +110,8 @@ const FIXTURE: Record<string, string> = {
     'import { misplacedUtil } from "@/features/orders/utils/misplaced";',
     'import { useMisplaced } from "@/features/orders/hooks/use-misplaced";',
     'import { sharedConfigUtil } from "@/config/home-feed/utils/shared";',
+    'import { maxRetryAttempts, retryPolicy } from "./utils/retry-policy";',
+    'import { sharedRetryLimit, sharedRetry } from "@/utils/shared-retry-limit";',
     'import type { PlayerMode } from "@/config/player/types";',
     'import { playerDefaults } from "@/config/player";',
     "export function Invoice() { return <span />; }",
@@ -145,6 +153,7 @@ const FIXTURE: Record<string, string> = {
     'import type { SharedType } from "@/features/billing/types/mixed";',
     'import { crossUtil } from "@/features/billing/utils/cross";',
     'import { sharedUtility } from "@/features/billing/utils/mixed";',
+    'import { sharedRetryLimit, sharedRetry } from "@/utils/shared-retry-limit";',
     'import { useCross } from "@/features/billing/hooks/use-cross";',
     "export function Order() { return <span />; }",
     "",
@@ -156,6 +165,12 @@ const FIXTURE: Record<string, string> = {
   "features/billing/utils/cross.ts": "export function crossUtil() { return 0; }\n",
   "features/billing/utils/mixed.ts":
     "export function billingOnly() { return 0; }\nexport function sharedUtility() { return 0; }\n",
+  "features/billing/utils/retry-policy.ts":
+    "export const maxRetryAttempts = 3;\nexport function retryPolicy() { return maxRetryAttempts; }\n",
+  "features/billing/utils/private-limit.ts":
+    "const privateLimit = 2;\nexport function limitedCall() { return privateLimit; }\n",
+  "utils/shared-retry-limit.ts":
+    "export const sharedRetryLimit = 5;\nexport function sharedRetry() { return sharedRetryLimit; }\n",
   "features/billing/hooks/use-cross.ts": "export function useCross() {}\n",
 
   // Sitting in the wrong feature.
@@ -283,6 +298,10 @@ const move = (folder: string, reason: string, consumers: string[]): { message: s
   message: `Move this file to ${folder} — ${reason}. Imported by ${consumers.map((c) => `src/${c}`).join(", ")}.`,
 });
 
+const moveConstant = (name: string, folder: string, consumers: string[]): { message: string } => ({
+  message: `Move constant ${name} to ${folder} — shared constants belong in constants/ at their direct consumers' CCF. Imported by ${consumers.map((c) => `src/${c}`).join(", ")}. See docs/next-codebase-guide/rules/constants-rule.md`,
+});
+
 const ok = (relativePath: string): { code: string; filename: string } => ({
   code: read(relativePath),
   filename: file(relativePath),
@@ -290,7 +309,11 @@ const ok = (relativePath: string): { code: string; filename: string } => ({
 
 void describe("Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.", () => {
   ruleTester.run("support-file-placement", supportFilePlacementRule, {
-    valid: [ok("features/billing/constants/index.ts"), ok("features/billing/constants/invoice-status.ts")],
+    valid: [
+      ok("features/billing/constants/index.ts"),
+      ok("features/billing/constants/invoice-status.ts"),
+      ok("features/billing/utils/private-limit.ts"),
+    ],
     invalid: [
       {
         ...ok("features/error-boundary/constants/html-ukrainian-language.ts"),
@@ -331,6 +354,35 @@ void describe("Outside configuration modules, shared constants and enums MUST li
             message:
               "featureOnlyConstant has only one source consumer (src/features/billing/root-consumer.tsx); declare it in that file instead of extracting a constants/ folder. See docs/next-codebase-guide/rules/constants-rule.md",
           },
+        ],
+      },
+      {
+        ...ok("features/billing/utils/retry-policy.ts"),
+        errors: [moveConstant("maxRetryAttempts", "src/features/billing/constants/", ["features/billing/invoice.tsx"])],
+      },
+      {
+        ...ok("features/credentials/utils/shared-retry-limit.ts"),
+        errors: [
+          moveConstant("credentialRetryLimit", "src/features/credentials/constants/", [
+            "features/credentials/hooks/use-credential-retry.ts",
+          ]),
+        ],
+      },
+      {
+        ...ok("features/credentials/hooks/use-token-refresh.ts"),
+        errors: [
+          moveConstant("tokenRefreshIntervalMs", "src/features/credentials/constants/", [
+            "features/credentials/hooks/use-credentials.ts",
+          ]),
+        ],
+      },
+      {
+        ...ok("utils/shared-retry-limit.ts"),
+        errors: [
+          moveConstant("sharedRetryLimit", "src/constants/", [
+            "features/billing/invoice.tsx",
+            "features/orders/order.tsx",
+          ]),
         ],
       },
     ],
