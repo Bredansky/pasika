@@ -1190,8 +1190,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/types-and-schemas-rule.md",
-      "text": "Module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.",
-      "hash": "fd32292297",
+      "text": "Files in `types/` MUST contain only TypeScript type declarations and type-only imports or exports.",
+      "hash": "961b419b10",
       "ref": "pasika/type-schema-constants"
     },
     {
