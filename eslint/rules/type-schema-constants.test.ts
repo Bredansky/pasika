@@ -297,6 +297,6 @@ const tester = new CwdAwareRuleTester(
   root,
 );
 
-void describe("Exported module-level constants in `schemas/` MUST be Zod schemas, and declarations in `types/` MUST be TypeScript types.", () => {
+void describe("Exported module-level constants in `schemas/` MUST be Zod schemas, and files in `types/` MUST contain only TypeScript type declarations and type-only imports or exports.", () => {
   tester.run("type-schema-constants", typeSchemaConstantsRule, cases);
 });
