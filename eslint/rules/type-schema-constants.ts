@@ -42,22 +42,22 @@ function isConstStatement(statement: ts.Statement, source: ts.SourceFile): state
   return ts.isVariableStatement(statement) && /^const\s/u.test(statement.declarationList.getText(source));
 }
 
+/** Local names bound by a declaration, including destructuring patterns. */
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  const elements: readonly ts.ArrayBindingElement[] = name.elements;
+  return elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : bindingNames(element.name)));
+}
+
 function isExportedConst(
   source: ts.SourceFile,
   statement: ts.VariableStatement,
   declaration: ts.VariableDeclaration,
 ): boolean {
-  if (
-    ts
-      .getModifiers(statement)
-      ?.some(
-        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword || modifier.kind === ts.SyntaxKind.DefaultKeyword,
-      )
-  ) {
+  if (ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
     return true;
   }
-  if (!ts.isIdentifier(declaration.name)) return false;
-  const localName = declaration.name.text;
+  const localNames = new Set(bindingNames(declaration.name));
   return source.statements.some((candidate) => {
     if (
       ts.isExportDeclaration(candidate) &&
@@ -65,14 +65,14 @@ function isExportedConst(
       candidate.exportClause &&
       ts.isNamedExports(candidate.exportClause)
     ) {
-      return candidate.exportClause.elements.some(
-        (element) => !element.isTypeOnly && (element.propertyName ?? element.name).text === localName,
+      return candidate.exportClause.elements.some((element) =>
+        localNames.has((element.propertyName ?? element.name).text),
       );
     }
     return (
       ts.isExportAssignment(candidate) &&
       ts.isIdentifier(candidate.expression) &&
-      candidate.expression.text === localName
+      localNames.has(candidate.expression.text)
     );
   });
 }
@@ -169,7 +169,7 @@ export const typeSchemaConstantsRule: Rule.RuleModule = {
             }
             if (!isExportedConst(source, statement, declaration)) continue;
             const start = source.getLineAndCharacterOfPosition(declaration.getStart(source));
-            const name = declaration.name.getText(source);
+            const name = bindingNames(declaration.name).join(", ");
             const message =
               `${name} is exported but is not a Zod schema. Exported constants in schemas/ must be Zod-valued; ` +
               "keep supporting values private to this file or move shared values into their owning config or constants module. " +
