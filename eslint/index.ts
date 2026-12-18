@@ -32,6 +32,7 @@ import { enforceBarrelExportsRule } from "./rules/enforce-barrel-exports";
 import { enforceCnMergeRule } from "./rules/enforce-cn-merge";
 import { enforceCvaVariantPropsRule } from "./rules/enforce-cva-variant-props";
 import { enumPlacementRule } from "./rules/enum-placement";
+import { envFileRules } from "./rules/env-file/index";
 import { fileLengthRule } from "./rules/file-length";
 import { filenameCaseRule } from "./rules/filename-case";
 import { hookComplexityRule } from "./rules/hook-complexity";
@@ -191,7 +192,15 @@ const pasikaNextjsAppRules = {
   "repeated-structure": repeatedStructureRule,
 };
 
-export { documentationRules, tailwindRules, repoPackageJsonRules, nextjsPackageJsonRules, huskyRules, vulykRules };
+export {
+  documentationRules,
+  tailwindRules,
+  repoPackageJsonRules,
+  nextjsPackageJsonRules,
+  huskyRules,
+  vulykRules,
+  envFileRules,
+};
 
 /**
  * One plugin object every preset block references. ESLint only permits a
@@ -211,6 +220,7 @@ export const pasikaPlugin = {
     ...nextjsPackageJsonRules,
     ...huskyRules,
     ...vulykRules,
+    ...envFileRules,
   },
 };
 
@@ -235,6 +245,7 @@ const repoPackageJsonRuleIds = ruleIds(repoPackageJsonRules);
 const nextjsPackageJsonRuleIds = ruleIds(nextjsPackageJsonRules);
 const huskyRuleIds = ruleIds(huskyRules);
 const vulykRuleIds = ruleIds(vulykRules);
+const envFileRuleIds = ruleIds(envFileRules);
 
 /** Every rule id, as they appear in configuration and in lint output. */
 export const allPasikaRuleIds = [
@@ -245,6 +256,7 @@ export const allPasikaRuleIds = [
   ...nextjsPackageJsonRuleIds,
   ...huskyRuleIds,
   ...vulykRuleIds,
+  ...envFileRuleIds,
 ];
 
 /**
@@ -437,7 +449,9 @@ const pasikaAppPackageJsonConfig: Linter.Config = {
     pasika: pasikaPlugin,
   },
   language: "json/json",
-  rules: Object.fromEntries([...repoPackageJsonRuleIds, ...huskyRuleIds, ...vulykRuleIds].map((id) => [id, "error"])),
+  rules: Object.fromEntries(
+    [...repoPackageJsonRuleIds, ...huskyRuleIds, ...vulykRuleIds, ...envFileRuleIds].map((id) => [id, "error"]),
+  ),
 };
 
 /**

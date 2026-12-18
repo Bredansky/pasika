@@ -20,7 +20,8 @@ Run this once, when a repository starts using the framework. The Next.js steps â
 12. Declare and configure the test runner per the [Vitest Coverage Rule](rules/vitest-coverage-rule.md) so the unit-test scripts, coverage packages, and thresholds actually gate the test run.
 13. Run `npx vulyk init`, `npx vulyk add`, `npx vulyk agents`, and `npx vulyk stage` per the [Vulyk Docs Rule](rules/vulyk-docs-rule.md) so the repository's `vulyk.config.ts` tracks the framework's required tracked docs from `pasika` and the agent files that route to them are generated.
 14. Configure GitHub Actions per the [CI Checks Rule](rules/ci-checks-rule.md) so pull requests and branch pushes run the required checks without modifying tracked files.
-15. Run `npm run lint -- --fix --suppress-all` so fixable violations are fixed and the remaining ones are suppressed until the repository is ready for them, keeping every rule enforced for new code.
+15. Document every variable in `.env.example` and `.env` per the [Env File Rule](rules/env-file-rule.md) so each value links to where it is issued and where it is configured.
+16. Run `npm run lint -- --fix --suppress-all` so fixable violations are fixed and the remaining ones are suppressed until the repository is ready for them, keeping every rule enforced for new code.
 
 ## How To Update a Repository to the Latest Framework Release
 

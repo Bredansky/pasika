@@ -1657,6 +1657,12 @@
       "note": "pre-commit npx libyear --limit-major-individual=1 blocks commits when a dependency trails the latest release by more than one major version"
     },
     {
+      "doc": "pasika-adoption-guide/rules/env-file-rule.md",
+      "text": "Every variable declaration in `.env.example` or `.env` MUST have a `Source:` URL and a `Destination:` URL in the comment block directly above it.",
+      "hash": "2a4a23e7cf",
+      "ref": "pasika/env-file-documentation"
+    },
+    {
       "doc": "pasika-adoption-guide/rules/husky-hook-rule.md",
       "text": "A repository MUST declare a `prepare` script in package.json that runs `husky`.",
       "hash": "f568f4d0ce",
