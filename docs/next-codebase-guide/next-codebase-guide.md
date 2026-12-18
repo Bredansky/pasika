@@ -92,7 +92,7 @@ Use this when adding or changing a Next.js route handler.
 
 Use this workflow when editing JavaScript, TypeScript, or CSS and checking which annotations should remain.
 
-1. Follow the [Comments Rule](rules/comments-rule.md) to remove ordinary comments while retaining required CSS annotations and executable hashbangs.
+1. Follow the [Comments Rule](rules/comments-rule.md) to remove ordinary comments while retaining required tooling annotations (JSDoc `@type`/`@satisfies`/`@import` and CSS annotations) and executable hashbangs.
 
 ## How To Organize a Locale String
 

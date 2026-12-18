@@ -7,11 +7,22 @@ import type { Rule } from "eslint";
 
 const MESSAGE = "Comments are not allowed in application code. Express intent through names and structure instead.";
 
+const toolingTypeAnnotation = /^@(?:type|satisfies)\s+\{[\s\S]+\}$|^@import\s+[\s\S]+\s+from\s+["'][^"']+["']$/u;
+
+function isToolingTypeAnnotation(comment: { type: string; value: string }): boolean {
+  if (comment.type !== "Block" || !comment.value.startsWith("*")) return false;
+  const lines = comment.value
+    .split(/\r?\n/u)
+    .map((line) => line.replace(/^\s*\*/u, "").trim())
+    .filter((line) => line.length > 0);
+  return lines.length > 0 && lines.every((line) => toolingTypeAnnotation.test(line));
+}
+
 export const noCommentsRule: Rule.RuleModule = {
   meta: {
     schema: [],
     type: "problem",
-    docs: { description: "Ban source comments in JavaScript and TypeScript." },
+    docs: { description: "Ban source comments in JavaScript and TypeScript except JSDoc type annotations." },
   },
   create(context) {
     return {
@@ -24,6 +35,7 @@ export const noCommentsRule: Rule.RuleModule = {
           ) {
             continue;
           }
+          if (isToolingTypeAnnotation(comment)) continue;
           context.report({ node, loc: comment.loc?.start ?? { line: 1, column: 0 }, message: MESSAGE });
         }
       },
