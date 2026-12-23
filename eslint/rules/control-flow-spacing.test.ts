@@ -1,0 +1,88 @@
+import { describe, ruleTester, srcFile } from "../rule-tester";
+import { constantCasingRule } from "./constant-casing";
+
+const MESSAGE =
+  "Control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
+  "See docs/next-codebase-guide/rules/constants-rule.md";
+const filename = srcFile("features/planner/run-plan.ts");
+
+void describe("Control-flow spacing adds blank lines around control-flow statements inside blocks unless first or last in the block.", () => {
+  ruleTester.run("constant-casing", constantCasingRule, {
+    valid: [
+      {
+        code: "function run(value: number) {\n  if (value > 0) {\n    return value;\n  }\n}",
+        filename,
+      },
+      {
+        code: "function run(value: number) {\n  const doubled = value * 2;\n\n  if (doubled > 0) {\n    return doubled;\n  }\n\n  return value;\n}",
+        filename,
+      },
+      {
+        code: "function run(value: number) {\n  if (value > 0) {\n    return 1;\n  } else {\n    return 2;\n  }\n}",
+        filename,
+      },
+      {
+        code: "function run(values: number[]) {\n  const first = values[0];\n\n  for (const value of values) {\n    handle(value);\n  }\n\n  switch (first) {\n    case 1:\n      break;\n    default:\n      break;\n  }\n\n  return first;\n}",
+        filename,
+      },
+      {
+        code: "function run(record: Record<string, number>) {\n  let total = 0;\n\n  for (const key in record) {\n    total += record[key] ?? 0;\n  }\n\n  while (total > 10) {\n    total -= 1;\n  }\n\n  do {\n    total += 1;\n  } while (total < 0);\n\n  return total;\n}",
+        filename,
+      },
+      {
+        code: "function run(value: number) {\n  if (value > 0) {\n    while (value > 1) {\n      break;\n    }\n  }\n}",
+        filename,
+      },
+      {
+        code: "function run() {\n  try {\n    work();\n  } catch {\n    recover();\n  }\n}",
+        filename,
+      },
+      {
+        code: "function run() {\n  const first = 1;\n  return first;\n}",
+        filename,
+      },
+    ],
+    invalid: [
+      {
+        code: "function run(value: number) {\n  const doubled = value * 2;\n  if (doubled > 0) {\n    return doubled;\n  }\n  return value;\n}",
+        output:
+          "function run(value: number) {\n  const doubled = value * 2;\n\n  if (doubled > 0) {\n    return doubled;\n  }\n\n  return value;\n}",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        code: "function run(values: number[]) {\n  const count = values.length;\n  for (const value of values) {\n    handle(value);\n  }\n}",
+        output:
+          "function run(values: number[]) {\n  const count = values.length;\n\n  for (const value of values) {\n    handle(value);\n  }\n}",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "function run(value: number) {\n  switch (value) {\n    case 1:\n      break;\n  }\n  return value;\n}",
+        output:
+          "function run(value: number) {\n  switch (value) {\n    case 1:\n      break;\n  }\n\n  return value;\n}",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "function run() {\n  try {\n    work();\n  } catch {\n    recover();\n  }\n  return true;\n}",
+        output: "function run() {\n  try {\n    work();\n  } catch {\n    recover();\n  }\n\n  return true;\n}",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "function run(value: number) {\r\n  const doubled = value * 2;\r\n  if (doubled > 0) {\r\n    return doubled;\r\n  }\r\n  return value;\r\n}",
+        output:
+          "function run(value: number) {\r\n  const doubled = value * 2;\r\n\r\n  if (doubled > 0) {\r\n    return doubled;\r\n  }\r\n\r\n  return value;\r\n}",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        code: "function run(value: number) { const next = value; if (next > 0) { return next; } }",
+        output: "function run(value: number) { const next = value;\n\n if (next > 0) { return next; } }",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+    ],
+  });
+});
