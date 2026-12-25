@@ -2,7 +2,7 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Blank lines between single-line statements inside a block are redundant unless kept around multiline statements or before return. " +
+  "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
@@ -37,6 +37,10 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
         code: "function run() {}",
         filename,
       },
+      {
+        code: "function run() {\n  setup(\n    value,\n  );\n\n  finish();\n}",
+        filename,
+      },
     ],
     invalid: [
       {
@@ -69,6 +73,13 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
         output: 'it("works", () => {\n  const html = render();\n  expect(html).toContain("#");\n});',
         filename,
         errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "function run(value: number) {\n  const first =\n    value + 1;\n\n  const second = first * 2;\n\n  finish(second);\n}",
+        output:
+          "function run(value: number) {\n  const first =\n    value + 1;\n  const second = first * 2;\n  finish(second);\n}",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
       },
     ],
   });

@@ -2,7 +2,7 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Multiline control-flow and declaration statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
+  "Multiline control-flow and structural declaration statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
@@ -47,6 +47,30 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
       },
       {
         code: "function run(value: number) { const next = value; if (next > 0) { return next; } }",
+        filename,
+      },
+      {
+        code: "function run(donation) {\n  const showOwner = donation.owner && donation.owner !== donation.other;\n  const ownerName = showOwner ? donation.owner : null;\n  finish(ownerName);\n}",
+        filename,
+      },
+      {
+        code: 'function run() {\n  const styles = condition ? {\n    color: "red",\n  } : null;\n}',
+        filename,
+      },
+      {
+        code: "function run() {\n  const config = ({\n    key: 1,\n  }) satisfies Record<string, number>;\n}",
+        filename,
+      },
+      {
+        code: "function run() {\n  const date = new Date();\n}",
+        filename,
+      },
+      {
+        code: "function run() {\n  const mapped = items.map(transform);\n}",
+        filename,
+      },
+      {
+        code: "function run() {\n  const list = [\n    1,\n  ];\n}",
         filename,
       },
     ],
