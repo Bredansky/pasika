@@ -10,7 +10,7 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
   ruleTester.run("constant-casing", constantCasingRule, {
     valid: [
       {
-        code: "function run() {\n  const first = 1;\n  return first;\n}",
+        code: "function run() {\n  const first = 1;\n  finish(first);\n}",
         filename,
       },
       {
@@ -22,7 +22,7 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
         filename,
       },
       {
-        code: "function run() {\n  const first = 1;\n\n  const labels = {\n    first,\n  };\n\n  const after = labels.first;\n  return after;\n}",
+        code: "function run() {\n  const first = 1;\n\n  const labels = {\n    first,\n  };\n\n  const after = labels.first;\n\n  return after;\n}",
         filename,
       },
       {
@@ -46,8 +46,8 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
         errors: [{ message: MESSAGE }],
       },
       {
-        code: "function run() {\n\n  const first = 1;\n  return first;\n\n}",
-        output: "function run() {\n  const first = 1;\n  return first;\n}",
+        code: "function run() {\n\n  const first = 1;\n  finish(first);\n\n}",
+        output: "function run() {\n  const first = 1;\n  finish(first);\n}",
         filename,
         errors: [{ message: MESSAGE }, { message: MESSAGE }],
       },
