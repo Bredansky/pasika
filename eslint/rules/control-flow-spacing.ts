@@ -10,7 +10,7 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 
 const MESSAGE =
-  "Multiline control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
+  "Multiline control-flow statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const REDUNDANT_MESSAGE =
   "Blank lines between single-line statements inside a block are redundant unless kept around multiline statements or before return. " +
@@ -46,7 +46,9 @@ export function enforceControlFlowSpacing(context: Rule.RuleContext, statements:
   for (const [index, current] of statements.entries()) {
     const previous = statements[index - 1];
     if (previous === undefined) continue;
-    if (!isMultilineControlFlow(previous) && !isMultilineControlFlow(current)) continue;
+    const returnNeedsSpacing = current.type === "ReturnStatement" && previous.loc?.end.line !== current.loc?.start.line;
+    const requiresSpacing = isMultilineControlFlow(previous) || isMultilineControlFlow(current) || returnNeedsSpacing;
+    if (!requiresSpacing) continue;
 
     const previousEnd = previous.range?.[1];
     const currentStart = current.range?.[0];

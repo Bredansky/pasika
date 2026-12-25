@@ -2,11 +2,11 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Multiline control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
+  "Multiline control-flow statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
-void describe("Control-flow spacing adds blank lines around multiline control-flow statements inside blocks unless first or last in the block.", () => {
+void describe("Control-flow spacing adds blank lines around multiline control-flow statements and before return statements inside blocks.", () => {
   ruleTester.run("constant-casing", constantCasingRule, {
     valid: [
       {
@@ -49,10 +49,6 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
         code: "function run(value: number) { const next = value; if (next > 0) { return next; } }",
         filename,
       },
-      {
-        code: "function run() {\n  const first = 1;\n  return first;\n}",
-        filename,
-      },
     ],
     invalid: [
       {
@@ -88,6 +84,19 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
           "function run(value: number) {\r\n  const doubled = value * 2;\r\n\r\n  if (doubled > 0) {\r\n    return doubled;\r\n  }\r\n\r\n  return value;\r\n}",
         filename,
         errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        code: "function run() {\n  const first = 1;\n  return first;\n}",
+        output: "function run() {\n  const first = 1;\n\n  return first;\n}",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "function run(entry: { content: string }): string {\n  const { content } = entry;\n  return (\n    content\n  );\n}",
+        output:
+          "function run(entry: { content: string }): string {\n  const { content } = entry;\n\n  return (\n    content\n  );\n}",
+        filename,
+        errors: [{ message: MESSAGE }],
       },
     ],
   });
