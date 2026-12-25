@@ -177,6 +177,16 @@ function isSortableExpression(node: ts.Expression, dependencies: Set<string>): b
     return node.properties.every((property) => isSortableProperty(property, dependencies));
   }
   if (ts.isCallExpression(node)) return isPureMethodCall(node, dependencies);
+  if (ts.isNewExpression(node)) {
+    return (
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Date" &&
+      (!node.arguments ||
+        node.arguments.every(
+          (argument) => !ts.isSpreadElement(argument) && isSortableExpression(argument, dependencies),
+        ))
+    );
+  }
   if (ts.isPrefixUnaryExpression(node)) {
     return isSortableExpression(node.operand, dependencies);
   }
