@@ -18,6 +18,11 @@ void describe("Multiline structural constants are separated, while ordinary line
       { code: "const a = {\n  key: 1,\n};\n\nconst b = [\n  a,\n];", filename },
       { code: "const a = 1;\n// Intentional comment\nconst b = {\n  key: a,\n};", filename },
       { code: "function f() { const a = 1;\n\nconst b = {\n  key: a,\n}; }", filename },
+      { code: 'const database = vi.hoisted(() => 1);\nconst dashboardCollectedAt = "date";', filename },
+      {
+        code: 'const database = vi.hoisted(function () { return 1; });\nconst dashboardCollectedAt = "date";',
+        filename,
+      },
     ],
     invalid: [
       {
@@ -68,6 +73,13 @@ void describe("Multiline structural constants are separated, while ordinary line
           'const documentLanguage = "en";\nconst geistMonoFontVariable = "--font-geist-mono";\nconst geistSansFontVariable = "--font-geist-sans";\nconst rootBodyClasses = "antialiased";\nconst geistSans = Geist({ preload: false });\nconst geistMono = Geist_Mono({ preload: false });\n\nconst fontVariables: CSSProperties & Record<typeof geistSansFontVariable | typeof geistMonoFontVariable, string> = {\n  [geistSansFontVariable]: geistSans.style.fontFamily,\n  [geistMonoFontVariable]: geistMono.style.fontFamily,\n};\n\nconst layout = createLayout(fontVariables);',
         filename,
         errors: [{ message: ordinaryMessage }, { message }, { message }],
+      },
+      {
+        code: 'const database = vi.hoisted(() => ({\n  neon: vi.fn(),\n  query: vi.fn(),\n}));\nconst dashboardCollectedAt = "2026-11-15T08:15:00.000Z";',
+        output:
+          'const database = vi.hoisted(() => ({\n  neon: vi.fn(),\n  query: vi.fn(),\n}));\n\nconst dashboardCollectedAt = "2026-11-15T08:15:00.000Z";',
+        filename,
+        errors: [{ message }],
       },
     ],
   });
