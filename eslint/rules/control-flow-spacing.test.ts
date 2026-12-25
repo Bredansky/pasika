@@ -2,11 +2,11 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Multiline control-flow statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
+  "Multiline control-flow and declaration statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
-void describe("Control-flow spacing adds blank lines around multiline control-flow statements and before return statements inside blocks.", () => {
+void describe("Control-flow spacing adds blank lines around multiline control-flow/declaration statements and before return statements inside blocks.", () => {
   ruleTester.run("constant-casing", constantCasingRule, {
     valid: [
       {
@@ -97,6 +97,13 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
           "function run(entry: { content: string }): string {\n  const { content } = entry;\n\n  return (\n    content\n  );\n}",
         filename,
         errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "function run() {\n  const first = 1;\n  const points = sortedPoints.map((point) => ({\n    x: point,\n  }));\n  const commands = points.map((point) => {\n    return point;\n  });\n  finish();\n}",
+        output:
+          "function run() {\n  const first = 1;\n\n  const points = sortedPoints.map((point) => ({\n    x: point,\n  }));\n\n  const commands = points.map((point) => {\n    return point;\n  });\n\n  finish();\n}",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }, { message: MESSAGE }],
       },
     ],
   });
