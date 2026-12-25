@@ -2,11 +2,11 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Blank lines between single-line statements inside a block are redundant unless kept around multiline or control-flow statements or before return. " +
+  "Blank lines between single-line statements inside a block are redundant unless kept around multiline statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
-void describe("Redundant blank lines inside blocks are removed unless kept around multiline or control-flow statements or before return.", () => {
+void describe("Redundant blank lines inside blocks are removed unless kept around multiline statements or before return.", () => {
   ruleTester.run("constant-casing", constantCasingRule, {
     valid: [
       {
@@ -15,6 +15,10 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
       },
       {
         code: "function run() {\n  const first = 1;\n\n  return first;\n}",
+        filename,
+      },
+      {
+        code: "function run(values: number[]) {\n  reset();\n  for (const value of values) handle(value);\n  finish();\n}",
         filename,
       },
       {
@@ -52,6 +56,13 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
         output: "function run() {\r\n  const first = 1;\r\n  const second = 2;\r\n\r\n  return first + second;\r\n}",
         filename,
         errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "function run(values: number[]) {\n  reset();\n\n  for (const value of values) handle(value);\n\n  finish();\n}",
+        output:
+          "function run(values: number[]) {\n  reset();\n  for (const value of values) handle(value);\n  finish();\n}",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
       },
       {
         code: 'it("works", () => {\n  const html = render();\n\n  expect(html).toContain("#");\n});',

@@ -1,7 +1,7 @@
 /**
  * Control-flow spacing shared by pasika/constant-casing.
  *
- * Requires blank lines around control-flow statements inside a statement block
+ * Requires blank lines around multiline control-flow statements inside a statement block
  * and removes other blank lines between statements inside blocks.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
@@ -10,10 +10,10 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 
 const MESSAGE =
-  "Control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
+  "Multiline control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const REDUNDANT_MESSAGE =
-  "Blank lines between single-line statements inside a block are redundant unless kept around multiline or control-flow statements or before return. " +
+  "Blank lines between single-line statements inside a block are redundant unless kept around multiline statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const BLANK_LINE = /\r?\n[\t ]*\r?\n/u;
 const WHITESPACE_ONLY = /^[\t \r\n]*$/u;
@@ -36,11 +36,17 @@ function isControlFlowStatement(statement: Statement): boolean {
   return CONTROL_FLOW_STATEMENT_TYPES.has(statement.type);
 }
 
+function isMultilineControlFlow(statement: Statement): boolean {
+  return (
+    isControlFlowStatement(statement) && Boolean(statement.loc && statement.loc.start.line !== statement.loc.end.line)
+  );
+}
+
 export function enforceControlFlowSpacing(context: Rule.RuleContext, statements: readonly Statement[]): void {
   for (const [index, current] of statements.entries()) {
     const previous = statements[index - 1];
     if (previous === undefined) continue;
-    if (!isControlFlowStatement(previous) && !isControlFlowStatement(current)) continue;
+    if (!isMultilineControlFlow(previous) && !isMultilineControlFlow(current)) continue;
 
     const previousEnd = previous.range?.[1];
     const currentStart = current.range?.[0];
@@ -107,7 +113,7 @@ export function enforceRedundantBlankLines(context: Rule.RuleContext, node: ESTr
   for (const [index, current] of body.entries()) {
     const previous = body[index - 1];
     if (previous === undefined) continue;
-    if (isControlFlowStatement(previous) || isControlFlowStatement(current)) continue;
+    if (isMultilineControlFlow(previous) || isMultilineControlFlow(current)) continue;
     if (isMultilineStatement(previous) || isMultilineStatement(current)) continue;
     if (current.type === "ReturnStatement") continue;
     reportRedundantGap(context, current, previous.range?.[1], current.range?.[0], newline);

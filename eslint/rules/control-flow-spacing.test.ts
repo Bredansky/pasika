@@ -2,11 +2,11 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
+  "Multiline control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
-void describe("Control-flow spacing adds blank lines around control-flow statements inside blocks unless first or last in the block.", () => {
+void describe("Control-flow spacing adds blank lines around multiline control-flow statements inside blocks unless first or last in the block.", () => {
   ruleTester.run("constant-casing", constantCasingRule, {
     valid: [
       {
@@ -35,6 +35,18 @@ void describe("Control-flow spacing adds blank lines around control-flow stateme
       },
       {
         code: "function run() {\n  try {\n    work();\n  } catch {\n    recover();\n  }\n}",
+        filename,
+      },
+      {
+        code: "function run(values: number[]) {\n  reset();\n  for (const value of values) handle(value);\n  finish();\n}",
+        filename,
+      },
+      {
+        code: "function run(value: number) {\n  reset();\n  if (value > 0) return;\n  finish();\n}",
+        filename,
+      },
+      {
+        code: "function run(value: number) { const next = value; if (next > 0) { return next; } }",
         filename,
       },
       {
@@ -76,12 +88,6 @@ void describe("Control-flow spacing adds blank lines around control-flow stateme
           "function run(value: number) {\r\n  const doubled = value * 2;\r\n\r\n  if (doubled > 0) {\r\n    return doubled;\r\n  }\r\n\r\n  return value;\r\n}",
         filename,
         errors: [{ message: MESSAGE }, { message: MESSAGE }],
-      },
-      {
-        code: "function run(value: number) { const next = value; if (next > 0) { return next; } }",
-        output: "function run(value: number) { const next = value;\n\n if (next > 0) { return next; } }",
-        filename,
-        errors: [{ message: MESSAGE }],
       },
     ],
   });
