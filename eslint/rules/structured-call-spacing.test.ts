@@ -2,7 +2,7 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const message =
-  "Multiline object and array const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Multiline template, object, array and callback const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const ordinaryMessage =
   "Consecutive const declarations must not have blank lines between them. See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("constants/api-contracts.ts");

@@ -13,7 +13,7 @@ const BOUNDARY_MESSAGE =
 const ENUM_MESSAGE =
   "Consecutive enum declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const STRUCTURED_MESSAGE =
-  "Multiline object and array const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Multiline template, object, array and callback const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const VISIBILITY_MESSAGE =
   "Exported and non-exported const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/auth/select.tsx");

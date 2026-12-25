@@ -7,7 +7,7 @@ vi.setConfig({ testTimeout: 120_000 });
 
 const ordinaryMessage = /Consecutive const declarations/;
 const callableMessage = /Callable const declarations/;
-const structuredMessage = /Multiline object and array const declarations/;
+const structuredMessage = /Multiline template, object, array and callback const declarations/;
 const visibilityMessage = /Exported and non-exported const declarations/;
 
 const typedRuleTester = new CwdAwareRuleTester({
