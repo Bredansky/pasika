@@ -3,7 +3,7 @@ import { declarationOrderRule } from "./declaration-order";
 
 const filename = srcFile("features/credentials/SettingsPage/badge.tsx");
 const MESSAGE =
-  "Order independent declarations as types, private enums and constants, exported enums and constants, functions, then local exports. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Order independent declarations as types, private enums and constants, exported enums and constants, functions, then local exports; place top-level vi.mock calls first. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
 
 void describe("Order safely movable module declarations, grouping private and exported types and constants alphabetically.", () => {
   ruleTester.run("declaration-order", declarationOrderRule, {
@@ -20,7 +20,6 @@ void describe("Order safely movable module declarations, grouping private and ex
       { code: "type T = string;\nenum E { A, B }\nconst a = 1;\nfunction f() {}\nexport { f };", filename },
       { code: "const z = load();\nconst a = load();", filename },
       { code: "const z = 1;\nconst a = z;", filename },
-      { code: "const z = 1;\nconst derived = z + 1;\nconst a = 2;", filename },
       { code: "const z = 1;\n// Keep section\nconst a = 2;", filename },
       { code: "const z = 1; // Attached\nconst a = 2;", filename },
       { code: "const z = /* attached */ 1;\nconst a = 2;", filename },
@@ -42,6 +41,27 @@ void describe("Order safely movable module declarations, grouping private and ex
         code: 'export enum SocialPlatform { Instagram = "instagram" }\nconst selectedPlatform = SocialPlatform.Instagram;',
         filename,
       },
+      {
+        code: 'vi.mock("./first");\nvi.mock("./second");\n\nconst alpha = "x";\nconst zeta = "y";',
+        filename,
+      },
+      { code: 'const z = "x";\nconst a = z.toUpperCase();', filename },
+      { code: `const label = \`hello ${String.fromCharCode(36)}{name}\`;`, filename },
+      { code: "const first = items[0];", filename },
+      { code: "const kind = typeof value;", filename },
+      { code: 'const choice = flag ? "x" : "y";', filename },
+      { code: "const snapshot = { value };", filename },
+      { code: "const negated = -value;", filename },
+      { code: 'const fallback = value ?? "x";', filename },
+      { code: "const converted = String(value);", filename },
+      { code: "const list = [...items];", filename },
+      { code: "const methodObject = { method() { return 1; } };", filename },
+      { code: "const mapped = items.map(transform);", filename },
+      { code: "const date = new Date();", filename },
+      { code: "const forced = value!;", filename },
+      { code: 'const text = value.replace("a", "b");', filename },
+      { code: "const check = value in object;", filename },
+      { code: 'vi.stubEnv("key", "value");', filename },
       { code: "const z = 1;\nconst a = 2;", filename: "scripts/build.ts" },
     ],
     invalid: [
@@ -137,6 +157,30 @@ void describe("Order safely movable module declarations, grouping private and ex
       {
         code: "const z = 1;\nconst a = `hello`;",
         output: "const a = `hello`;\nconst z = 1;",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "const z = 1;\nconst derived = z + 1;\nconst a = 2;",
+        output: "const a = 2;\nconst z = 1;\nconst derived = z + 1;",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: 'const z = "a";\nvi.mock("./service");\nconst a = "b";',
+        output: 'vi.mock("./service");\n\nconst a = "b";\nconst z = "a";',
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: 'const z = "x";\nconst labels = { [Labels.One]: z };\nconst a = "y";',
+        output: 'const a = "y";\nconst z = "x";\nconst labels = { [Labels.One]: z };',
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: 'const z = "x";\nconst upper = z.repeat(2).toUpperCase();\nconst a = "y";',
+        output: 'const a = "y";\nconst z = "x";\nconst upper = z.repeat(2).toUpperCase();',
         filename,
         errors: [{ message: MESSAGE }],
       },
