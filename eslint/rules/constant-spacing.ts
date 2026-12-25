@@ -124,6 +124,7 @@ function isMultilineStructure(node: Node | null | undefined): boolean {
     current = current.expression;
   }
   if (current?.type === "CallExpression") return current.arguments.some(isMultilineStructure);
+  if (current?.type === "ArrowFunctionExpression") return isMultilineStructure(current.body);
   return (
     (current?.type === "ObjectExpression" || current?.type === "ArrayExpression") &&
     Boolean(current.loc && current.loc.start.line !== current.loc.end.line)
