@@ -3,7 +3,7 @@ import { declarationOrderRule } from "./declaration-order";
 
 const filename = srcFile("features/credentials/SettingsPage/badge.tsx");
 const MESSAGE =
-  "Order independent declarations as types, private enums and constants, exported enums and constants, functions, then local exports; place top-level vi.mock calls first. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Order independent declarations as types, private enums and constants, exported enums and constants, then top-level vi.mock calls, functions, then local exports. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
 
 void describe("Order safely movable module declarations, grouping private and exported types and constants alphabetically.", () => {
   ruleTester.run("declaration-order", declarationOrderRule, {
@@ -42,7 +42,7 @@ void describe("Order safely movable module declarations, grouping private and ex
         filename,
       },
       {
-        code: 'vi.mock("./first");\nvi.mock("./second");\n\nconst alpha = "x";\nconst zeta = "y";',
+        code: 'const alpha = "x";\nconst zeta = "y";\n\nvi.mock("./first");\nvi.mock("./second");',
         filename,
       },
       { code: 'const z = "x";\nconst a = z.toUpperCase();', filename },
@@ -168,7 +168,7 @@ void describe("Order safely movable module declarations, grouping private and ex
       },
       {
         code: 'const z = "a";\nvi.mock("./service");\nconst a = "b";',
-        output: 'vi.mock("./service");\n\nconst a = "b";\nconst z = "a";',
+        output: 'const a = "b";\nconst z = "a";\n\nvi.mock("./service");',
         filename,
         errors: [{ message: MESSAGE }],
       },

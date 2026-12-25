@@ -11,7 +11,7 @@ import ts from "typescript";
 import { sourceRootOf } from "./project-root";
 
 const MESSAGE =
-  "Order independent declarations as types, private enums and constants, exported enums and constants, functions, then local exports; place top-level vi.mock calls first. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Order independent declarations as types, private enums and constants, exported enums and constants, then top-level vi.mock calls, functions, then local exports. Alphabetize types and constants within their visibility groups. See docs/next-codebase-guide/rules/constants-rule.md";
 const PURE_METHOD_NAMES = new Set([
   "at",
   "concat",
@@ -40,13 +40,13 @@ enum DeclarationKind {
 }
 
 enum DeclarationOrder {
-  Mock,
   PrivateType,
   ExportedType,
   PrivateEnum,
   PrivateConstant,
   ExportedEnum,
   ExportedConstant,
+  Mock,
   Function,
   Export,
 }
