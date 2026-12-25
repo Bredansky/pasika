@@ -2,7 +2,7 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Blank lines between statements inside a block are redundant unless required around control-flow statements. " +
+  "Blank lines between statements inside a block are redundant unless kept around control-flow statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
@@ -11,6 +11,10 @@ void describe("Redundant blank lines inside blocks are removed unless required a
     valid: [
       {
         code: "function run() {\n  const first = 1;\n  return first;\n}",
+        filename,
+      },
+      {
+        code: "function run() {\n  const first = 1;\n\n  return first;\n}",
         filename,
       },
       {
@@ -29,9 +33,9 @@ void describe("Redundant blank lines inside blocks are removed unless required a
     invalid: [
       {
         code: "function run() {\n  const first = 1;\n\n  const second = 2;\n\n  return first + second;\n}",
-        output: "function run() {\n  const first = 1;\n  const second = 2;\n  return first + second;\n}",
+        output: "function run() {\n  const first = 1;\n  const second = 2;\n\n  return first + second;\n}",
         filename,
-        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+        errors: [{ message: MESSAGE }],
       },
       {
         code: "function run() {\n\n  const first = 1;\n  return first;\n\n}",
@@ -40,15 +44,8 @@ void describe("Redundant blank lines inside blocks are removed unless required a
         errors: [{ message: MESSAGE }, { message: MESSAGE }],
       },
       {
-        code: "function run(value: number) {\n  const doubled = value * 2;\n\n  if (doubled > 0) {\n    return doubled;\n  }\n\n  const result = doubled;\n\n  return result;\n}",
-        output:
-          "function run(value: number) {\n  const doubled = value * 2;\n\n  if (doubled > 0) {\n    return doubled;\n  }\n\n  const result = doubled;\n  return result;\n}",
-        filename,
-        errors: [{ message: MESSAGE }],
-      },
-      {
-        code: "function run() {\r\n  const first = 1;\r\n\r\n  return first;\r\n}",
-        output: "function run() {\r\n  const first = 1;\r\n  return first;\r\n}",
+        code: "function run() {\r\n  const first = 1;\r\n\r\n  const second = 2;\r\n\r\n  return first + second;\r\n}",
+        output: "function run() {\r\n  const first = 1;\r\n  const second = 2;\r\n\r\n  return first + second;\r\n}",
         filename,
         errors: [{ message: MESSAGE }],
       },

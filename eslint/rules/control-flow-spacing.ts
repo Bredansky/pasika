@@ -13,7 +13,7 @@ const MESSAGE =
   "Control-flow statements inside a block must be surrounded by blank lines unless first or last in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const REDUNDANT_MESSAGE =
-  "Blank lines between statements inside a block are redundant unless required around control-flow statements. " +
+  "Blank lines between statements inside a block are redundant unless kept around control-flow statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const BLANK_LINE = /\r?\n[\t ]*\r?\n/u;
 const WHITESPACE_ONLY = /^[\t \r\n]*$/u;
@@ -104,6 +104,7 @@ export function enforceRedundantBlankLines(context: Rule.RuleContext, node: ESTr
     const previous = body[index - 1];
     if (previous === undefined) continue;
     if (isControlFlowStatement(previous) || isControlFlowStatement(current)) continue;
+    if (current.type === "ReturnStatement") continue;
     reportRedundantGap(context, current, previous.range?.[1], current.range?.[0], newline);
   }
 }
