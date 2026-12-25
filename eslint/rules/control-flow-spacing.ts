@@ -1,8 +1,8 @@
 /**
  * Control-flow spacing shared by pasika/constant-casing.
  *
- * Requires blank lines around multiline control-flow statements inside a statement block
- * and removes other blank lines between statements inside blocks.
+ * Requires blank lines around multiline control-flow statements and multiline structural declarations
+ * inside a statement block, and removes other blank lines between statements inside blocks.
  *
  * @see docs/next-codebase-guide/rules/constants-rule.md
  */
@@ -10,10 +10,10 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 
 const MESSAGE =
-  "Multiline control-flow and declaration statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
+  "Multiline control-flow and structural declaration statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const REDUNDANT_MESSAGE =
-  "Blank lines between single-line statements inside a block are redundant unless kept around multiline statements or before return. " +
+  "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const BLANK_LINE = /\r?\n[\t ]*\r?\n/u;
 const WHITESPACE_ONLY = /^[\t \r\n]*$/u;
@@ -29,6 +29,31 @@ const CONTROL_FLOW_STATEMENT_TYPES = new Set<string>([
   "SwitchStatement",
   "TryStatement",
 ]);
+const WRAPPER_NODE_TYPES = new Set<string>([
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSTypeAssertion",
+  "TSNonNullExpression",
+  "ChainExpression",
+  "ParenthesizedExpression",
+]);
+const STRUCTURAL_NODE_TYPES = new Set<string>([
+  "ObjectExpression",
+  "ArrayExpression",
+  "JSXElement",
+  "JSXFragment",
+  "ArrowFunctionExpression",
+  "FunctionExpression",
+]);
+
+interface CandidateNode {
+  type: string;
+  loc?: { start: { line: number }; end: { line: number } } | null;
+  expression?: CandidateNode | boolean | null;
+  arguments?: readonly (CandidateNode | null)[];
+  consequent?: CandidateNode | null;
+  alternate?: CandidateNode | null;
+}
 
 type Statement = ESTree.Statement;
 
@@ -36,11 +61,28 @@ function isControlFlowStatement(statement: Statement): boolean {
   return CONTROL_FLOW_STATEMENT_TYPES.has(statement.type);
 }
 
+function isMultilineNode(node: CandidateNode | null | undefined): boolean {
+  return Boolean(node?.loc && node.loc.start.line !== node.loc.end.line);
+}
+
+function isStructuredInitializer(node: CandidateNode | null | undefined): boolean {
+  if (!node) return false;
+  if (WRAPPER_NODE_TYPES.has(node.type)) {
+    return typeof node.expression === "object" ? isStructuredInitializer(node.expression) : false;
+  }
+  if (STRUCTURAL_NODE_TYPES.has(node.type)) return isMultilineNode(node);
+  if (node.type === "CallExpression" || node.type === "NewExpression") {
+    return (node.arguments ?? []).some((argument) => isStructuredInitializer(argument));
+  }
+  if (node.type === "ConditionalExpression") {
+    return isStructuredInitializer(node.consequent) || isStructuredInitializer(node.alternate);
+  }
+  return false;
+}
+
 function isMultilineDeclaration(statement: Statement): boolean {
-  return (
-    statement.type === "VariableDeclaration" &&
-    Boolean(statement.loc && statement.loc.start.line !== statement.loc.end.line)
-  );
+  if (statement.type !== "VariableDeclaration") return false;
+  return statement.declarations.some((declarator) => isStructuredInitializer(declarator.init));
 }
 
 function isMultilineControlFlow(statement: Statement): boolean {
@@ -128,7 +170,12 @@ export function enforceRedundantBlankLines(context: Rule.RuleContext, node: ESTr
     const previous = body[index - 1];
     if (previous === undefined) continue;
     if (isMultilineControlFlow(previous) || isMultilineControlFlow(current)) continue;
-    if (isMultilineStatement(previous) || isMultilineStatement(current)) continue;
+    if (isMultilineDeclaration(previous) || isMultilineDeclaration(current)) continue;
+    const multilineOther =
+      previous.type !== "VariableDeclaration" && isMultilineStatement(previous)
+        ? true
+        : current.type !== "VariableDeclaration" && isMultilineStatement(current);
+    if (multilineOther) continue;
     if (current.type === "ReturnStatement") continue;
     reportRedundantGap(context, current, previous.range?.[1], current.range?.[0], newline);
   }
