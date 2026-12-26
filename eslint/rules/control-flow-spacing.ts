@@ -15,6 +15,8 @@ const MESSAGE =
 const REDUNDANT_MESSAGE =
   "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
+const REDUNDANT_MOCK_MESSAGE =
+  "Blank lines between consecutive vi.mock calls are redundant. See docs/next-codebase-guide/rules/constants-rule.md";
 const BLANK_LINE = /\r?\n[\t ]*\r?\n/u;
 const WHITESPACE_ONLY = /^[\t \r\n]*$/u;
 const NEWLINE = "\n";
@@ -54,9 +56,11 @@ interface CandidateNode {
   arguments?: readonly (CandidateNode | null)[];
   consequent?: CandidateNode | null;
   alternate?: CandidateNode | null;
+  name?: string;
 }
 
 type Statement = ESTree.Statement;
+type ProgramStatement = ESTree.Program["body"][number];
 
 function isControlFlowStatement(statement: Statement): boolean {
   return CONTROL_FLOW_STATEMENT_TYPES.has(statement.type);
@@ -132,6 +136,49 @@ function compactGap(gap: string, newline: string): string {
 
 function isMultilineStatement(statement: Statement): boolean {
   return Boolean(statement.loc && statement.loc.start.line !== statement.loc.end.line);
+}
+
+function isVitestMockStatement(statement: ProgramStatement): boolean {
+  if (statement.type !== "ExpressionStatement") return false;
+  const expression = statement.expression;
+  if (expression.type !== "CallExpression") return false;
+  const callee = expression.callee;
+  if (callee.type !== "MemberExpression" || callee.computed) return false;
+  const object = callee.object;
+  const property = callee.property;
+  return (
+    object.type === "Identifier" && object.name === "vi" && property.type === "Identifier" && property.name === "mock"
+  );
+}
+
+export function enforceTopLevelMockSpacing(context: Rule.RuleContext, node: ESTree.Program): void {
+  const { body } = node;
+  const newline = context.sourceCode.text.includes(CRLF_NEWLINE) ? CRLF_NEWLINE : NEWLINE;
+  for (const [index, current] of body.entries()) {
+    const previous = body[index - 1];
+    if (previous === undefined) continue;
+    if (!isVitestMockStatement(previous) || !isVitestMockStatement(current)) continue;
+    reportMockGap(context, current, previous.range?.[1], current.range?.[0], newline);
+  }
+}
+
+function reportMockGap(
+  context: Rule.RuleContext,
+  node: ProgramStatement,
+  start: number | undefined,
+  end: number | undefined,
+  newline: string,
+): void {
+  if (start === undefined || end === undefined) return;
+  const gap = context.sourceCode.text.slice(start, end);
+  if (!WHITESPACE_ONLY.test(gap) || !BLANK_LINE.test(gap)) return;
+  context.report({
+    node,
+    message: REDUNDANT_MOCK_MESSAGE,
+    fix(fixer) {
+      return fixer.replaceTextRange([start, end], compactGap(gap, newline));
+    },
+  });
 }
 
 function reportRedundantGap(
