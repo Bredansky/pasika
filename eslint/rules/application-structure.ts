@@ -19,6 +19,7 @@ import { sourceRootOf } from "./project-root";
 import { projectRule, type ProjectRule } from "./project-rule";
 
 const MODULE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const ROUTING_FILES = new Set([
   "default",
   "error",
@@ -182,6 +183,7 @@ export const applicationStructure: ProjectRule = {
     const sourceRoot = index?.sourceRoot ?? sourceRootOf(context);
     const segments = segmentsOf(filename, sourceRoot);
     if (segments.length === 0) return {};
+    if (segments[0] === "app" && TEST_FILE.test(filename)) return {};
 
     const componentTarget = componentFacadeTarget(context, filename, index);
     if (componentTarget) {

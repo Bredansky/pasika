@@ -320,6 +320,10 @@ void describe("src/app/ MUST contain Next.js App Router framework-convention fil
   ruleTester.run("application-structure", applicationStructureRule, {
     valid: [
       { code: "export default function Page() { return <span />; }", filename: file("app/invoices/page.tsx") },
+      { code: 'import { expect, it } from "vitest";', filename: file("app/invoices/page.test.tsx") },
+      { code: 'import { expect, it } from "vitest";', filename: file("app/global-error.test.tsx") },
+      { code: 'import { expect, it } from "vitest";', filename: file("app/api/media-analytics/route.test.ts") },
+
       // Framework-convention files keep their Next.js-mandated names in src/app/.
       { code: "export default function GlobalError() { return <html />; }", filename: file("app/global-error.tsx") },
       { code: "export default function Icon() { return <svg />; }", filename: file("app/icon.tsx") },

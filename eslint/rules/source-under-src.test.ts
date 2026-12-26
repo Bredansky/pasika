@@ -18,7 +18,6 @@ void describe("Application source MUST live under src/.", () => {
       { code: "module.exports = {};", filename: path.resolve(".eslintrc.js") },
       // Tooling and documentation directories are exempt.
       { code: "export const a = 1;", filename: path.resolve("docs/examples.ts") },
-      { code: "export const a = 1;", filename: path.resolve("tests/setup.ts") },
       { code: "export const a = 1;", filename: path.resolve("cli/index.ts") },
       { code: "export const a = 1;", filename: path.resolve("scripts/coverage-helpers.ts") },
     ],
@@ -31,6 +30,21 @@ void describe("Application source MUST live under src/.", () => {
       {
         code: "export const a = 1;",
         filename: path.resolve("components/button.tsx"),
+        errors: 1,
+      },
+      {
+        code: "export const a = 1;",
+        filename: path.resolve("tests/setup.ts"),
+        errors: [{ message: 'Application source must live under src/. Move "tests/setup.ts" under src/.' }],
+      },
+      {
+        code: "export const a = 1;",
+        filename: path.resolve("__tests__/setup.ts"),
+        errors: 1,
+      },
+      {
+        code: "export const a = 1;",
+        filename: path.resolve("test/setup.ts"),
         errors: 1,
       },
       {
