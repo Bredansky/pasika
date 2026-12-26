@@ -2,7 +2,7 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Multiline control-flow and structural declaration statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
+  "Multiline control-flow, structural declaration and function call statements must be surrounded by blank lines unless first or last in their block, and return statements must be preceded by a blank line unless first in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
@@ -73,6 +73,19 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
         code: "function run() {\n  const list = [\n    1,\n  ];\n}",
         filename,
       },
+      {
+        code: 'describe("suite", () => {\n  afterEach(() => cleanup());\n\n  it("works", () => {\n    run();\n  });\n\n  it("fails", () => {\n    fail();\n  });\n});',
+        filename: srcFile("features/planner/run-plan.test.ts"),
+      },
+      {
+        code: 'function helper() {\n  return 1;\n}\n\ndescribe("suite", () => {\n  run();\n});',
+
+        filename: srcFile("features/planner/run-plan.test.ts"),
+      },
+      {
+        code: "function run() {\n  reset();\n  void 0;\n  finish();\n}",
+        filename,
+      },
     ],
     invalid: [
       {
@@ -134,6 +147,39 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
         output: "function run() {\n  const query = `\n    SELECT 1\n  `;\n\n  finish();\n}",
         filename,
         errors: [{ message: MESSAGE }],
+      },
+      {
+        code: 'function helper() {\n  return 1;\n}\ndescribe("suite", () => {\n  run();\n});',
+
+        output: 'function helper() {\n  return 1;\n}\n\ndescribe("suite", () => {\n  run();\n});',
+
+        filename: srcFile("features/planner/run-plan.test.ts"),
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: 'describe("suite", () => {\n  afterEach(() => cleanup());\n  it("works", () => {\n    expect(run()).toEqual({ ok: true });\n  });\n  it("fails", () => {\n    expect(() => {\n      fail();\n    }).toThrow();\n  });\n});',
+        output:
+          'describe("suite", () => {\n  afterEach(() => cleanup());\n\n  it("works", () => {\n    expect(run()).toEqual({ ok: true });\n  });\n\n  it("fails", () => {\n    expect(() => {\n      fail();\n    }).toThrow();\n  });\n});',
+        filename: srcFile("features/planner/run-plan.test.ts"),
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        code: 'void describe("suite", () => {\n  run();\n});\nvoid helper();',
+        output: 'void describe("suite", () => {\n  run();\n});\n\nvoid helper();',
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: "async function run() {\n  reset();\n  await load(\n    value,\n  );\n  finish();\n}",
+        output: "async function run() {\n  reset();\n\n  await load(\n    value,\n  );\n\n  finish();\n}",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        code: "function run() {\n  reset();\n  loader?.(\n    value,\n  );\n  finish();\n}",
+        output: "function run() {\n  reset();\n\n  loader?.(\n    value,\n  );\n\n  finish();\n}",
+        filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
       },
     ],
   });

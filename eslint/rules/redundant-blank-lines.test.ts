@@ -2,7 +2,7 @@ import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
 const MESSAGE =
-  "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural statements or before return. " +
+  "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural/function call statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const mockMessage =
   "Blank lines between consecutive vi.mock calls are redundant. See docs/next-codebase-guide/rules/constants-rule.md";

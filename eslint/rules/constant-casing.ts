@@ -13,6 +13,7 @@ import { enforceConstantSpacing, NEXTJS_ROUTE_HANDLER_NAMES } from "./constant-s
 import {
   enforceControlFlowSpacing,
   enforceRedundantBlankLines,
+  enforceTopLevelCallSpacing,
   enforceTopLevelMockSpacing,
 } from "./control-flow-spacing";
 import { declarationOrderRule } from "./declaration-order";
@@ -43,6 +44,7 @@ export const constantCasingRule: Rule.RuleModule = {
       Program(node) {
         ordering.Program?.(node);
         enforceConstantSpacing(context);
+        enforceTopLevelCallSpacing(context, node);
         enforceTopLevelMockSpacing(context, node);
       },
       BlockStatement(node) {

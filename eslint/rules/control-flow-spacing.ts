@@ -10,10 +10,10 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 
 const MESSAGE =
-  "Multiline control-flow and structural declaration statements inside a block must be surrounded by blank lines unless first or last in the block, and return statements must be preceded by a blank line unless first in the block. " +
+  "Multiline control-flow, structural declaration and function call statements must be surrounded by blank lines unless first or last in their block, and return statements must be preceded by a blank line unless first in the block. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const REDUNDANT_MESSAGE =
-  "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural statements or before return. " +
+  "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural/function call statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
 const REDUNDANT_MOCK_MESSAGE =
   "Blank lines between consecutive vi.mock calls are redundant. See docs/next-codebase-guide/rules/constants-rule.md";
@@ -39,6 +39,12 @@ const WRAPPER_NODE_TYPES = new Set<string>([
   "ChainExpression",
   "ParenthesizedExpression",
 ]);
+const CALL_WRAPPER_TYPES = new Set<string>([
+  "ChainExpression",
+  "TSAsExpression",
+  "TSNonNullExpression",
+  "TSTypeAssertion",
+]);
 const STRUCTURAL_NODE_TYPES = new Set<string>([
   "ObjectExpression",
   "ArrayExpression",
@@ -53,6 +59,7 @@ interface CandidateNode {
   type: string;
   loc?: { start: { line: number }; end: { line: number } } | null;
   expression?: CandidateNode | boolean | null;
+  argument?: CandidateNode | null;
   arguments?: readonly (CandidateNode | null)[];
   consequent?: CandidateNode | null;
   alternate?: CandidateNode | null;
@@ -61,8 +68,9 @@ interface CandidateNode {
 
 type Statement = ESTree.Statement;
 type ProgramStatement = ESTree.Program["body"][number];
+type SpacingStatement = ProgramStatement | Statement;
 
-function isControlFlowStatement(statement: Statement): boolean {
+function isControlFlowStatement(statement: SpacingStatement): boolean {
   return CONTROL_FLOW_STATEMENT_TYPES.has(statement.type);
 }
 
@@ -85,18 +93,34 @@ function isStructuredInitializer(node: CandidateNode | null | undefined): boolea
   return false;
 }
 
-function isMultilineDeclaration(statement: Statement): boolean {
+function isMultilineDeclaration(statement: SpacingStatement): boolean {
   if (statement.type !== "VariableDeclaration") return false;
   return statement.declarations.some((declarator) => isStructuredInitializer(declarator.init));
 }
 
-function isMultilineControlFlow(statement: Statement): boolean {
+function isMultilineControlFlow(statement: SpacingStatement): boolean {
   return (
     isControlFlowStatement(statement) && Boolean(statement.loc && statement.loc.start.line !== statement.loc.end.line)
   );
 }
+function isCallExpressionNode(node: CandidateNode): boolean {
+  if (node.type === "CallExpression") return true;
+  if (node.type === "UnaryExpression" || node.type === "AwaitExpression") {
+    return Boolean(node.argument && isCallExpressionNode(node.argument));
+  }
+  if (!CALL_WRAPPER_TYPES.has(node.type)) return false;
+  const expression = node.expression;
+  if (typeof expression !== "object" || expression === null) return false;
+  return isCallExpressionNode(expression);
+}
 
-export function enforceControlFlowSpacing(context: Rule.RuleContext, statements: readonly Statement[]): void {
+function isMultilineCallStatement(statement: SpacingStatement): boolean {
+  if (statement.type !== "ExpressionStatement") return false;
+  if (!isCallExpressionNode(statement.expression)) return false;
+  return isMultilineStatement(statement);
+}
+
+export function enforceControlFlowSpacing(context: Rule.RuleContext, statements: readonly SpacingStatement[]): void {
   for (const [index, current] of statements.entries()) {
     const previous = statements[index - 1];
     if (previous === undefined) continue;
@@ -106,6 +130,8 @@ export function enforceControlFlowSpacing(context: Rule.RuleContext, statements:
       isMultilineControlFlow(current) ||
       isMultilineDeclaration(previous) ||
       isMultilineDeclaration(current) ||
+      isMultilineCallStatement(previous) ||
+      isMultilineCallStatement(current) ||
       returnNeedsSpacing;
     if (!requiresSpacing) continue;
 
@@ -129,12 +155,36 @@ export function enforceControlFlowSpacing(context: Rule.RuleContext, statements:
   }
 }
 
+export function enforceTopLevelCallSpacing(context: Rule.RuleContext, node: ESTree.Program): void {
+  const { body } = node;
+  for (const [index, current] of body.entries()) {
+    const previous = body[index - 1];
+    if (previous === undefined) continue;
+    if (!isMultilineCallStatement(previous) && !isMultilineCallStatement(current)) continue;
+    const previousEnd = previous.range?.[1];
+    const currentStart = current.range?.[0];
+    if (previousEnd === undefined || currentStart === undefined) continue;
+    const gap = context.sourceCode.text.slice(previousEnd, currentStart);
+    if (BLANK_LINE.test(gap)) continue;
+    const newline = context.sourceCode.text.includes(CRLF_NEWLINE) ? CRLF_NEWLINE : NEWLINE;
+    context.report({
+      node: current,
+      message: MESSAGE,
+      fix(fixer) {
+        const startsWithNewline = gap.startsWith(NEWLINE) || gap.startsWith(CRLF_NEWLINE);
+        const replacement = startsWithNewline ? `${newline}${gap}` : `${newline}${newline}${gap}`;
+        return fixer.replaceTextRange([previousEnd, currentStart], replacement);
+      },
+    });
+  }
+}
+
 function compactGap(gap: string, newline: string): string {
   const lastBreakIndex = gap.lastIndexOf(NEWLINE);
   return `${newline}${gap.slice(lastBreakIndex + 1)}`;
 }
 
-function isMultilineStatement(statement: Statement): boolean {
+function isMultilineStatement(statement: SpacingStatement): boolean {
   return Boolean(statement.loc && statement.loc.start.line !== statement.loc.end.line);
 }
 
@@ -158,6 +208,7 @@ export function enforceTopLevelMockSpacing(context: Rule.RuleContext, node: ESTr
     const previous = body[index - 1];
     if (previous === undefined) continue;
     if (!isVitestMockStatement(previous) || !isVitestMockStatement(current)) continue;
+    if (isMultilineStatement(previous) || isMultilineStatement(current)) continue;
     reportMockGap(context, current, previous.range?.[1], current.range?.[0], newline);
   }
 }
