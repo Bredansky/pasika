@@ -20,7 +20,7 @@ const ENUM_MESSAGE =
 const CALLABLE_MESSAGE =
   "Callable const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const STRUCTURED_MESSAGE =
-  "Multiline object and array const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
+  "Multiline template, object, array and callback const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const VISIBILITY_MESSAGE =
   "Exported and non-exported const declarations must be separated by a blank line. See docs/next-codebase-guide/rules/constants-rule.md";
 const DECLARATION_MESSAGE =
@@ -126,7 +126,9 @@ function isMultilineStructure(node: Node | null | undefined): boolean {
   if (current?.type === "CallExpression") return current.arguments.some(isMultilineStructure);
   if (current?.type === "ArrowFunctionExpression") return isMultilineStructure(current.body);
   return (
-    (current?.type === "ObjectExpression" || current?.type === "ArrayExpression") &&
+    (current?.type === "ObjectExpression" ||
+      current?.type === "ArrayExpression" ||
+      current?.type === "TemplateLiteral") &&
     Boolean(current.loc && current.loc.start.line !== current.loc.end.line)
   );
 }

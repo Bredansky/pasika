@@ -129,6 +129,12 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
         filename,
         errors: [{ message: MESSAGE }, { message: MESSAGE }, { message: MESSAGE }],
       },
+      {
+        code: "function run() {\n  const query = `\n    SELECT 1\n  `;\n  finish();\n}",
+        output: "function run() {\n  const query = `\n    SELECT 1\n  `;\n\n  finish();\n}",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
     ],
   });
 });

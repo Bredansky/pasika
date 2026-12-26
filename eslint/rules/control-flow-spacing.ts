@@ -44,6 +44,7 @@ const STRUCTURAL_NODE_TYPES = new Set<string>([
   "JSXFragment",
   "ArrowFunctionExpression",
   "FunctionExpression",
+  "TemplateLiteral",
 ]);
 
 interface CandidateNode {
