@@ -169,6 +169,7 @@ export const importBoundaries: ProjectRule = {
       const isAllowed =
         (!isCodeModule && importerLayer === "app" && isAppLocalStyleImport) ||
         (isCodeModule && TEST_FILE.test(filename) && importerLayer === "app" && importedLayer === "app") ||
+        (isCodeModule && TEST_FILE.test(filename) && importer.length === 1 && imported.length === 1) ||
         (isCodeModule &&
           importerLayer === "app" &&
           (importedLayer === "compositions" ||

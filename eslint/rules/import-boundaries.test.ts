@@ -81,6 +81,10 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
         filename: srcFile("app/api/media-analytics/route.test.ts"),
       },
       {
+        code: 'import { register } from "./instrumentation";',
+        filename: srcFile("instrumentation.test.ts"),
+      },
+      {
         code: 'import { metadata } from "@/app/layout";',
         filename: srcFile("app/api/media-analytics/route.test.ts"),
       },
