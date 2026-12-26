@@ -77,6 +77,18 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
         filename: srcFile("constants/format.ts"),
       },
       {
+        code: 'import { GET } from "./route";',
+        filename: srcFile("app/api/media-analytics/route.test.ts"),
+      },
+      {
+        code: 'import { register } from "./instrumentation";',
+        filename: srcFile("instrumentation.test.ts"),
+      },
+      {
+        code: 'import { metadata } from "@/app/layout";',
+        filename: srcFile("app/api/media-analytics/route.test.ts"),
+      },
+      {
         code: 'import { ordersApiContract } from "../constants/orders-api-contract.server";',
         filename: srcFile("utils/stream-api.ts"),
       },
@@ -109,6 +121,11 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
         code: 'import { Feature } from "../features/home/feature";',
         filename: srcFile("app/layout.tsx"),
         errors: [{ message: choice("@/features/home/feature", "../features/home/feature") }],
+      },
+      {
+        code: 'import { metadata } from "@/app/layout";',
+        filename: srcFile("app/error.tsx"),
+        errors: [{ message: BOUNDARY_MESSAGE }],
       },
       {
         code: 'export { RetroButton } from "../shared/retro-button";',

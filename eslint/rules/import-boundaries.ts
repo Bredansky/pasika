@@ -17,6 +17,7 @@ import { projectRule, type ProjectRule } from "./project-rule";
 const rootSupportFolders = new Set(["config", "constants", "hooks", "locales", "schemas", "types", "utils"]);
 const architecturalLayers = new Set(["app", "compositions", "features", "shared"]);
 const moduleExtensions = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const styleExtensions = new Set([".css", ".less", ".sass", ".scss"]);
 const serverModuleSuffix = ".server";
 
@@ -167,6 +168,8 @@ export const importBoundaries: ProjectRule = {
         importerLayer === "config" && importedLayer === "config" && importer[1] === imported[1];
       const isAllowed =
         (!isCodeModule && importerLayer === "app" && isAppLocalStyleImport) ||
+        (isCodeModule && TEST_FILE.test(filename) && importerLayer === "app" && importedLayer === "app") ||
+        (isCodeModule && TEST_FILE.test(filename) && importer.length === 1 && imported.length === 1) ||
         (isCodeModule &&
           importerLayer === "app" &&
           (importedLayer === "compositions" ||

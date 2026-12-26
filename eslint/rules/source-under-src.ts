@@ -21,7 +21,6 @@ const NON_SOURCE_ROOT_DIRS = new Set([
   ".turbo",
   ".vercel",
   ".vulyk",
-  "__tests__",
   "assets",
   "bin",
   "build",
@@ -34,8 +33,6 @@ const NON_SOURCE_ROOT_DIRS = new Set([
   "node_modules",
   "public",
   "static",
-  "test",
-  "tests",
   "tmp",
   "vendor",
 ]);
