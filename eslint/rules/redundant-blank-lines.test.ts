@@ -4,6 +4,8 @@ import { constantCasingRule } from "./constant-casing";
 const MESSAGE =
   "Blank lines between single-line statements inside a block are redundant unless kept around multiline control-flow/structural statements or before return. " +
   "See docs/next-codebase-guide/rules/constants-rule.md";
+const mockMessage =
+  "Blank lines between consecutive vi.mock calls are redundant. See docs/next-codebase-guide/rules/constants-rule.md";
 const filename = srcFile("features/planner/run-plan.ts");
 
 void describe("Redundant blank lines inside blocks are removed unless kept around multiline statements or before return.", () => {
@@ -39,6 +41,18 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
       },
       {
         code: "function run() {\n  setup(\n    value,\n  );\n\n  finish();\n}",
+        filename,
+      },
+      {
+        code: 'import { vi } from "vitest";\n\nvi.mock("./first");\nvi.mock("./second");',
+        filename,
+      },
+      {
+        code: 'import { vi } from "vitest";\n\nvi.mock("./first");\n\ndescribe("works", () => {});',
+        filename,
+      },
+      {
+        code: 'import { vi } from "vitest";\n\nvi.mock("./first");\n// keep\nvi.mock("./second");',
         filename,
       },
     ],
@@ -80,6 +94,12 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
           "function run(value: number) {\n  const first =\n    value + 1;\n  const second = first * 2;\n  finish(second);\n}",
         filename,
         errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        code: 'import { vi } from "vitest";\n\nvi.mock("./first");\n\nvi.mock("./second");',
+        output: 'import { vi } from "vitest";\n\nvi.mock("./first");\nvi.mock("./second");',
+        filename,
+        errors: [{ message: mockMessage }],
       },
     ],
   });

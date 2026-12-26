@@ -10,7 +10,11 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import { enforceConstantSpacing, NEXTJS_ROUTE_HANDLER_NAMES } from "./constant-spacing";
-import { enforceControlFlowSpacing, enforceRedundantBlankLines } from "./control-flow-spacing";
+import {
+  enforceControlFlowSpacing,
+  enforceRedundantBlankLines,
+  enforceTopLevelMockSpacing,
+} from "./control-flow-spacing";
 import { declarationOrderRule } from "./declaration-order";
 import { enforceInterfaceMemberSpacing, type InterfaceBody } from "./interface-member-spacing";
 import { sourceRootOf } from "./project-root";
@@ -39,6 +43,7 @@ export const constantCasingRule: Rule.RuleModule = {
       Program(node) {
         ordering.Program?.(node);
         enforceConstantSpacing(context);
+        enforceTopLevelMockSpacing(context, node);
       },
       BlockStatement(node) {
         enforceControlFlowSpacing(context, node.body);
