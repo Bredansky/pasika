@@ -56,6 +56,7 @@ interface Entry {
   kind: DeclarationKind;
   name: string;
   dependencies?: readonly string[];
+  fixed?: boolean;
 }
 
 function isPureMethodCall(node: ts.CallExpression, dependencies: Set<string>): boolean {
@@ -202,6 +203,10 @@ function isSortableExpression(node: ts.Expression, dependencies: Set<string>): b
   return false;
 }
 
+function isConstVariableStatement(node: ts.Statement): boolean {
+  return ts.isVariableStatement(node) && node.declarationList.flags === ts.NodeFlags.Const;
+}
+
 function isVitestMockCall(node: ts.Statement): boolean {
   if (!ts.isExpressionStatement(node) || !ts.isCallExpression(node.expression)) return false;
   const callee = node.expression.expression;
@@ -311,6 +316,10 @@ function declarationRank(entry: Entry): number {
 function compareEntries(first: Entry, second: Entry): number {
   const groupOrder = declarationRank(first) - declarationRank(second);
   if (groupOrder) return groupOrder;
+  if (first.fixed || second.fixed) {
+    if (first.fixed && second.fixed) return 0;
+    return first.fixed ? 1 : -1;
+  }
   if (
     first.kind === DeclarationKind.Mock ||
     first.kind === DeclarationKind.Enum ||
@@ -443,7 +452,15 @@ export const declarationOrderRule: Rule.RuleModule = {
           const hasComment = comments.some(
             (comment) => comment.range && comment.range[0] >= start && comment.range[1] <= end,
           );
-          const entry = hasComment ? undefined : entryFor(node, overloadedNames, constVisibility, enumNames);
+          let entry = hasComment ? undefined : entryFor(node, overloadedNames, constVisibility, enumNames);
+          if (
+            !entry &&
+            !hasComment &&
+            isConstVariableStatement(node) &&
+            group.some((candidate) => candidate.kind === DeclarationKind.Mock)
+          ) {
+            entry = { node, kind: DeclarationKind.Constant, name: "", fixed: true };
+          }
           if (!entry) {
             checkGroup(context, file, group);
             group = [];
