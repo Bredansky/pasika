@@ -64,6 +64,7 @@ void describe("Order safely movable module declarations, grouping private and ex
       { code: 'vi.stubEnv("key", "value");', filename },
       { code: "const custom = new Custom();", filename },
       { code: "const dates = new Date(...items);", filename },
+      { code: "const z = 1;\nconst a = [...load()];", filename },
       { code: "const z = 1;\nconst a = 2;", filename: "scripts/build.ts" },
     ],
     invalid: [
@@ -190,6 +191,12 @@ void describe("Order safely movable module declarations, grouping private and ex
         code: 'const dateIso = "2026-12-08T00:00:00.000Z";\nvi.mock("./service");\nconst time = new Date(dateIso);\nconst title = "Recent";',
         output:
           'const dateIso = "2026-12-08T00:00:00.000Z";\nconst time = new Date(dateIso);\nconst title = "Recent";\n\nvi.mock("./service");',
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
+        code: 'const z = 1;\nvi.mock("./service");\nconst list = [\n  ...items,\n  z,\n];',
+        output: 'const z = 1;\nconst list = [\n  ...items,\n  z,\n];\n\nvi.mock("./service");',
         filename,
         errors: [{ message: MESSAGE }],
       },

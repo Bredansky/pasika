@@ -167,11 +167,11 @@ function isSortableExpression(node: ts.Expression, dependencies: Set<string>): b
     return node.templateSpans.every((span) => isSortableExpression(span.expression, dependencies));
   }
   if (ts.isArrayLiteralExpression(node)) {
-    return node.elements.every(
-      (element) =>
-        ts.isOmittedExpression(element) ||
-        (!ts.isSpreadElement(element) && isSortableExpression(element, dependencies)),
-    );
+    return node.elements.every((element) => {
+      if (ts.isOmittedExpression(element)) return true;
+      if (ts.isSpreadElement(element)) return isSortableExpression(element.expression, dependencies);
+      return isSortableExpression(element, dependencies);
+    });
   }
   if (ts.isObjectLiteralExpression(node)) {
     return node.properties.every((property) => isSortableProperty(property, dependencies));
