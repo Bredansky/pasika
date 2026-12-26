@@ -200,6 +200,13 @@ void describe("Order safely movable module declarations, grouping private and ex
         filename,
         errors: [{ message: MESSAGE }],
       },
+      {
+        code: 'const authUrl = "https://karay.lol/api/auth/signin";\nconst optionsValue = { providers: [] };\nconst responseStatus = 200;\nconst routeSegment = "signin";\n\nvi.mock("next-auth", () => ({ default: mockNextAuth }));\nvi.mock("./get-admin-auth-options", () => ({ getAdminAuthOptions: mockGetAdminAuthOptions }));\nconst request = new NextRequest(authUrl);\nconst context = { params: Promise.resolve({ nextauth: [routeSegment] }) };\nconst response = new Response(null, { status: responseStatus });',
+        output:
+          'const authUrl = "https://karay.lol/api/auth/signin";\nconst optionsValue = { providers: [] };\nconst responseStatus = 200;\nconst routeSegment = "signin";\nconst request = new NextRequest(authUrl);\nconst context = { params: Promise.resolve({ nextauth: [routeSegment] }) };\nconst response = new Response(null, { status: responseStatus });\n\nvi.mock("next-auth", () => ({ default: mockNextAuth }));\nvi.mock("./get-admin-auth-options", () => ({ getAdminAuthOptions: mockGetAdminAuthOptions }));',
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
     ],
   });
 });
