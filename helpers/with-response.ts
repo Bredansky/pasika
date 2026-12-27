@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "next/server.js";
 import { z } from "zod";
 import { apiErrorResponseSchema, type ApiContract } from "./api-contract";
 import { HttpError } from "./http-error";
