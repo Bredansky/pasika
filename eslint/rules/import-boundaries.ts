@@ -2,14 +2,15 @@
  * ESLint rule: pasika/import-boundaries
  *
  * Enforces the import conventions from the "Exports and Imports Rule":
- *  - Same-layer imports within the current directory or its direct parent use relative paths.
+ *  - Same-layer imports within the current directory or its direct parent use relative paths,
+ *    except imports between two different support folders, which use the @/* alias.
  *  - Cross-layer imports and imports requiring two or more parent traversals use the @/* alias.
  *  - Layer boundary enforcement (app → compositions → features → shared → root).
  *
  * @see docs/next-codebase-guide/rules/exports-and-imports-rule.md
  */
 import path from "node:path";
-import { hasComponentOwner, hasExactEntry } from "../project/ccf";
+import { SUPPORT_FOLDERS, hasComponentOwner, hasExactEntry } from "../project/ccf";
 import { resolveSpecifier, type ProjectIndex } from "../project/index";
 import { sourceRootOf } from "./project-root";
 import { projectRule, type ProjectRule } from "./project-rule";
@@ -90,11 +91,36 @@ function layerOf(sourceRoot: string, absolutePath: string): string | undefined {
   return architecturalLayers.has(firstSegment) ? firstSegment : "root";
 }
 
+/**
+ * The support folder that directly owns a path, when one of its segments ends
+ * in a support folder name. Both directory imports ("../schemas") and files
+ * inside a support folder resolve to the same folder.
+ */
+function supportFolderOf(absolutePath: string, sourceRoot: string): string | undefined {
+  const segments = sourceSegments(sourceRoot, absolutePath);
+  if (!segments || segments.length === 0) return undefined;
+
+  const lastSegment = segments[segments.length - 1];
+  if (lastSegment !== undefined && SUPPORT_FOLDERS.has(lastSegment)) return segments.join("/");
+
+  if (segments.length < 2) return undefined;
+  const ownerSegment = segments[segments.length - 2];
+  return ownerSegment !== undefined && SUPPORT_FOLDERS.has(ownerSegment) ? segments.slice(0, -1).join("/") : undefined;
+}
+
+/** Imports between two different support folders always use the @/* alias. */
+function crossesSupportFolders(filename: string, resolvedPath: string, sourceRoot: string): boolean {
+  const importerFolder = supportFolderOf(filename, sourceRoot);
+  const importedFolder = supportFolderOf(resolvedPath, sourceRoot);
+  return importerFolder !== undefined && importedFolder !== undefined && importerFolder !== importedFolder;
+}
+
 /** Only nearby imports within the same architectural layer use relative paths. */
 function prefersRelative(filename: string, resolvedPath: string, sourceRoot: string): boolean {
   return (
     layerOf(sourceRoot, filename) === layerOf(sourceRoot, resolvedPath) &&
-    parentTraversalCount(relativeSpecifier(filename, resolvedPath)) <= 1
+    parentTraversalCount(relativeSpecifier(filename, resolvedPath)) <= 1 &&
+    !crossesSupportFolders(filename, resolvedPath, sourceRoot)
   );
 }
 
