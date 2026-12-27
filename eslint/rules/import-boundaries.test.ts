@@ -26,7 +26,7 @@ const nestedComponentFixture = createNestedComponentFixture();
 const index = buildProjectIndex(path.join(root, "src"), files);
 const importBoundariesRule = projectRule(importBoundaries, () => index);
 
-void describe("An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with ./ or ../.", () => {
+void describe("An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with ./ or ../, except when the target belongs to a different support folder.", () => {
   ruleTester.run("import-boundaries", importBoundariesRule, {
     valid: [
       {
@@ -73,10 +73,6 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
         filename: srcFile("app/layout.tsx"),
       },
       {
-        code: 'import { round } from "../utils/round";',
-        filename: srcFile("constants/format.ts"),
-      },
-      {
         code: 'import { GET } from "./route";',
         filename: srcFile("app/api/media-analytics/route.test.ts"),
       },
@@ -87,10 +83,6 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
       {
         code: 'import { metadata } from "@/app/layout";',
         filename: srcFile("app/api/media-analytics/route.test.ts"),
-      },
-      {
-        code: 'import { ordersApiContract } from "../constants/orders-api-contract.server";',
-        filename: srcFile("utils/stream-api.ts"),
       },
       {
         code: 'import { ordersApiContract } from "@/constants/orders-api-contract.server";',
@@ -106,6 +98,18 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
         code: 'import { RetroButton } from "../shared/retro-button";',
         filename: srcFile("compositions/donation-milestone.tsx"),
         errors: [{ message: choice("@/shared/retro-button", "../shared/retro-button") }],
+      },
+      {
+        code: 'import { round } from "../utils/round";',
+        filename: srcFile("constants/format.ts"),
+        errors: [{ message: choice("@/utils/round", "../utils/round") }],
+      },
+      {
+        code: 'import { ordersApiContract } from "../constants/orders-api-contract.server";',
+        filename: srcFile("utils/stream-api.ts"),
+        errors: [
+          { message: choice("@/constants/orders-api-contract.server", "../constants/orders-api-contract.server") },
+        ],
       },
       {
         code: 'import { locales } from "../locales";',
@@ -146,6 +150,51 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
         code: 'const Button = require("../shared/retro-button");',
         filename: srcFile("compositions/donation-milestone.tsx"),
         errors: [{ message: choice("@/shared/retro-button", "../shared/retro-button") }],
+      },
+    ],
+  });
+});
+
+void describe("An import from one support folder into a different support folder MUST use the @/* alias, even when the target is a direct parent or sibling folder.", () => {
+  ruleTester.run("import-boundaries:support-folder-alias", importBoundariesRule, {
+    valid: [
+      {
+        code: 'import { draftRevisionRowSchema } from "@/features/telegram/schemas";',
+        filename: srcFile("features/telegram/utils/append-revision.ts"),
+      },
+      {
+        code: 'import { telegramPostSchema } from "@/schemas";',
+        filename: srcFile("utils/stream-api.ts"),
+      },
+      {
+        code: 'import { currencySymbol } from "./currency";',
+        filename: srcFile("features/billing/utils/format.ts"),
+      },
+      {
+        code: 'import { InvoiceRow } from "../invoice-row";',
+        filename: srcFile("features/billing/utils/format.ts"),
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { draftRevisionRowSchema } from "../schemas";',
+        filename: srcFile("features/telegram/utils/append-revision.ts"),
+        errors: [{ message: choice("@/features/telegram/schemas", "../schemas") }],
+      },
+      {
+        code: 'import { ingestedMessageRowSchema } from "../schemas";',
+        filename: srcFile("features/telegram/types/index.ts"),
+        errors: [{ message: choice("@/features/telegram/schemas", "../schemas") }],
+      },
+      {
+        code: 'import { telegramBotDownloadMaxBytes } from "../constants";',
+        filename: srcFile("features/telegram/utils/ingested-messages.ts"),
+        errors: [{ message: choice("@/features/telegram/constants", "../constants") }],
+      },
+      {
+        code: 'import { formatDate } from "../utils/format-date";',
+        filename: srcFile("constants/format.ts"),
+        errors: [{ message: choice("@/utils/format-date", "../utils/format-date") }],
       },
     ],
   });

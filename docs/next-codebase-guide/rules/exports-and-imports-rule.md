@@ -11,7 +11,8 @@ Without consistent exports, import paths, and layer boundaries, it is harder to 
 - Server-only runtime dependencies from `constants/`, `types/`, or `schemas/` MUST be imported through the folder's `server.ts` entry point.
 - Consecutive import declarations MUST NOT be separated by a blank line unless the preceding import is `import "server-only";`.
 - A `server-only` marker MUST be separated from the next import declaration by a blank line.
-- An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with `./` or `../`.
+- An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with `./` or `../`, except when the target belongs to a different support folder.
+- An import from one support folder into a different support folder MUST use the `@/*` alias, even when the target is a direct parent or sibling folder.
 - An import between architectural layers MUST use the `@/*` alias, even when a relative path would require only one parent traversal.
 - A relative import MUST NOT traverse more than one parent directory; use the `@/*` alias instead of `../../` or deeper paths.
 - A file under `src/compositions/` MUST NOT import from `src/app/`.
@@ -99,6 +100,24 @@ import { buildSchedule } from "../schedule-builder";
 ```
 
 Why: one parent traversal within the same layer is allowed and must remain relative.
+
+## Incorrect — Relative Import Between Support Folders
+
+```ts
+// src/features/telegram/utils/append-revision.ts
+import { draftRevisionRowSchema } from "../schemas";
+```
+
+Why: `utils/` and `schemas/` are different support folders, so the import uses the `@/*` alias even though the path needs only one parent traversal.
+
+## Correct — Alias Between Support Folders
+
+```ts
+// src/features/telegram/utils/append-revision.ts
+import { draftRevisionRowSchema } from "@/features/telegram/schemas";
+```
+
+Why: imports between different support folders always use the root alias.
 
 ## Incorrect — Relative Import Across Layers
 
