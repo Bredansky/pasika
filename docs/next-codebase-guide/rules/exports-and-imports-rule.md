@@ -12,8 +12,7 @@ Without consistent exports, import paths, and layer boundaries, it is harder to 
 - Consecutive import declarations MUST NOT be separated by a blank line unless the preceding import is `import "server-only";`.
 - A `server-only` marker MUST be separated from the next import declaration by a blank line.
 - An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with `./` or `../`, except when the target belongs to a different support folder.
-- An import from one support folder into a different support folder MUST use the `@/*` alias, even when the target is a direct parent or sibling folder.
-- An import from a root support folder (`config/`, `constants/`, `hooks/`, `locales/`, `schemas/`, `types/`, `utils/`) into a different root support folder MUST use the `@/*` alias.
+- An import from one support folder into a different support folder MUST use the `@/*` alias, even when the target is a direct parent or sibling folder; this includes imports between root support folders, `locales/`, and `config/`.
 - An import between architectural layers MUST use the `@/*` alias, even when a relative path would require only one parent traversal.
 - A relative import MUST NOT traverse more than one parent directory; use the `@/*` alias instead of `../../` or deeper paths.
 - A file under `src/compositions/` MUST NOT import from `src/app/`.
