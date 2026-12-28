@@ -26,37 +26,6 @@ const nestedComponentFixture = createNestedComponentFixture();
 const index = buildProjectIndex(path.join(root, "src"), files);
 const importBoundariesRule = projectRule(importBoundaries, () => index);
 
-void describe("An import from a root support folder (config/, constants/, hooks/, locales/, schemas/, types/, utils/) into a different root support folder MUST use the @/* alias.", () => {
-  ruleTester.run("import-boundaries:root-support-alias", importBoundariesRule, {
-    valid: [
-      {
-        code: 'import { locales } from "@/locales";',
-        filename: srcFile("utils/storage.ts"),
-      },
-      {
-        code: 'import { localeValue } from "./locale-value";',
-        filename: srcFile("utils/format-date.ts"),
-      },
-      {
-        code: 'import { localeValue } from "./locale-value";',
-        filename: srcFile("locales/index.ts"),
-      },
-    ],
-    invalid: [
-      {
-        code: 'import { locales } from "../locales";',
-        filename: srcFile("utils/storage.ts"),
-        errors: [{ message: choice("@/locales", "../locales") }],
-      },
-      {
-        code: 'import { locales } from "../config/auth";',
-        filename: srcFile("utils/storage.ts"),
-        errors: [{ message: choice("@/config/auth", "../config/auth") }],
-      },
-    ],
-  });
-});
-
 void describe("An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with ./ or ../, except when the target belongs to a different support folder.", () => {
   ruleTester.run("import-boundaries", importBoundariesRule, {
     valid: [
@@ -186,7 +155,7 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
   });
 });
 
-void describe("An import from one support folder into a different support folder MUST use the @/* alias, even when the target is a direct parent or sibling folder.", () => {
+void describe("An import from one support folder into a different support folder MUST use the @/* alias, even when the target is a direct parent or sibling folder; this includes imports between the root support folders (config/, constants/, hooks/, locales/, schemas/, types/, utils/).", () => {
   ruleTester.run("import-boundaries:support-folder-alias", importBoundariesRule, {
     valid: [
       {
@@ -204,6 +173,18 @@ void describe("An import from one support folder into a different support folder
       {
         code: 'import { InvoiceRow } from "../invoice-row";',
         filename: srcFile("features/billing/utils/format.ts"),
+      },
+      {
+        code: 'import { locales } from "@/locales";',
+        filename: srcFile("utils/storage.ts"),
+      },
+      {
+        code: 'import { localeValue } from "./locale-value";',
+        filename: srcFile("utils/format-date.ts"),
+      },
+      {
+        code: 'import { localeValue } from "./locale-value";',
+        filename: srcFile("locales/index.ts"),
       },
     ],
     invalid: [
@@ -226,6 +207,16 @@ void describe("An import from one support folder into a different support folder
         code: 'import { formatDate } from "../utils/format-date";',
         filename: srcFile("constants/format.ts"),
         errors: [{ message: choice("@/utils/format-date", "../utils/format-date") }],
+      },
+      {
+        code: 'import { locales } from "../locales";',
+        filename: srcFile("utils/storage.ts"),
+        errors: [{ message: choice("@/locales", "../locales") }],
+      },
+      {
+        code: 'import { locales } from "../config/auth";',
+        filename: srcFile("utils/storage.ts"),
+        errors: [{ message: choice("@/config/auth", "../config/auth") }],
       },
     ],
   });

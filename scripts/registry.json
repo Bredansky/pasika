@@ -692,14 +692,8 @@
     },
     {
       "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
-      "text": "An import from one support folder into a different support folder MUST use the `@/*` alias, even when the target is a direct parent or sibling folder.",
-      "hash": "50c6ea0227",
-      "ref": "pasika/import-boundaries"
-    },
-    {
-      "doc": "next-codebase-guide/rules/exports-and-imports-rule.md",
-      "text": "An import from a root support folder (`config/`, `constants/`, `hooks/`, `locales/`, `schemas/`, `types/`, `utils/`) into a different root support folder MUST use the `@/*` alias.",
-      "hash": "2c2429da84",
+      "text": "An import from one support folder into a different support folder MUST use the `@/*` alias, even when the target is a direct parent or sibling folder; this includes imports between the root support folders (`config/`, `constants/`, `hooks/`, `locales/`, `schemas/`, `types/`, `utils/`).",
+      "hash": "dbee71b5fa",
       "ref": "pasika/import-boundaries"
     },
     {
