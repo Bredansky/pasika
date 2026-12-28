@@ -176,6 +176,13 @@ void describe("Control-flow spacing adds blank lines around multiline control-fl
         errors: [{ message: MESSAGE }, { message: MESSAGE }],
       },
       {
+        code: "async function run() {\n  const response = await load(\n    url,\n    {\n      id,\n    },\n  );\n  finish();\n}",
+        output:
+          "async function run() {\n  const response = await load(\n    url,\n    {\n      id,\n    },\n  );\n\n  finish();\n}",
+        filename,
+        errors: [{ message: MESSAGE }],
+      },
+      {
         code: "function run() {\n  reset();\n  loader?.(\n    value,\n  );\n  finish();\n}",
         output: "function run() {\n  reset();\n\n  loader?.(\n    value,\n  );\n\n  finish();\n}",
         filename,
