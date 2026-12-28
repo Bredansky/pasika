@@ -28,6 +28,7 @@ const NON_SOURCE_ROOT_DIRS = new Set([
   "coverage",
   "dist",
   "docs",
+  "e2e",
   "eslint",
   "scripts",
   "node_modules",
