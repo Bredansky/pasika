@@ -20,6 +20,7 @@ void describe("Application source MUST live under src/.", () => {
       { code: "export const a = 1;", filename: path.resolve("docs/examples.ts") },
       { code: "export const a = 1;", filename: path.resolve("cli/index.ts") },
       { code: "export const a = 1;", filename: path.resolve("scripts/coverage-helpers.ts") },
+      { code: "export const a = 1;", filename: path.resolve("e2e/setup.ts") },
     ],
     invalid: [
       {
