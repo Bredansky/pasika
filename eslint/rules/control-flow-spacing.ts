@@ -83,6 +83,9 @@ function isStructuredInitializer(node: CandidateNode | null | undefined): boolea
   if (WRAPPER_NODE_TYPES.has(node.type)) {
     return typeof node.expression === "object" ? isStructuredInitializer(node.expression) : false;
   }
+  if (node.type === "AwaitExpression") {
+    return isStructuredInitializer(node.argument);
+  }
   if (STRUCTURAL_NODE_TYPES.has(node.type)) return isMultilineNode(node);
   if (node.type === "CallExpression" || node.type === "NewExpression") {
     return (node.arguments ?? []).some((argument) => isStructuredInitializer(argument));
