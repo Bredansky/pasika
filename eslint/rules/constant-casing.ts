@@ -9,6 +9,7 @@
  */
 import path from "node:path";
 import type { Rule } from "eslint";
+import { enforceCollectionMemberSpacing } from "./collection-member-spacing";
 import { enforceConstantSpacing, NEXTJS_ROUTE_HANDLER_NAMES } from "./constant-spacing";
 import {
   enforceControlFlowSpacing,
@@ -53,6 +54,12 @@ export const constantCasingRule: Rule.RuleModule = {
       },
       TSInterfaceBody(node: InterfaceBody) {
         enforceInterfaceMemberSpacing(context, node);
+      },
+      ArrayExpression(node) {
+        enforceCollectionMemberSpacing(context, node, node.elements);
+      },
+      ObjectExpression(node) {
+        enforceCollectionMemberSpacing(context, node, node.properties);
       },
       VariableDeclarator(node) {
         if (node.id.type !== "Identifier") return;
