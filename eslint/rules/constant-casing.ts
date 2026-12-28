@@ -37,7 +37,9 @@ export const constantCasingRule: Rule.RuleModule = {
   create(context) {
     const filename = path.resolve(context.filename);
     const sourceRoot = sourceRootOf(context);
-    if (!filename.startsWith(sourceRoot + path.sep)) return {};
+    const e2eRoot = path.join(path.dirname(sourceRoot), "e2e");
+    const isSourceOrE2eFile = filename.startsWith(sourceRoot + path.sep) || filename.startsWith(e2eRoot + path.sep);
+    if (!isSourceOrE2eFile) return {};
 
     const ordering = declarationOrderRule.create(context);
 
