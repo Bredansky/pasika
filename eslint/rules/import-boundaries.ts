@@ -96,16 +96,24 @@ function layerOf(sourceRoot: string, absolutePath: string): string | undefined {
  * in a support folder name. Both directory imports ("../schemas") and files
  * inside a support folder resolve to the same folder.
  */
+function isSupportFolderName(name: string, index: number): boolean {
+  return SUPPORT_FOLDERS.has(name) || (index === 0 && rootSupportFolders.has(name));
+}
+
 function supportFolderOf(absolutePath: string, sourceRoot: string): string | undefined {
   const segments = sourceSegments(sourceRoot, absolutePath);
   if (!segments || segments.length === 0) return undefined;
 
-  const lastSegment = segments[segments.length - 1];
-  if (lastSegment !== undefined && SUPPORT_FOLDERS.has(lastSegment)) return segments.join("/");
+  const lastIndex = segments.length - 1;
+  const lastSegment = segments[lastIndex];
+  if (lastSegment !== undefined && isSupportFolderName(lastSegment, lastIndex)) return segments.join("/");
 
   if (segments.length < 2) return undefined;
-  const ownerSegment = segments[segments.length - 2];
-  return ownerSegment !== undefined && SUPPORT_FOLDERS.has(ownerSegment) ? segments.slice(0, -1).join("/") : undefined;
+  const ownerIndex = segments.length - 2;
+  const ownerSegment = segments[ownerIndex];
+  return ownerSegment !== undefined && isSupportFolderName(ownerSegment, ownerIndex)
+    ? segments.slice(0, -1).join("/")
+    : undefined;
 }
 
 /** Imports between two different support folders always use the @/* alias. */
