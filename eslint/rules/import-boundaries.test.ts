@@ -155,7 +155,7 @@ void describe("An import between architectural layers MUST use the @/* alias, ev
   });
 });
 
-void describe("An import from one support folder into a different support folder MUST use the @/* alias, even when the target is a direct parent or sibling folder; this includes imports between the root support folders (config/, constants/, hooks/, locales/, schemas/, types/, utils/).", () => {
+void describe("An import from one support folder into a different support folder MUST use the @/* alias, even when the target is a direct parent or sibling folder; this includes imports between root support folders, locales/, and config/.", () => {
   ruleTester.run("import-boundaries:support-folder-alias", importBoundariesRule, {
     valid: [
       {
