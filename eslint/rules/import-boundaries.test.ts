@@ -26,6 +26,37 @@ const nestedComponentFixture = createNestedComponentFixture();
 const index = buildProjectIndex(path.join(root, "src"), files);
 const importBoundariesRule = projectRule(importBoundaries, () => index);
 
+void describe("An import from a root support folder (config/, constants/, hooks/, locales/, schemas/, types/, utils/) into a different root support folder MUST use the @/* alias.", () => {
+  ruleTester.run("import-boundaries:root-support-alias", importBoundariesRule, {
+    valid: [
+      {
+        code: 'import { locales } from "@/locales";',
+        filename: srcFile("utils/storage.ts"),
+      },
+      {
+        code: 'import { localeValue } from "./locale-value";',
+        filename: srcFile("utils/format-date.ts"),
+      },
+      {
+        code: 'import { localeValue } from "./locale-value";',
+        filename: srcFile("locales/index.ts"),
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { locales } from "../locales";',
+        filename: srcFile("utils/storage.ts"),
+        errors: [{ message: choice("@/locales", "../locales") }],
+      },
+      {
+        code: 'import { locales } from "../config/auth";',
+        filename: srcFile("utils/storage.ts"),
+        errors: [{ message: choice("@/config/auth", "../config/auth") }],
+      },
+    ],
+  });
+});
+
 void describe("An import within the same architectural layer whose target is in the current directory or its direct parent directory MUST use a relative path with ./ or ../, except when the target belongs to a different support folder.", () => {
   ruleTester.run("import-boundaries", importBoundariesRule, {
     valid: [
