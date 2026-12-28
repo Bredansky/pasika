@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, ruleTester, srcFile } from "../rule-tester";
 import { constantCasingRule } from "./constant-casing";
 
@@ -93,6 +94,13 @@ void describe("Redundant blank lines inside blocks are removed unless kept aroun
         output:
           "function run(value: number) {\n  const first =\n    value + 1;\n  const second = first * 2;\n  finish(second);\n}",
         filename,
+        errors: [{ message: MESSAGE }, { message: MESSAGE }],
+      },
+      {
+        code: 'test("works", () => {\n  logger.debug("one");\n\n  await page.click("Drafts");\n\n  expect(page).toBeVisible();\n});',
+        output:
+          'test("works", () => {\n  logger.debug("one");\n  await page.click("Drafts");\n  expect(page).toBeVisible();\n});',
+        filename: path.resolve("e2e", "drafts-list.spec.ts"),
         errors: [{ message: MESSAGE }, { message: MESSAGE }],
       },
       {

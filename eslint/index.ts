@@ -351,6 +351,16 @@ const pasikaNextjsTestConfig: Linter.Config = {
   },
 };
 
+/** Root-level Playwright e2e specs reuse the statement and collection spacing trims. */
+const pasikaRootE2eConfig: Linter.Config = {
+  files: ["e2e/**/*.{cts,mts,ts,tsx}"],
+  languageOptions: pasikaAppLanguageOptions,
+  plugins: { pasika: pasikaPlugin },
+  rules: {
+    "pasika/constant-casing": "error",
+  },
+};
+
 /** Type information for ownership-aware contract rules, without forcing JS files into a TS project. */
 const pasikaTypedProjectServiceConfig: Linter.Config = {
   files: ["src/**/*.{cts,mts,ts,tsx}"],
@@ -544,6 +554,7 @@ export const pasikaNextjsApp: Linter.Config[] = pasikaNextjsAppWithDiagnostic([
   pasikaNextjsAppConfig,
   pasikaNextjsProjectReuseConfig,
   pasikaNextjsTestConfig,
+  pasikaRootE2eConfig,
   pasikaTypedProjectServiceConfig,
   tailwindStructureRules,
   tailwindImportGraph,
