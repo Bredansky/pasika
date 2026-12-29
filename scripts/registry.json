@@ -608,6 +608,12 @@
     },
     {
       "doc": "next-codebase-guide/rules/constants-rule.md",
+      "text": "An enum in `constants/` whose every consumer also imports the same component that uses it MUST live beside that component and be exposed on the component.",
+      "hash": "2dcaba7c1c",
+      "ref": "pasika/enum-placement"
+    },
+    {
+      "doc": "next-codebase-guide/rules/constants-rule.md",
       "text": "Outside configuration modules, shared constants and enums MUST live in `constants/` at their direct consumers' CCF, using `src/constants/` when the CCF is `src/features/`.",
       "hash": "b4f7464412",
       "ref": "pasika/support-file-placement"

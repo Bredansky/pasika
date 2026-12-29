@@ -13,6 +13,7 @@ const file = (name: string, code: string): { filename: string; code: string } =>
 
 const DOC = "See docs/next-codebase-guide/rules/constants-rule.md";
 const SHARED = `An enum imported independently of its component must live in constants/ at its CCF; keep component-owned enums beside their component. ${DOC}`;
+const OWNER = `The enum "CardChoice" is consumed only alongside component "Card"; keep it beside that component and expose it on the component instead of constants/. ${DOC}`;
 
 file(
   "features/billing/invoice.ts",
@@ -27,6 +28,31 @@ file(
 file(
   "features/billing/order.ts",
   'import { OrderStatus } from "./constants/order-status"; export const orderStatus = OrderStatus.Draft;',
+);
+file(
+  "features/billing/card.tsx",
+  'import { CardTitle } from "./card-title"; export function Card() { return <CardTitle />; }\n\nCard.Title = CardTitle;',
+);
+file(
+  "features/billing/card-title.tsx",
+  'import { CardChoice } from "./constants/card-choice"; export function CardTitle() { return <div className={CardChoice.Compact} />; }',
+);
+file(
+  "features/billing/use-card.tsx",
+  'import { CardChoice } from "./constants/card-choice"; import { Card } from "./card"; export function Page() { return <Card title={CardChoice.Default} />; }',
+);
+file(
+  "features/billing/use-card.test.tsx",
+  'import { CardChoice } from "./constants/card-choice"; import { Card } from "./card"; export const page = Card; export const cls = CardChoice.Default;',
+);
+file("features/billing/constants/unrelated-choice.ts", 'export enum UnrelatedChoice { One = "one", Two = "two" }');
+file(
+  "features/billing/unrelated-helper.ts",
+  'import { UnrelatedChoice } from "./constants/unrelated-choice"; export const choice = UnrelatedChoice.One;',
+);
+file(
+  "features/billing/unrelated-panel.tsx",
+  'import { UnrelatedChoice } from "./constants/unrelated-choice"; import { Card } from "./card"; export function Panel() { return <Card title={UnrelatedChoice.Two} />; }',
 );
 
 const rule = projectRule(enumPlacement, () => projectFixture(path.join(root, "src"), files));
@@ -67,6 +93,20 @@ void describe("Constants and enums MUST remain local unless they are independent
       {
         ...file("features/billing/view-mode.ts", 'export const enum ViewMode { Grid = "grid", List = "list" }'),
         errors: [{ message: SHARED }],
+      },
+    ],
+  });
+});
+void describe("An enum in constants/ whose every consumer also imports the same component that uses it MUST live beside that component and be exposed on the component.", () => {
+  ruleTester.run("enum-placement", rule, {
+    valid: [],
+    invalid: [
+      {
+        ...file(
+          "features/billing/constants/card-choice.ts",
+          'export enum CardChoice { Default = "default", Compact = "compact" }',
+        ),
+        errors: [{ message: OWNER }],
       },
     ],
   });
