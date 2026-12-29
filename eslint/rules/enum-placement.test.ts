@@ -54,6 +54,24 @@ file(
   "features/billing/unrelated-panel.tsx",
   'import { UnrelatedChoice } from "./constants/unrelated-choice"; import { Card } from "./card"; export function Panel() { return <Card title={UnrelatedChoice.Two} />; }',
 );
+file(
+  "features/billing/menu.tsx",
+  'import { MenuType } from "./constants/menu-choice"; import { menuLayout } from "./menu-layout"; export function Menu() { return <div data-type={MenuType.Button}>{menuLayout()}</div>; }',
+);
+file(
+  "features/billing/menu-layout.ts",
+  'import { MenuType } from "./constants/menu-choice"; export function menuLayout() { return MenuType.Dropdown; }',
+);
+file("features/billing/constants/menu-choice.ts", 'export enum MenuType { Button = "button", Dropdown = "dropdown" }');
+file(
+  "features/billing/panel.tsx",
+  'import { PanelChoice } from "./constants/panel-choice"; export function Panel() { return <div className={PanelChoice.Default} />; }',
+);
+file(
+  "features/billing/panel.test.tsx",
+  'import { PanelChoice } from "./constants/panel-choice"; import { Panel } from "./panel"; export const observed = [Panel, PanelChoice.Default];',
+);
+file("features/billing/constants/panel-choice.ts", 'export enum PanelChoice { Default = "default" }');
 
 const rule = projectRule(enumPlacement, () => projectFixture(path.join(root, "src"), files));
 
@@ -81,6 +99,11 @@ void describe("Constants and enums MUST remain local unless they are independent
       file("features/billing/constants/unrelated-css.ts", 'export enum CssPositionEnum { Arbitrary = "whatever" }'),
       file("features/billing/constants/non-keyword-color.ts", 'export enum CssColorEnum { Custom = "#aabbcc" }'),
       file("features/billing/constants/misnamed-css-color.ts", 'export enum CssColorEnum { Opaque = "transparent" }'),
+      file(
+        "features/billing/constants/menu-choice.ts",
+        'export enum MenuType { Button = "button", Dropdown = "dropdown" }',
+      ),
+      file("features/billing/constants/panel-choice.ts", 'export enum PanelChoice { Default = "default" }'),
     ],
     invalid: [
       {

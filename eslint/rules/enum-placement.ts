@@ -12,7 +12,7 @@
 import path from "node:path";
 import type { Rule } from "eslint";
 import { segmentsOf } from "../project/ccf";
-import { type ProjectIndex, symbolKey } from "../project/index";
+import { isTestConsumer, type ProjectIndex, symbolKey } from "../project/index";
 import { projectRule, type ProjectRule } from "./project-rule";
 
 interface ComponentOwner {
@@ -46,7 +46,7 @@ function findComponentOwner(
     }
     if (internalConsumers.size === 0) continue;
     const externalConsumers = [...consumers].filter((consumer) => !internalConsumers.has(consumer));
-    if (externalConsumers.length === 0 && !internalConsumers.has(candidate)) continue;
+    if (!externalConsumers.some((consumer) => !isTestConsumer(consumer))) continue;
     if (!externalConsumers.every((consumer) => componentConsumers.has(consumer))) continue;
     return { file: candidate, name: component.name };
   }
