@@ -57,7 +57,7 @@ file(
 
 const rule = projectRule(enumPlacement, () => projectFixture(path.join(root, "src"), files));
 
-void describe("Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions.", () => {
+void describe("Constants and enums MUST remain local unless they are independently consumed or must be shared to avoid duplicate definitions; an enum consumed only alongside one component MUST live beside that component and be exposed on it.", () => {
   ruleTester.run("enum-placement", rule, {
     valid: [
       file(
@@ -94,13 +94,6 @@ void describe("Constants and enums MUST remain local unless they are independent
         ...file("features/billing/view-mode.ts", 'export const enum ViewMode { Grid = "grid", List = "list" }'),
         errors: [{ message: SHARED }],
       },
-    ],
-  });
-});
-void describe("An enum in constants/ whose every consumer also imports the same component that uses it MUST live beside that component and be exposed on the component.", () => {
-  ruleTester.run("enum-placement", rule, {
-    valid: [],
-    invalid: [
       {
         ...file(
           "features/billing/constants/card-choice.ts",
